@@ -1,0 +1,141 @@
+# શ્રી વલ્લભ યશોગાન માધુરી — digital edition: plan and contracts
+
+Source: a 318-page image-only scan of the third edition (V.S. 2068 / 2012; editor શ્રી વલ્લભ પાદ પદ્મ મિલિન્દ,
+publisher શ્રી વલ્લભી મંડળ). 721 numbered padas in praise of Śrī Vallabhācārya, mostly Braj-bhāṣā printed in
+Gujarati script, grouped in sections, each with a rāga heading; a 23-page index of first lines; a preface and a
+closing prose piece in Gujarati.
+
+What is being made, from one verified text:
+
+1. **The verified text** — every page transcribed letter-exact in Unicode Gujarati and checked against the page
+   images (`corpus/final/p-NNN.txt`, markup in `TRANSCRIPTION.md`).
+2. **Three renderings of that one text** — Gujarati (as printed), Hindi (Devanagari) and Hinglish (plain Roman).
+   These are *script conversions* (lipyantar), made by rule from the verified Gujarati; the words are never changed
+   and nothing is translated or paraphrased.
+3. **A searchable PDF book** in each script, typeset afresh, with contents, first-line index and bookmarks.
+4. **An offline Android app (APK)** to browse, search in any of the three scripts, read, mark favourites and share a
+   kirtan as text or as an image.
+
+## Directory layout and ownership
+
+```
+yashogan_madhuri/
+  TRANSCRIPTION.md    brief for the page readers
+  DESIGN.md           this file
+  scan/               page images (not committed)
+  corpus/r1/          machine readings (Tesseract)       corpus/r2/   blind reading by an Opus agent
+  corpus/final/       verified pages                     corpus/notes/ verifier logs
+  tools/              python: strips, zoom, compare, build_data
+  data/book.json      structured book built from corpus/final        (contract below)
+  lib/translit.js     script conversion + search keys, one source of truth for app, PDF and tests
+  web/                the app itself: static HTML/CSS/JS, runs from file:// with no build step
+  android/            Gradle project wrapping web/ in a WebView; share bridge
+  book/               PDF typesetting pipeline
+  research/           notes written during research
+  dist/               built APK and PDFs (not committed)
+```
+
+## Contract 1 — `data/book.json`
+
+All text is Gujarati script exactly as printed. UTF-8, NFC.
+
+```jsonc
+{
+  "meta": {
+    "title": "શ્રી વલ્લભ યશોગાન માધુરી",
+    "editor": "શ્રી વલ્લભ પાદ પદ્મ મિલિન્દ",
+    "publisher": "શ્રી વલ્લભી મંડળ",
+    "edition": "આવૃત્તિ ત્રીજી · વિ.સં. ૨૦૬૮ · ઈ.સ. ૨૦૧૨",
+    "padCount": 724
+  },
+  "sections": [                       // in book order
+    { "id": 1, "title": "પ્રાતઃ સ્મરણના પદો", "pads": ["1", "2", "3"] }
+  ],
+  "pads": [                           // in book order
+    {
+      "id": "7",                      // unique: the pada number in ASCII, plus a/b for (અ)/(બ) sub-numbers: "32a"
+      "no": "૭",                      // the number as printed, e.g. "૩૨ (અ)"
+      "section": 1,
+      "heading": "પદ-૭ રાગ ભૈરવ",      // the printed heading, verbatim
+      "raga": "ભૈરવ",                  // from the heading; "" when the heading names none
+      "page": 3,                      // printed page on which the pada begins
+      "first": "શ્રી વલ્લભ નામ રટુ રસના નિત્ય રહો સૂરત જીય આઠો યામ",   // first verse line without its closing daṇḍa
+      "body": [                       // blocks in reading order
+        { "k": "v", "l": [ ["શ્રી વલ્લભ નામ રટુ … આઠો યામ ।", 0], ["નિરખનયન … ગુનગ્રામ ॥૧॥", 0] ] },
+        { "k": "v", "l": [ ["નમો શ્રી વલ્લભાધીશ કમલ યુગલે સદા", 0], ["વસતુ મમ હૃદયં … વલિતમ ।", 1] ] },
+        { "k": "c", "t": "a centred line (title, poet's name, refrain note)" },
+        { "k": "p", "t": "a prose paragraph, lines joined" }
+      ]
+    }
+  ],
+  "front": [ { "title": "પ્રાક્કથન", "body": [ { "k": "p", "t": "…" } ] } ]   // preface and other prose
+}
+```
+
+A `v` block is one stanza; each line is `[text, indent]` where indent 1 means the line is printed indented as the
+continuation of the line above. Consumers must tolerate any mixture of block kinds in a pada, a missing rāga, and
+padas of one line or of sixty.
+
+## Contract 2 — `lib/translit.js`
+
+One dependency-free file in UMD form so the same source runs under Node (`require`) and as a classic
+`<script src>` in a WebView opened from `file://` (global `Translit`). No ES-module syntax, no `fetch`, no build.
+
+```
+Translit.toDevanagari(gu)      Gujarati → Devanagari, exact and reversible (codepoint mapping)
+Translit.toGujarati(text)      Devanagari → Gujarati (for queries typed in Hindi)
+Translit.toRoman(gu)           Gujarati → Hinglish: plain ASCII Roman as Hindi speakers type kirtan lyrics
+Translit.toIAST(gu)            Gujarati → IAST with diacritics (precise; optional display)
+Translit.convert(gu, script)   script ∈ "gu" | "hi" | "en" | "iast"
+Translit.detectScript(text)    "gu" | "hi" | "en"
+Translit.searchKey(text)       text in any of the three scripts → a folded phonetic key; the same word typed in
+                               Gujarati, in Hindi or in any usual Roman spelling yields the same key
+```
+
+Rules and their justification are documented in `lib/TRANSLIT.md`; tests run with `node --test lib/`.
+
+## Contract 3 — the web app and its host
+
+`web/index.html` must work, with every feature except native sharing, when opened directly from disk in a desktop
+browser (`file://`), so it uses classic scripts only: `web/data/book.js` assigns `window.BOOK = {…}` (generated
+from `data/book.json`), `web/lib/translit.js` is a copy of `lib/translit.js`, fonts are loaded by `@font-face`
+from `web/fonts/`. No network requests of any kind, no analytics, no CDN.
+
+The Android host injects `window.AndroidBridge` (absent in a browser; the app must then fall back to the Web Share
+API, the clipboard API or a download):
+
+```
+AndroidBridge.shareText(text, subject)                    Android share sheet with text/plain
+AndroidBridge.shareImage(base64Png, fileName, caption)    share sheet with image/png (+ caption as EXTRA_TEXT)
+AndroidBridge.saveImage(base64Png, fileName)              save into Pictures via MediaStore; returns nothing
+AndroidBridge.copyText(text)                              clipboard
+AndroidBridge.appVersion()                                versionName string
+```
+
+The host calls `window.onAndroidBack()` on the system back gesture; the app returns `true` if it consumed it
+(closed a sheet, went up one level) and `false` to let the activity finish.
+
+## Product requirements for the app
+
+- Browse by section (the book's own sections, in order), by rāga, by first line (alphabetical in the chosen
+  script) and by pada number; favourites; recently opened.
+- Search as you type across all padas, in Gujarati, Hindi or Roman, tolerant of the usual Roman spelling variation
+  (shri/shree/sri, vallabh/vallabha, badhai/vadhai is *not* folded). A number finds the pada of that number.
+  Results show the matching line with the match highlighted.
+- Reader: the pada in the chosen script (Gujarati / Hindi / Hinglish), optional second script underneath each
+  line, font size control, light / sepia / dark themes, previous / next, favourite toggle.
+- Share: as text (in the script on screen, with the pada number, rāga and book title), or as an image — a
+  well-designed card rendered on a canvas with the bundled fonts, previewed before sharing; also copy and save.
+- Interface language follows the chosen script (Gujarati / Hindi / English labels).
+- About screen credits the printed edition (title, editor, publisher, edition) and explains that Hindi and
+  Hinglish are script conversions of the printed Gujarati text. No personal phone numbers or addresses from the
+  book are reproduced.
+- Everything works offline; nothing leaves the device unless the user shares it.
+
+## Verification policy
+
+Three witnesses of every page: the machine reading (Tesseract, three configurations), a blind reading by an Opus
+agent, and a verifier agent that settles every disagreement on enlarged crops of the page and proofreads the whole
+page. The printed index (first line, pada number and page of every pada) is transcribed separately and used as an
+independent cross-check of the body. A sample of pages is read blind a second time to estimate the residual error
+rate. Readings that stay uncertain are listed for the owner with page and line, never silently resolved.

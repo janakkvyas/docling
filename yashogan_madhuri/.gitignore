@@ -1,0 +1,9 @@
+scan/
+__pycache__/
+*.pyc
+build/
+.gradle/
+local.properties
+*.jks
+*.keystore
+node_modules/
