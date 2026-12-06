@@ -25,6 +25,7 @@
 નિત્યપ્રતિ ક્ષનુ ક્ષનુ સુમિરન કિજૈ,
 > ‘રસિક’ વલ્લભ ઉર આન ॥૫॥
 
-### ભાવાનુપદ
+## ભાવાનુપદ
+%% printed centred in bold like the pada headings, but carries no pada number
 સખી ચલોને ભાવથી ભાવીએ રે
 > શ્રીવલ્લભ સ્વરૂપનો ભાવ રે લોલ
