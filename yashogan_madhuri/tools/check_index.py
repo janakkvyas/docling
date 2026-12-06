@@ -1,13 +1,14 @@
 """Cross-check the body of the book against its printed index (pdf pages 5-27).
 
-usage: python3 tools/check_index.py [PAGES_DIR] [--report FILE]
+usage: python3 tools/check_index.py [PAGES_DIR] [--report FILE] [--hints DIR]
 
 The index was set by the printer independently of the body and is transcribed by different readers, so it is an
 independent witness for three things about every pada: that it exists under that number, the page it starts on,
 and the wording of its first line. This tool reads the index rows from PAGES_DIR (default corpus/final), compares
 them with data/book.json (run tools/build_data.py first) and lists every disagreement. Differences of spelling
 between index and body are frequent in the print itself; each listed pair has to be looked at on the page images
-before anything is changed.
+before anything is changed. With --hints, one file per page (index pages and body pages alike) lists the
+disagreements that concern that page, for the adjudicators.
 """
 
 from __future__ import annotations
@@ -54,11 +55,26 @@ def index_rows(pages_dir: Path) -> list[dict]:
     return rows
 
 
-def similarity(index_text: str, first_line: str) -> float:
+def opening(pad: dict) -> str:
+    """The first verse lines of a pada run together: an index entry may run on into the second printed line."""
+    lines: list[str] = []
+    for block in pad["body"]:
+        if block["k"] == "v":
+            lines += [line[0] for line in block["l"]]
+        elif block["k"] in ("p", "c"):
+            lines.append(block["t"])
+        if len(lines) >= 4:
+            break
+    return " ".join(lines[:4])
+
+
+def similarity(index_text: str, pad: dict) -> float:
     a = letters(re.sub(r"[–-]\s*ચોખરા\s*$", "", index_text))
-    b = letters(first_line)
+    b = letters(opening(pad))
     if not a or not b:
         return 0.0
+    if b.startswith(a):
+        return 1.0
     return difflib.SequenceMatcher(a=a, b=b[: len(a) + 2], autojunk=False).ratio()
 
 
@@ -66,6 +82,8 @@ def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
     pages_dir = Path(args[0]) if args else ROOT / "corpus" / "final"
     report_path = Path(argv[argv.index("--report") + 1]) if "--report" in argv else None
+    hints_dir = Path(argv[argv.index("--hints") + 1]) if "--hints" in argv else None
+    hints: dict[int, list[str]] = {}
     book = json.loads((ROOT / "data" / "book.json").read_text(encoding="utf-8"))
     pads = {pad["id"]: pad for pad in book["pads"]}
     rows = index_rows(pages_dir)
@@ -80,13 +98,21 @@ def main(argv: list[str]) -> int:
             continue
         if pad["page"] != row["page"]:
             out.append(f"PAGE  pada {row['id']} ({row['at']}): index says page {row['page']}, body starts on {pad['page']}")
-        score = similarity(row["text"], pad["first"])
+        score = similarity(row["text"], pad)
         if score == 1.0:
             exact += 1
         else:
             label = "FIRST LINE" if score < 0.8 else "spelling"
             out.append(f"{label} {score:.2f}  pada {row['id']} ({row['at']}, body page {pad['page']})\n"
                        f"      index: {row['text']}\n      body : {pad['first']}")
+            index_page = int(row["at"][2:5])
+            body_page = pad["page"] + 27
+            hints.setdefault(index_page, []).append(
+                f"- index entry {row['id']} ({row['at'].split()[1]}): this page reads `{row['text']}`; the body "
+                f"(p-{body_page:03d}, pada {row['id']}) begins `{pad['first']}`")
+            hints.setdefault(body_page, []).append(
+                f"- pada {row['id']}, first line: this page reads `{pad['first']}`; the index "
+                f"({row['at']}) gives `{row['text']}`")
     for pad_id, count in seen.items():
         if count > 1:
             out.append(f"DUPLICATE IN INDEX  pada {pad_id} listed {count} times")
@@ -96,6 +122,15 @@ def main(argv: list[str]) -> int:
     summary = (f"{len(rows)} index rows, {len(pads)} padas in body, {exact} first lines identical, "
                f"{sum(1 for line in out if line.startswith('spelling'))} spelling differences, "
                f"{sum(1 for line in out if not line.startswith('spelling'))} structural problems")
+    if hints_dir:
+        hints_dir.mkdir(parents=True, exist_ok=True)
+        for old_file in hints_dir.glob("p-*.md"):
+            old_file.unlink()
+        for page, items in sorted(hints.items()):
+            head = (f"# p-{page:03d}: places where the printed index and the body of the book disagree\n\n"
+                    "The index and the body were set separately and often differ in spelling in the print itself. "
+                    "Check only that the words ON THIS PAGE are transcribed exactly as printed here.\n\n")
+            (hints_dir / f"p-{page:03d}.md").write_text(head + "\n".join(items) + "\n", encoding="utf-8")
     text = "\n".join(out + [summary]) + "\n"
     if report_path:
         report_path.write_text(text, encoding="utf-8")
