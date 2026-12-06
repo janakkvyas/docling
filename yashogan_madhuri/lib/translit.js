@@ -6,13 +6,19 @@
  *
  *   Translit.toDevanagari(gu)         Gujarati → Devanagari, exact codepoint mapping (reversible)
  *   Translit.toGujarati(text[, opts]) Devanagari → Gujarati; folds Hindi typing (nukta, ZWJ/ZWNJ, short e/o …)
- *   Translit.toRoman(gu)              Gujarati → "Hinglish": plain ASCII Roman for reading aloud and singing
+ *   Translit.toRoman(gu[, opts])      Gujarati → "Hinglish": plain ASCII Roman for reading aloud and singing;
+ *                                     {capitalize: false} leaves out the capitals at line and sentence starts
  *   Translit.toIAST(gu)               Gujarati → IAST with diacritics, inherent vowel always written
- *   Translit.convert(gu, script)      script ∈ "gu" | "hi" | "en" | "iast"
+ *   Translit.convert(gu, script[, opts])  script ∈ "gu" | "hi" | "en" | "iast" (opts go to toRoman)
  *   Translit.detectScript(text)       "gu" | "hi" | "en"
  *   Translit.searchKey(text)          text in any script → folded phonetic key (string)
- *   Translit.matchRanges(gu, query, script)
- *                                     [[start, end], …] ranges of convert(gu, script) that match the query
+ *   Translit.wordKeys(text)           text in any script → the key of every word, separated by single spaces
+ *   Translit.parseQuery(text)         a query, parsed once: {text, key, words, number, …}
+ *   Translit.matchKey(lineKey, query[, {loose}])
+ *                                     how a query matches a line's wordKeys: {tier, start, end, whole, dist, mask,
+ *                                     loose} or null
+ *   Translit.matchRanges(gu, query, script[, {loose}])
+ *                                     [[start, end], …] ranges of convert(gu, script) to highlight for that match
  *
  * Every rule, with its reason and examples, is documented in lib/TRANSLIT.md.
  */
@@ -644,13 +650,14 @@
    *
    * Both sides, Indic text and Roman typing, are first read into one phoneme alphabet, then folded by the same
    * steps (fold()). Key alphabet: consonants k K g G c j J t T d D n p P b B m y r l v s h (capitals are the
-   * aspirates; c is च and छ), vowels a i u e o, R (vocalic r after a consonant), digits 0-9.
+   * aspirates; c is च and छ; typed z is J, ઝ), vowels a i u e o, R (vocalic r after a consonant), digits 0-9.
    * ---------------------------------------------------------------------------------------------------------- */
 
   // A key token: letter c, source span [s, e), and flags f that only the query patterns use (the key ignores them).
-  var F_Z = 1;                        // typed "z" (Roman): ઝ or જ
+  var F_Z = 1;                        // typed "z" (Roman): keyed J (ઝ), and a query also accepts j (જ)
   var F_NAS = 2;                      // an anusvara or candrabindu (Indic ં ઁ, IAST ṃ m̐)
   var F_VIS = 4;                      // a visarga (Indic ઃ, IAST ḥ)
+  var F_INH = 8;                      // the inherent vowel of an Indic consonant (not written, so not "typed")
 
   function tk(c, s, e, f) {
     var t = { c: c, s: s, e: e };
@@ -668,8 +675,9 @@
 
   var VOWEL_PAIRS = { ai: 'e', au: 'o', ei: 'e', ou: 'o', aa: 'a', ii: 'i', uu: 'u', ee: 'e', oo: 'o' };
 
-  // info (optional) receives fv: whether the word ends in a vowel sound (before the inherent a is dropped in step
-  // 10): "kaha" and "nahi" do, "kahan" and "naam" do not.
+  // info (optional) receives fv: whether the word ends in a written vowel (Roman "kaha", "nahi", Gujarati નહી,
+  // કહા), not in a consonant ("kahan", "naam", નામ, whose inherent vowel is not written); and nv: the number of
+  // vowels before the inherent a is dropped (about the number of syllables: nahin 2, sundar 2, naam 2).
   function fold(t, info) {
     var r;
     var i;
@@ -754,7 +762,8 @@
       r.push(x);
     }
     t = r;
-    // 6. vocalic r after a consonant: kri = kru = kr+consonant = kṛ (kripa, krupa, krpa); shri = sri = shree
+    // 6. vocalic r after a consonant: kri = kru = kr+consonant = kṛ (kripa, krupa, krpa); shri = sri = shree;
+    //    and hra at the start of a word is hṛ (hraday = hriday = હૃદય: the book has no word in હ્ર)
     r = [];
     for (i = 0; i < t.length; i++) {
       x = t[i];
@@ -812,7 +821,14 @@
       r.push(x);
     }
     t = r;
-    if (info) { info.fv = t.length > 0 && isKeyVowel(t[t.length - 1].c); }
+    if (info) {
+      x = t[t.length - 1];
+      info.fv = !!x && isKeyVowel(x.c) && !(x.f & F_INH);
+      info.nv = 0;
+      for (i = 0; i < t.length; i++) {
+        if (isKeyVowel(t[i].c)) { info.nv++; }
+      }
+    }
     // 10. a after a consonant is dropped unless a vowel or y follows: naam = nam, vallabh = vallabha,
     //     charan = charana, dharam = dharm, nirakh nayan = નિરખનયન
     r = [];
@@ -838,6 +854,8 @@
           t.push(tk('g', x.s, x.e));
         } else if (x.c === 'ઞ' && prev && prev.t === 'C' && prev.c === 'જ' && prev.vir) {
           t.push(tk('y', x.s, x.e));
+        } else if (x.c === 'જ' && x.nukta) {
+          t.push(tk('J', x.s, x.e));                  // જ઼ (ज़) is z, keyed like typed z: J
         } else if (KEY_C[x.c]) {
           t.push(tk(KEY_C[x.c], x.s, x.e));
         }
@@ -850,7 +868,7 @@
           t.push(tk('a', x.s, x.e));
           t.push(tk('u', x.s, x.e));
         } else if (KEY_V[x.v]) {
-          t.push(tk(KEY_V[x.v], x.s, x.e));
+          t.push(tk(KEY_V[x.v], x.s, x.e, x.inh ? F_INH : 0));
         }
       } else if (x.t === 'N') {
         // a word-final anusvara after a is the Sanskrit m (હૃદયં = hridayam = હૃદયમ), and so is the one of the
@@ -888,7 +906,7 @@
   // anusvara read n or m (ṃ ṁ m̐).
   var SINGLES = {
     a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', b: 'b', c: 'c', d: 'd', f: 'P', g: 'g', h: 'h', j: 'j', k: 'k',
-    l: 'l', m: 'm', n: 'n', p: 'p', q: 'k', r: 'r', s: 's', t: 't', v: 'v', w: 'v', x: 'ks', y: 'y', z: 'j',
+    l: 'l', m: 'm', n: 'n', p: 'p', q: 'k', r: 'r', s: 's', t: 't', v: 'v', w: 'v', x: 'ks', y: 'y', z: 'J',
     H: 'H', S: 's', N: 'n', M: 'm'
   };
   SINGLES[VOCALIC_R] = VOCALIC_R;
@@ -971,6 +989,11 @@
     return cp === 0x27 || cp === 0x2019 || cp === 0x2BC;
   }
 
+  function isGuLetter(cp) {
+    var c = guClass(cp);
+    return !!c && c !== 'D' && c !== 'Z';
+  }
+
   function digitValue(cp) {
     if (cp >= 0x30 && cp <= 0x39) { return cp - 0x30; }
     if (cp >= GU_DIGIT_0 && cp <= GU_DIGIT_0 + 9) { return cp - GU_DIGIT_0; }
@@ -979,9 +1002,10 @@
   }
 
   // The words of a text (Gujarati and/or Latin; Devanagari must already be converted to Gujarati), each with its
-  // folded key tokens: [{t: tokens, roman: typed in Latin letters, fv: ends in a vowel sound}]. A word is a run of
-  // Gujarati letters, a run of Latin letters (with inner apostrophes) or a run of digits; everything else
-  // separates words. Words whose key is empty are left out.
+  // folded key tokens: [{t: tokens, roman: typed in Latin letters, fv, nv: see fold(), s, e: source span}]. A word
+  // is a run of Gujarati letters or of Latin letters, either with inner apostrophes (the print's elision mark:
+  // વા’લો, ‘મ’ધુર; IAST vā’lo; avagraha so'ham), or a run of digits; everything else separates words. Words whose
+  // key is empty are left out.
   function keyWordList(s0) {
     var words = [];
     var n = s0.length;
@@ -992,23 +1016,25 @@
     while (i < n) {
       var cp = s0.charCodeAt(i);
       var cls = guClass(cp);
-      info = { fv: false };
+      info = { fv: false, nv: 0 };
       if (cls && cls !== 'D' && cls !== 'Z') {
         j = i + 1;
         while (j < n) {
           var c2 = guClass(s0.charCodeAt(j));
-          if (!c2 || c2 === 'D') { break; }
+          if (!c2 || c2 === 'D') {
+            if (!(isApostrophe(s0.charCodeAt(j)) && j + 1 < n && isGuLetter(s0.charCodeAt(j + 1)))) { break; }
+          }
           j++;
         }
         t = fold(indicKeyTokens(parseWord(s0, i, j)), info);
-        if (t.length) { words.push({ t: t, roman: false, fv: info.fv }); }
+        if (t.length) { words.push({ t: t, roman: false, fv: info.fv, nv: info.nv, s: i, e: j }); }
         i = j;
       } else if (digitValue(cp) >= 0) {
         t = [];
         for (j = i; j < n && digitValue(s0.charCodeAt(j)) >= 0; j++) {
           t.push(tk(String(digitValue(s0.charCodeAt(j))), j, j + 1));
         }
-        words.push({ t: t, roman: false, fv: false });
+        words.push({ t: t, roman: false, fv: false, nv: 0, s: i, e: j });
         i = j;
       } else if (isLatinLetterCode(cp)) {
         j = i + 1;
@@ -1017,7 +1043,7 @@
           j++;
         }
         t = fold(romanKeyTokens(s0, i, j), info);
-        if (t.length) { words.push({ t: t, roman: true, fv: info.fv }); }
+        if (t.length) { words.push({ t: t, roman: true, fv: info.fv, nv: info.nv, s: i, e: j }); }
         i = j;
       } else {
         i++;
@@ -1051,136 +1077,193 @@
   }
 
   /* ------------------------------------------------------------------------------------------------------------
-   * Word keys, queries and the matching rule
+   * Word keys
    * ---------------------------------------------------------------------------------------------------------- */
 
-  // A line key with its word boundaries: the word keys joined by single spaces (key), the token behind every
-  // character of key (tok: an index into toks, or -1 for a space). A word whose key starts with sR (શ્રી) and goes
-  // on is split after it, because the print joins શ્રી to the name that follows (શ્રીવલ્લભ, શ્રીવિઠ્ઠલ) and the name
-  // must count as a word start.
-  function lineKeyMap(s0) {
+  // The R of a word-initial શ્રી, as printed or typed: ર + ી / િ, or r + i / ii / ee / ī. Not ૃ and not ru, which
+  // give the same key sR in શૃંગાર, સૃષ્ટિ and શ્રુતિ.
+  var SHRI_R = /^(?:ર[ીિ]|r(?:i+|ee|ī|í|ì|î|ï))$/;
+  // In Roman the same letters can spell શૃ / સૃ: Hinglish writes શ્રી "shri" but સૃ "sri" (srishti, srijat), and
+  // શૃં "shrin" (shringaar). A Roman word is split only after sh / ś / ṣ + R, and not before an anusvara as Hinglish
+  // writes it (n before a consonant, m before a labial or v).
+  var ROMAN_SH = /^(?:sh|ś|ṣ)$/;
+  var NASAL_CLUSTER = /^(?:n[^aeiouāīūṛyrw]|m[pbmvw]|[ṅñṃṁ])/;
+
+  // The key words of a text, in order: [{t: folded tokens, roman: typed in Latin letters, fv, nv}]. A શ્રી joined
+  // to the word after it (શ્રીવલ્લભ, શ્રીવિઠ્ઠલ, typed "shrivallabh") is a word of its own, so that the name after
+  // it starts a word.
+  function keyWords(s0) {
     var words = keyWordList(s0);
+    var out = [];
+    for (var w = 0; w < words.length; w++) {
+      var x = words[w];
+      var t = x.t;
+      if (t.length > 2 && t[0].c === 's' && t[1].c === 'R' && SHRI_R.test(s0.slice(t[1].s, t[1].e).toLowerCase()) &&
+          (!x.roman || (ROMAN_SH.test(s0.slice(t[0].s, t[0].e).toLowerCase()) &&
+                        !NASAL_CLUSTER.test(s0.slice(t[1].e, x.e).toLowerCase())))) {
+        out.push({ t: t.slice(0, 2), roman: x.roman, fv: false, nv: 1 });
+        out.push({ t: t.slice(2), roman: x.roman, fv: x.fv, nv: x.nv - 1 });
+      } else {
+        out.push(x);
+      }
+    }
+    return out;
+  }
+
+  function tokensKey(t) {
+    var k = '';
+    for (var i = 0; i < t.length; i++) { k += t[i].c; }
+    return k;
+  }
+
+  // A text's word keys separated by single spaces (key), with the token behind every character of key (tok: an
+  // index into toks, -1 for a space).
+  function keyMap(s0) {
+    var words = keyWords(s0);
     var key = '';
     var tok = [];
     var toks = [];
     for (var w = 0; w < words.length; w++) {
-      var t = words[w].t;
-      for (var k = 0; k < t.length; k++) {
-        if ((k === 0 && w > 0) || (k === 2 && t[0].c === 's' && t[1].c === 'R')) {
-          key += ' ';
-          tok.push(-1);
-        }
-        key += t[k].c;
+      if (w > 0) {
+        key += ' ';
+        tok.push(-1);
+      }
+      for (var k = 0; k < words[w].t.length; k++) {
+        key += words[w].t[k].c;
         tok.push(toks.length);
-        toks.push(t[k]);
+        toks.push(words[w].t[k]);
       }
     }
     return { key: key, tok: tok, toks: toks };
   }
 
   function wordKeys(text) {
-    return lineKeyMap(prepareQuery(text)).key;
+    return keyMap(prepareQuery(text)).key;
   }
 
+  /* ------------------------------------------------------------------------------------------------------------
+   * Queries and the matching rule (lib/TRANSLIT.md, "Search")
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  // Typing habits a query accepts beyond its key. Each was measured on every line of the book (lib/TRANSLIT.md,
+  // "What a query accepts", re-run with lib/search-measure.js); habits that also merge different printed words are
+  // accepted in the loose pass only, and those that cost more than they find are switched off.
   var RULES = {
-    hra: true, jh: false, z: true, tailN: true, tailH: true, romanFinalN: false, mn: true, er: true,
-    ra: 'loose', aspirate: 'loose'
+    hra: true,          // key: hra at the start of a word = hṛ (hraday = હૃદય)
+    tailN: true,        // a query word ending in a written vowel may be printed with ં after it (nahi = નહીં)
+    tailH: false,       // … or with ઃ after it (prata = પ્રાતઃ): off, 6 hits against 75 false ones (de = દેહ)
+    optFinal: true,     // the final ં / ઃ of an Indic (or IAST) query word may be missing in the print (नहीं = નહી)
+    mn: true,           // Roman m before a consonant may be an anusvara (samsar = સંસાર)
+    er: true,           // Roman -er at the end of a longer word may be -ar (sunder = સુંદર)
+    finalAsp: false,    // strict: a final unaspirated stop may be the aspirate (vallab): off, sab = સભા, pad = પઢ
+    looseAsp: true,     // loose: any Roman unaspirated stop may be the aspirate (vallab = વલ્લભ, dukh = દુઃખ)
+    looseRa: true,      // loose: Roman r + a after a consonant may be ṛ (krapa = કૃપા)
+    looseZ: true,       // loose: z (keyed J, ઝ) also finds j (જ: zai = જય)
+    looseFinalN: true,  // loose: Roman -in / -un / -en / -on ending a longer word may lack the ં (nahin = નહી)
+    looseD: false       // loose: Roman d may be ળ (gokud = ગોકુળ): off, pad = પલ, sada = સાલ
   };
 
-  var UNASPIRATED_CLASS = { k: '[kK]', g: '[gG]', j: '[jJ]', t: '[tT]', d: '[dD]', p: '[pP]', b: '[bB]' };
+  // The letters a query letter may match in a line key: the letter itself or a character class.
+  function letterClass(w, i, loose) {
+    var t = w.t;
+    var c = t[i].c;
+    var n = t.length;
+    if (!w.roman) { return c; }
+    var set = c;
+    if (loose && RULES.looseZ && (t[i].f & F_Z)) { set += 'j'; }
+    if (RULES.mn && c === 'm' && i > 0 && t[i + 1] && isKeyCons(t[i + 1].c)) { set += 'n'; }
+    if (ASPIRATE[c] && ((loose && RULES.looseAsp) || (RULES.finalAsp && i === n - 1 && n > 1))) {
+      set += ASPIRATE[c];
+    }
+    if (loose && RULES.looseRa && c === 'r' && i > 0 && isKeyCons(t[i - 1].c)) { set += 'R'; }
+    if (loose && RULES.looseD && c === 'd' && i > 0) { set += 'l'; }
+    return set.length > 1 ? '[' + set + ']' : set;
+  }
 
-  // The regular expression for one query word, over line keys (letters, and single spaces between words).
-  // Between two letters of the word the line may have a word boundary (" ?"), so a word typed joined finds the
-  // words printed apart. Variants of the strict pass are the typing habits that cannot be folded into the key
-  // without merging different printed words (lib/TRANSLIT.md, "What the query accepts"); the loose pass adds a
-  // dropped aspirate.
+  // The letters of a line key that fold step 8 would have merged into the letters of cls: the same letter, and
+  // the unaspirated partner of an aspirate (d + dh = dh).
+  function collapseClass(cls) {
+    var set = cls.replace(/[\[\]]/g, '');
+    for (var u in ASPIRATE) {
+      if (set.indexOf(ASPIRATE[u]) >= 0 && set.indexOf(u) < 0) { set += u; }
+    }
+    return set.length > 1 ? '[' + set + ']' : set;
+  }
+
+  // The regular expression (source) of one query word over line keys: its letters with an optional single space
+  // between any two of them (a word typed joined finds words printed apart, and the reverse), the letter classes
+  // of letterClass, and the optional pieces of RULES. Two allowances undo what folding a joined word does at a
+  // word join: an a kept before a vowel or y (krishnaekadashi, ramayash) may be a word break instead (કૃષ્ણ
+  // એકાદશી, રામ યશ), and a consonant may follow its own double across a break (aajjagat = આજ જગત, vallabhbhavan
+  // = વલ્લભ ભવન), because a doubled consonant typed in one word collapses into one.
   function wordPattern(w, loose) {
     var t = w.t;
     var n = t.length;
-    var last = n - 1;
-    var pieces = [];
-    var own = [];                     // the piece carries its own joiners
-    // the query word's own final anusvara or visarga may be missing in the line (the print has નહી and નહીં)
-    var optLast = n > 1 && !!(t[last].f & (F_NAS | F_VIS));
-    if (!optLast && w.roman && RULES.romanFinalN && n > 1 && t[last].c === 'n' && isKeyVowel(t[last - 1].c)) {
-      optLast = true;
-    }
+    var last = t[n - 1];
+    var out = '';
+    var glue = false;
+    // the query's own final anusvara or visarga may be missing in the line (the print has both નહી and નહીં);
+    // in the loose pass, so may a Roman final n after i, u, e, o in a word of two syllables or more
+    var optLast = n > 1 && ((RULES.optFinal && !!(last.f & (F_NAS | F_VIS))) ||
+      (loose && RULES.looseFinalN && w.roman && last.c === 'n' && 'iueo'.indexOf(t[n - 2].c) >= 0 && w.nv > 1));
     for (var i = 0; i < n; i++) {
       var c = t[i].c;
-      var p = c;
-      var isOwn = false;
       var next = t[i + 1];
-      if (c === 'a' && i > 0 && isKeyCons(t[i - 1].c) && next && next.c === 'y') {
-        p = '(?: ?a ?| )';            // a kept before y in a joined word (રામયશ) is a word boundary when typed apart
-        isOwn = true;
-      } else if (w.roman && RULES.z && (t[i].f & F_Z)) {
-        p = '[jJ]';                   // z is ઝ for most Gujarati typists, and sometimes જ
-      } else if (w.roman && RULES.mn && c === 'm' && next && isKeyCons(next.c)) {
-        p = '[mn]';                   // samsar, hamsa: m typed for the anusvara before a consonant
-      } else if (w.roman && RULES.er && c === 'e' && i === last - 1 && t[last].c === 'r' && i > 0 &&
-                 isKeyCons(t[i - 1].c) && hasVowelBefore(t, i - 1)) {
-        p = '(?:e)?';                 // sunder: -er typed for -ar at the end of a longer word
-      } else if (loose && RULES.ra === 'loose' && w.roman && c === 'r' && i > 0 && isKeyCons(t[i - 1].c)) {
-        p = '[rR]';                   // krapa, vrandavan: r + a typed for the vowel ṛ
-      } else if (loose && RULES.aspirate === 'loose' && UNASPIRATED_CLASS[c]) {
-        p = UNASPIRATED_CLASS[c];     // vallab: an aspirate typed without its h
+      if (c === 'a' && i > 0 && isKeyCons(t[i - 1].c) && next && (next.c === 'y' || isKeyVowel(next.c))) {
+        out += '(?: ?a ?| )';
+        glue = false;
+        continue;
       }
-      if (i === last && optLast) { p = '(?:' + p + ')?'; isOwn = true; }
-      pieces.push(p);
-      own.push(isOwn);
+      var cls = letterClass(w, i, loose);
+      if (i === n - 1 && optLast) {
+        // present (in the same printed word), or absent at the end of the printed word: नहीं finds નહીં and
+        // નહી, but no word that merely starts with નહી
+        out += '(?:' + cls + '|(?= |$))';
+      } else if (RULES.er && w.roman && c === 'e' && i === n - 2 && t[n - 1].c === 'r' && i > 0 &&
+                 isKeyCons(t[i - 1].c) && w.nv > 1) {
+        out += '(?:' + (glue ? ' ?' : '') + 'e)?';     // sunder: -er typed for -ar
+      } else if (glue && isKeyCons(c)) {
+        out += '(?: |' + collapseClass(cls) + ' ?){0,1}?' + cls;   // lazy: never take the next word's letter
+      } else {
+        out += (glue ? ' ?' : '') + cls;
+      }
+      glue = true;
     }
-    var out = '';
-    for (var k = 0; k < pieces.length; k++) {
-      if (k > 0 && !own[k] && !own[k - 1]) { out += ' ?'; }
-      out += pieces[k];
-    }
-    if (w.fv && !optLast) {
-      // a word typed ending in a vowel may stand for one printed with a final anusvara (nahi, mai, kaha) or
-      // visarga (prata)
-      var tail = (RULES.tailN ? 'n' : '') + (RULES.tailH ? 'h' : '');
-      if (tail) { out += (tail.length > 1 ? '[' + tail + ']' : tail) + '?'; }
-    }
+    // a word typed ending in a vowel may be printed with an anusvara after it (nahi = નહીં, kaha = કહાં); the n
+    // belongs to the same printed word
+    var tail = w.fv && !optLast ? (RULES.tailN ? 'n' : '') + (RULES.tailH ? 'h' : '') : '';
+    if (tail) { out += (tail.length > 1 ? '[' + tail + ']' : tail) + '?'; }
     return out;
   }
 
-  function hasVowelBefore(t, i) {
-    for (var k = 0; k < i; k++) {
-      if (isKeyVowel(t[k].c)) { return true; }
-    }
-    return false;
-  }
-
-  // What may stand between two query words in the line: nothing or a word boundary, and after a word ending in
-  // a consonant before one starting with y also the a that a joined print keeps there (રામ યશ = રામયશ).
+  // What may stand between two query words in the line: a word break or nothing; after a word ending in a
+  // consonant, before one starting with a vowel or y, also the a that a joined print keeps there (કૃષ્ણ એકાદશી =
+  // કૃષ્ણએકાદશી, રામ યશ = રામયશ).
   function joinPattern(a, b) {
-    if (isKeyCons(a.t[a.t.length - 1].c) && b.t[0].c === 'y') { return '(?: ?a)? ?'; }
-    return ' ?';
+    var b0 = b.t[0].c;
+    return isKeyCons(a.t[a.t.length - 1].c) && (b0 === 'y' || isKeyVowel(b0)) ? '(?: ?a)? ?' : ' ?';
   }
 
   function compilePatterns(words, loose) {
-    var ws = [];
+    var each = [];
     var phrase = '';
     for (var i = 0; i < words.length; i++) {
-      ws.push(wordPattern(words[i], loose));
-      phrase += (i > 0 ? joinPattern(words[i - 1], words[i]) : '') + ws[i];
+      var p = wordPattern(words[i], loose);
+      each.push(new RegExp('(?:^| )(?:' + p + ')', 'g'));
+      phrase += (i > 0 ? joinPattern(words[i - 1], words[i]) : '') + p;
     }
-    var order = null;
-    if (ws.length > 1) { order = new RegExp('(?:^| )' + ws.join('.*? ')); }
-    var each = [];
-    for (i = 0; i < ws.length; i++) { each.push(new RegExp(ws[i], 'g')); }
     return {
-      phrase: new RegExp(phrase, 'g'),
-      start: new RegExp('(?:^| )' + phrase),
-      order: order,
-      each: each,
+      any: new RegExp(phrase, 'g'),                       // the query anywhere, also inside a word
+      start: new RegExp('(?:^| )(?:' + phrase + ')', 'g'), // the query starting at a word start
+      each: each,                                         // each query word starting at a word start
       loose: loose
     };
   }
 
-  // A query typed as a pada number: digits in any of the three scripts, optionally after પદ / पद / pad(a) and
-  // with a sub-number letter (32a, ૩૨ (અ), ३२ ब). Returns the pada id form ("32a") or null.
-  var NUMBER_RE = new RegExp('^\\s*(?:pada?|પદ|पद)?[\\s.:#-]*([0-9૦-૯०-९]+)\\s*(?:\\(\\s*([abAB]|અ|બ|अ|ब)\\s*\\)|' +
-    '([abAB]|અ|બ|अ|ब))?\\s*[.।॥]?\\s*$', 'i');
+  // A query typed as a pada number: digits in any of the three scripts, optionally after pad / pada / પદ / पद or
+  // #, optionally with a sub-number (32a, 32 (a), ૩૨ (અ), ३२ ब). Returns the pada id form ("32a") or null.
+  var NUMBER_RE = new RegExp('^\\s*(?:pada?|પદ|पद)?[\\s.:#-]*([0-9૦-૯०-९]+)\\s*' +
+    '(?:\\(\\s*([abAB]|અ|બ|अ|ब)\\s*\\)|([abAB]|અ|બ|अ|ब))?\\s*[.।॥]*\\s*$', 'i');
 
   function numberOf(text) {
     var m = NUMBER_RE.exec(text);
@@ -1196,23 +1279,18 @@
 
   function parseQuery(text) {
     var raw = str(text);
-    var words = keyWordList(prepareQuery(raw));
+    var words = keyWords(prepareQuery(raw));
     var keys = [];
-    for (var i = 0; i < words.length; i++) {
-      var k = '';
-      for (var j = 0; j < words[i].t.length; j++) { k += words[i].t[j].c; }
-      keys.push(k);
-    }
-    var q = {
+    for (var i = 0; i < words.length; i++) { keys.push(tokensKey(words[i].t)); }
+    return {
       text: raw,
-      key: keys.join(''),
-      words: keys,
-      number: numberOf(raw),
+      key: keys.join(''),               // === searchKey(text)
+      words: keys,                      // === wordKeys(text).split(' ') (none for a query without letters)
+      number: numberOf(raw),            // the pada id the query names, or null
       _w: words,
       _strict: null,
       _loose: null
     };
-    return q;
   }
 
   function asQuery(query) {
@@ -1229,9 +1307,30 @@
     return q._strict;
   }
 
+  // Non-overlapping matches of re (global) in L, from position from on: [[start, end], …]. A leading space (of the
+  // (?:^| ) of a word-start pattern) is not part of the match.
+  function scan(re, L, from, max) {
+    var out = [];
+    var m;
+    re.lastIndex = from || 0;
+    while ((m = re.exec(L)) !== null) {
+      var s = m.index;
+      var e = s + m[0].length;
+      if (e === s) {
+        re.lastIndex++;
+        continue;
+      }
+      if (L.charCodeAt(s) === 32) { s++; }
+      out.push([s, e]);
+      if (max && out.length >= max) { break; }
+    }
+    re.lastIndex = 0;
+    return out;
+  }
+
   function editDistance(a, b) {
     var prev = [];
-    var cur = [];
+    var cur;
     var i;
     var j;
     for (j = 0; j <= b.length; j++) { prev.push(j); }
@@ -1245,54 +1344,79 @@
     return prev[b.length];
   }
 
-  // The best match of one set of patterns in a line key, or null.
-  function matchWith(L, q, P) {
+  function isWordEnd(L, e) {
+    return e === L.length || L.charCodeAt(e) === 32;
+  }
+
+  // The best of several spans of one tier: a whole word first, then the smaller distance, then the leftmost.
+  function bestSpan(L, q, spans, tier, mask, loose) {
+    var best = null;
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i][0];
+      var e = spans[i][1];
+      var whole = tier === 1 && isWordEnd(L, e);
+      var dist = editDistance(q.key, L.slice(s, e).replace(/ /g, ''));
+      if (!best || (whole && !best.whole) || (whole === best.whole && dist < best.dist)) {
+        best = { tier: tier, start: s, end: e, whole: whole, dist: dist, mask: mask, loose: loose };
+      }
+    }
+    return best;
+  }
+
+  // One pass (strict or loose) of the matching rule over a line key. Tiers: 1 the query (all its words, one after
+  // the other) starting at a word start; 2 every query word at a word start, in order, with other words between;
+  // 3 the query starting inside a word; 4 some query words at word starts (mask: which; bit i for query word i, the
+  // first 30 words; dist 0).
+  function matchPass(L, q, P) {
     var n = q._w.length;
-    var all = n >= 31 ? 0x7FFFFFFF : (1 << n) - 1;
-    P.phrase.lastIndex = 0;
-    var m = P.phrase.exec(L);
-    var r;
-    if (m) {
-      var s = P.start.exec(L);
-      if (s) {
-        var at = s.index + (L.charCodeAt(s.index) === 32 ? 1 : 0);
-        r = { tier: 1, start: at, end: s.index + s[0].length };
-      } else {
-        r = { tier: 3, start: m.index, end: m.index + m[0].length };
-      }
-      r.whole = r.tier === 1 && (r.end === L.length || L.charCodeAt(r.end) === 32);
-      r.dist = editDistance(q.key, L.slice(r.start, r.end).replace(/ /g, ''));
-      r.mask = all;
-      r.loose = P.loose;
-      return r;
+    var all = (1 << Math.min(n, 30)) - 1;
+    // the query anywhere is the superset of tiers 1 and 3: one test rejects most lines
+    P.any.lastIndex = 0;
+    var anywhere = P.any.test(L);
+    P.any.lastIndex = 0;
+    if (anywhere) {
+      var hits = scan(P.start, L);
+      if (hits.length) { return bestSpan(L, q, hits, 1, all, P.loose); }
     }
-    if (n < 2) { return null; }
+    if (n === 1) { return anywhere ? bestSpan(L, q, scan(P.any, L), 3, 1, P.loose) : null; }
+    // each query word at a word start: in order (greedy from the left), and which words occur at all
     var mask = 0;
+    var inOrder = true;
+    var from = 0;
+    var start = -1;
+    var found = '';
     for (var i = 0; i < n; i++) {
-      P.each[i].lastIndex = 0;
-      if (P.each[i].test(L)) { mask |= (i < 31 ? 1 << i : 0); }
-    }
-    P.each[0].lastIndex = 0;
-    if (!mask) { return null; }
-    if (mask === all) {
-      var o = P.order.exec(L);
-      if (o) {
-        return { tier: 2, start: o.index + (L.charCodeAt(o.index) === 32 ? 1 : 0), end: o.index + o[0].length,
-          whole: false, dist: -1, mask: mask, loose: P.loose };
+      var h = scan(P.each[i], L, inOrder ? from : 0, 1);
+      if (inOrder) {
+        if (h.length) {
+          if (i === 0) { start = h[0][0]; }
+          from = h[0][1];
+          found += L.slice(h[0][0], from).replace(/ /g, '');
+        } else {
+          inOrder = false;
+          if (from > 0) { h = scan(P.each[i], L, 0, 1); }
+        }
       }
+      if (h.length && i < 30) { mask |= 1 << i; }
     }
-    return { tier: 4, start: -1, end: -1, whole: false, dist: -1, mask: mask, loose: P.loose };
+    if (inOrder) {
+      return { tier: 2, start: start, end: from, whole: false, dist: editDistance(q.key, found), mask: all,
+        loose: P.loose };
+    }
+    if (anywhere) { return bestSpan(L, q, scan(P.any, L), 3, mask, P.loose); }
+    if (mask) { return { tier: 4, start: -1, end: -1, whole: false, dist: 0, mask: mask, loose: P.loose }; }
+    return null;
   }
 
   // The match matchKey reports, with the patterns that produced it (matchRanges highlights with the same ones).
-  function bestMatch(L, q, loose) {
+  function bestMatch(L, q, opts) {
     if (!q._w.length || !L) { return null; }
     var P = patternsOf(q, false);
-    var r = matchWith(L, q, P);
-    if (loose && (!r || r.tier > 3)) {
+    var r = matchPass(L, q, P);
+    if (opts && opts.loose && (!r || r.tier === 4)) {
       var P2 = patternsOf(q, true);
-      var r2 = matchWith(L, q, P2);
-      if (r2 && (!r || r2.tier < r.tier)) {
+      var r2 = matchPass(L, q, P2);
+      if (r2 && r2.tier < 4) {
         r = r2;
         P = P2;
       }
@@ -1301,7 +1425,7 @@
   }
 
   function matchKey(lineKey, query, opts) {
-    var b = bestMatch(str(lineKey), asQuery(query), !!(opts && opts.loose));
+    var b = bestMatch(str(lineKey), asQuery(query), opts);
     return b ? b.r : null;
   }
 
@@ -1338,20 +1462,12 @@
     return out;
   }
 
-  // Every non-overlapping match of re in the line key, as a source range widened to whole aksharas.
-  function sourceRanges(gu, km, re, out) {
-    re.lastIndex = 0;
-    var m;
-    while ((m = re.exec(km.key)) !== null) {
-      var a = m.index;
-      var b = a + m[0].length;
-      if (b === a) {
-        re.lastIndex++;
-        continue;
-      }
+  // Key spans → source ranges widened to whole aksharas.
+  function sourceRanges(gu, km, spans, out) {
+    for (var i = 0; i < spans.length; i++) {
       var S = -1;
       var E = -1;
-      for (var k = a; k < b; k++) {
+      for (var k = spans[i][0]; k < spans[i][1]; k++) {
         var ti = km.tok[k];
         if (ti < 0) { continue; }
         var x = km.toks[ti];
@@ -1360,7 +1476,6 @@
       }
       if (S >= 0) { out.push(wholeAksharas(gu, S, E)); }
     }
-    re.lastIndex = 0;
   }
 
   function matchRanges(gu, query, script, opts) {
@@ -1370,23 +1485,25 @@
       throw new Error('Translit.matchRanges: unknown script "' + script + '"');
     }
     var q = asQuery(query);
-    if (!q._w.length) { return []; }
-    var km = lineKeyMap(gu);
-    var b = bestMatch(km.key, q, !(opts && opts.loose === false));
+    var km = keyMap(gu);
+    var b = bestMatch(km.key, q, opts);
     if (!b) { return []; }
-    var i;
+    // highlight every occurrence of the kind that gave the line its tier
     var src = [];
-    if (b.r.tier === 1 || b.r.tier === 3) {
-      sourceRanges(gu, km, b.P.phrase, src);
+    var i;
+    if (b.r.tier === 1) {
+      sourceRanges(gu, km, scan(b.P.start, km.key), src);
+    } else if (b.r.tier === 3) {
+      sourceRanges(gu, km, scan(b.P.any, km.key), src);
     } else {
-      for (i = 0; i < b.P.each.length; i++) { sourceRanges(gu, km, b.P.each[i], src); }
+      for (i = 0; i < b.P.each.length; i++) { sourceRanges(gu, km, scan(b.P.each[i], km.key), src); }
     }
     if (!src.length) { return []; }
     if (script === 'gu' || script === 'hi') {         // Devanagari has the same code unit indices
       return mergeRanges(src);
     }
     var out = [];
-    var pieces = romanize(gu, script).pieces;
+    var pieces = romanize(gu, script, false).pieces;
     for (i = 0; i < src.length; i++) {
       var S = src[i][0];
       var E = src[i][1];
@@ -1404,7 +1521,7 @@
   }
 
   return {
-    version: '1.0.0',
+    version: '1.1.0',
     scripts: ['gu', 'hi', 'en', 'iast'],
     toDevanagari: toDevanagari,
     toGujarati: toGujarati,
@@ -1416,7 +1533,6 @@
     wordKeys: wordKeys,
     parseQuery: parseQuery,
     matchKey: matchKey,
-    matchRanges: matchRanges,
-    _rules: RULES
+    matchRanges: matchRanges
   };
 }));

@@ -1,13 +1,14 @@
 'use strict';
-// The three editions: script conversion, digits, sorting, fonts and the editorial wording written for each.
-// Kirtan text never appears here: it comes only from data/book.json through lib/translit.js.
+// The three editions: script conversion, digits, sorting, fonts, and the editorial wording written for each
+// edition in its own language. Kirtan text never appears here: it comes only from data/book.json through
+// lib/translit.js.
 
 const path = require('path');
 const T = require('../../lib/translit.js');
 
 const FONT_DIR = process.env.YM_FONT_DIR || '/usr/share/fonts/truetype/noto';
 
-// @font-face families (private names so that no system font of the same name is picked up by accident).
+// @font-face families. Private names, so that no installed font of the same name is ever picked up instead.
 const FONTS = {
   gu: { family: 'YM Gujarati', regular: 'NotoSerifGujarati-Regular.ttf', bold: 'NotoSerifGujarati-Bold.ttf',
     name: 'Noto Serif Gujarati' },
@@ -21,12 +22,12 @@ function digitsIn(zero) {
   return (value) => String(value).replace(/[0-9]/g, (d) => String.fromCharCode(zero + Number(d)));
 }
 
-// English title case for names in the editorial matter of the Hinglish edition (never applied to kirtan text).
+// Title case for the book title and names on the title page of the Hinglish edition (never for kirtan text).
 function titleCase(text) {
   return text.replace(/(^|[\s(“‘"'–-])([a-z])/g, (m, pre, ch) => pre + ch.toUpperCase());
 }
 
-const MONTH = { gu: 'ડિસેમ્બર ૨૦૨૬', hi: 'दिसंबर २०२६', en: 'December 2026' };
+const GROUPED = (locale) => (n) => new Intl.NumberFormat(locale, { useGrouping: true }).format(n);
 
 const EDITIONS = {
   gu: {
@@ -35,11 +36,14 @@ const EDITIONS = {
     fileName: 'Vallabh-Yashogan-Madhuri-Gujarati',
     convert: (gu) => gu,
     num: digitsIn(0x0ae6),
+    group: GROUPED('en-IN'),
     counterStyle: 'gujarati',
     collator: new Intl.Collator('gu'),
     fonts: [FONTS.gu, FONTS.la],
+    latinSizeAdjust: '88%',
     fontStack: '"YM Gujarati", "YM Latin", serif',
-    sizes: { body: '12pt', small: '9pt', index: '10.5pt', lineHeight: 1.62 },
+    sizes: { body: '12pt', small: '8.6pt', index: '10.2pt', lineHeight: 1.6 },
+    charsPerLine: 58, // average characters of a full text line, for estimating heights
     displayTitle: (t) => t,
     displayName: (t) => t,
     s: {
@@ -51,31 +55,34 @@ const EDITIONS = {
       firstLines: 'પ્રથમ પંક્તિની અનુક્રમણિકા',
       ragas: 'રાગ અનુક્રમણિકા',
       prefaceFallback: 'પ્રાક્કથન',
-      colPada: 'પદ',
-      colPage: 'પાનું',
       orig: (n) => `મૂળ પૃ. ${n}`,
       padaRange: (a, b) => (a === b ? `પદ ${a}` : `પદ ${a}–${b}`),
-      firstLinesNote: 'પ્રથમ પંક્તિ પછી પદનો ક્રમાંક અને આ પુસ્તકનું પાનું આપેલાં છે.',
-      ragasNote: 'રાગ પ્રમાણે પદો, પુસ્તકના ક્રમમાં. જે પદના શીર્ષકમાં રાગનું નામ નથી તે આ અનુક્રમણિકામાં નથી.',
+      firstLinesNote: 'દરેક પ્રથમ પંક્તિ પછી પદનો ક્રમાંક અને આ પુસ્તકનું પાનું આપેલાં છે.',
+      ragasNote: 'રાગ પ્રમાણે પદો, પુસ્તકના ક્રમમાં. જે પદના શીર્ષકમાં રાગનું નામ નથી તે આ અનુક્રમણિકામાં નથી. ' +
+        'કૌંસમાં રાગનું નામ શીર્ષકમાં છપાયું છે તે પ્રમાણે છે.',
+      creditsHead: 'છાપેલું પુસ્તક',
       creditLabels: { title: 'પુસ્તક', editor: 'સંપાદક', publisher: 'પ્રકાશક', edition: 'આવૃત્તિ' },
-      month: MONTH.gu,
+      month: 'ડિસેમ્બર ૨૦૨૬',
       aboutParas: (v) => [
-        ['મૂળ', 'ઉપર જણાવેલા છાપેલા પુસ્તકનો પાઠ આ પુસ્તકમાં નવેસરથી ગોઠવીને છાપ્યો છે.'],
-        ['પાઠ', 'પાઠ એ આવૃત્તિની સ્કેન કરેલી નકલ પરથી ઉતાર્યો છે. દરેક પાનું સ્વતંત્ર વાચકોએ પાનાંની છબીઓ સાથે ' +
-          'મેળવીને તપાસ્યું છે, અને છાપેલા પુસ્તકની અનુક્રમણિકાનો ઉપયોગ વધારાની ચકાસણી માટે કર્યો છે.' +
-          (v ? ' ' + v : '')],
-        ['જોડણી', 'જોડણી છાપેલા પુસ્તક પ્રમાણે જ છે, તેની અસંગતિઓ સહિત; કશું સુધાર્યું કે એકસરખું કર્યું નથી.'],
+        ['પાઠ', 'આ પુસ્તકનો પાઠ ઉપર જણાવેલી આવૃત્તિની સ્કેન કરેલી નકલ પરથી ઉતાર્યો છે. દરેક પાનું સ્વતંત્ર ' +
+          'વાચકોએ પાનાંની છબીઓ સાથે મેળવીને તપાસ્યું છે, અને છાપેલા પુસ્તકની પ્રથમ પંક્તિની અનુક્રમણિકાનો ' +
+          'ઉપયોગ વધારાની ચકાસણી માટે કર્યો છે.' + (v ? ' ' + v : '')],
+        ['જોડણી', 'જોડણી છાપેલા પુસ્તક પ્રમાણે છે, તેની અસંગતિઓ સહિત; કશું સુધાર્યું કે એકસરખું કર્યું નથી.'],
         ['ત્રણ આવૃત્તિઓ', 'આ પુસ્તક ત્રણ લિપિમાં તૈયાર થયું છે: ગુજરાતી (છાપેલો પાઠ), હિન્દી (દેવનાગરી) અને ' +
           'હિંગ્લિશ (રોમન). હિન્દી અને હિંગ્લિશ આવૃત્તિઓ છાપેલા ગુજરાતી પાઠનું નિયમ આધારિત લિપ્યંતર છે, ' +
-          'અનુવાદ નથી. હિંગ્લિશ જોડણી ફક્ત વાંચવામાં મદદ માટે છે.'],
-        ['મૂળ પાનું', 'દરેક પદના શીર્ષકની બાજુમાં ઝીણા અક્ષરે આપેલો આંક છાપેલા પુસ્તકનું એ પાનું છે જ્યાંથી પદ ' +
-          'શરૂ થાય છે.'],
+          'અનુવાદ નથી. હિંગ્લિશ જોડણી ફક્ત વાંચવામાં સહાય માટે છે.'],
+        ['મૂળ પાનું', 'દરેક પદના શીર્ષકની જમણી બાજુએ ઝીણા અક્ષરે આપેલો આંક (મૂળ પૃ.) છાપેલા પુસ્તકનું એ પાનું છે ' +
+          'જ્યાંથી પદ શરૂ થાય છે.'],
         ['અક્ષર', 'Noto Serif Gujarati અને Noto Serif (SIL Open Font License).'],
       ],
-      verification: ({ pages, ofPages, words, uncertain }) =>
-        `ચકાસણીના અહેવાલ મુજબ ${ofPages}માંથી ${pages} પાનાં ચકાસાઈ ગયાં છે, જેમાં ${words} શબ્દો છે; ` +
-        (uncertain === '૦' ? 'કોઈ પાઠ અનિશ્ચિત તરીકે નોંધાયેલો રહ્યો નથી.'
-          : `${uncertain} પાઠ હજી અનિશ્ચિત તરીકે નોંધાયેલા છે.`),
+      verification: ({ all, pages, ofPages, words, uncertain, uncertainN }) =>
+        (all
+          ? `ચકાસણીના અહેવાલ પ્રમાણે સ્કેનનાં બધાં ${ofPages} પાનાં ચકાસાયાં છે (કુલ ${words} શબ્દો); `
+          : `ચકાસણીના અહેવાલ પ્રમાણે આ આવૃત્તિ તૈયાર થઈ ત્યારે સ્કેનનાં ${ofPages} પાનાંમાંથી ${pages} ચકાસાયાં હતાં ` +
+            `(કુલ ${words} શબ્દો); `) +
+        (uncertainN === 0 ? 'એ અહેવાલમાં કોઈ પાઠ અનિશ્ચિત તરીકે નોંધાયેલો નથી.'
+          : uncertainN === 1 ? `એ અહેવાલમાં ${uncertain} પાઠ હજી અનિશ્ચિત તરીકે નોંધાયેલો છે.`
+            : `એ અહેવાલમાં ${uncertain} પાઠ હજી અનિશ્ચિત તરીકે નોંધાયેલા છે.`),
     },
   },
   hi: {
@@ -84,11 +91,14 @@ const EDITIONS = {
     fileName: 'Vallabh-Yashogan-Madhuri-Hindi',
     convert: (gu) => T.toDevanagari(gu),
     num: digitsIn(0x0966),
+    group: GROUPED('en-IN'),
     counterStyle: 'devanagari',
     collator: new Intl.Collator('hi'),
     fonts: [FONTS.hi, FONTS.la, FONTS.gu],
+    latinSizeAdjust: '88%',
     fontStack: '"YM Devanagari", "YM Latin", "YM Gujarati", serif',
-    sizes: { body: '11.5pt', small: '8.8pt', index: '10pt', lineHeight: 1.62 },
+    sizes: { body: '11.8pt', small: '8.5pt', index: '10pt', lineHeight: 1.6 },
+    charsPerLine: 60,
     displayTitle: (t) => t,
     displayName: (t) => t,
     s: {
@@ -100,32 +110,35 @@ const EDITIONS = {
       firstLines: 'प्रथम पंक्ति अनुक्रमणिका',
       ragas: 'राग अनुक्रमणिका',
       prefaceFallback: 'प्राक्कथन',
-      colPada: 'पद',
-      colPage: 'पृष्ठ',
       orig: (n) => `मूल पृ. ${n}`,
       padaRange: (a, b) => (a === b ? `पद ${a}` : `पद ${a}–${b}`),
-      firstLinesNote: 'प्रथम पंक्ति के बाद पद की संख्या और इस पुस्तक का पृष्ठ दिया गया है।',
-      ragasNote: 'राग के अनुसार पद, पुस्तक के क्रम में। जिन पदों के शीर्षक में राग का नाम नहीं है, वे इस अनुक्रमणिका में नहीं हैं।',
-      creditLabels: { title: 'पुस्तक', editor: 'संपादक', publisher: 'प्रकाशक', edition: 'आवृत्ति' },
-      month: MONTH.hi,
+      firstLinesNote: 'हर प्रथम पंक्ति के बाद पद की संख्या और इस पुस्तक का पृष्ठ दिया गया है।',
+      ragasNote: 'राग के अनुसार पद, पुस्तक के क्रम में। जिन पदों के शीर्षक में राग का नाम नहीं है, वे इस ' +
+        'अनुक्रमणिका में नहीं हैं। कोष्ठक में राग का नाम वैसा है जैसा शीर्षक में छपा है।',
+      creditsHead: 'मुद्रित पुस्तक',
+      creditLabels: { title: 'पुस्तक', editor: 'संपादक', publisher: 'प्रकाशक', edition: 'संस्करण' },
+      month: 'दिसंबर २०२६',
       aboutParas: (v) => [
-        ['स्रोत', 'ऊपर बताई गई मुद्रित पुस्तक का पाठ इस पुस्तक में नए सिरे से टाइपसेट किया गया है।'],
-        ['पाठ', 'पाठ उस आवृत्ति की स्कैन की गई प्रति से उतारा गया है। हर पृष्ठ को स्वतंत्र पाठकों ने पृष्ठों की ' +
-          'छवियों से मिलाकर जाँचा है, और मुद्रित पुस्तक की अनुक्रमणिका का उपयोग अतिरिक्त जाँच के लिए किया गया है।' +
-          (v ? ' ' + v : '')],
-        ['वर्तनी', 'वर्तनी मुद्रित पुस्तक के अनुसार ही है, उसकी असंगतियों सहित; कुछ भी सुधारा या एकरूप नहीं किया गया है।'],
+        ['पाठ', 'इस पुस्तक का पाठ ऊपर बताए गए संस्करण की स्कैन की गई प्रति से उतारा गया है। हर पृष्ठ को ' +
+          'स्वतंत्र पाठकों ने पृष्ठों की छवियों से मिलाकर जाँचा है, और मुद्रित पुस्तक की प्रथम पंक्ति अनुक्रमणिका ' +
+          'का उपयोग अतिरिक्त जाँच के लिए किया गया है।' + (v ? ' ' + v : '')],
+        ['वर्तनी', 'वर्तनी मुद्रित पुस्तक के अनुसार है, उसकी असंगतियों सहित; कुछ भी सुधारा या एकरूप नहीं किया ' +
+          'गया है।'],
         ['तीन संस्करण', 'यह पुस्तक तीन लिपियों में तैयार की गई है: गुजराती (मुद्रित पाठ), हिन्दी (देवनागरी) और ' +
-          'हिंग्लिश (रोमन)। हिन्दी और हिंग्लिश संस्करण मुद्रित गुजराती पाठ का नियम-आधारित लिप्यंतरण हैं, अनुवाद ' +
-          'नहीं। हिंग्लिश वर्तनी केवल पढ़ने में सहायता के लिए है। प्राक्कथन और गद्य गुजराती भाषा में हैं; उनकी भी ' +
-          'केवल लिपि बदली गई है।'],
-        ['मूल पृष्ठ', 'प्रत्येक पद के शीर्षक के पास छोटे अक्षरों में दी गई संख्या मुद्रित पुस्तक का वह पृष्ठ है जहाँ से ' +
-          'पद आरंभ होता है।'],
-        ['टाइपफ़ेस', 'Noto Serif Devanagari और Noto Serif (SIL Open Font License)।'],
+          'हिंग्लिश (रोमन)। हिन्दी और हिंग्लिश संस्करण मुद्रित गुजराती पाठ का नियम-आधारित लिप्यंतरण हैं, ' +
+          'अनुवाद नहीं। हिंग्लिश वर्तनी केवल पढ़ने में सहायता के लिए है। प्राक्कथन और गद्य गुजराती भाषा में ' +
+          'हैं; उनकी भी केवल लिपि बदली गई है।'],
+        ['मूल पृष्ठ', 'हर पद के शीर्षक की दाईं ओर छोटे अक्षरों में दी गई संख्या (मूल पृ.) मुद्रित पुस्तक का वह ' +
+          'पृष्ठ है जहाँ से पद आरंभ होता है।'],
+        ['टाइप', 'Noto Serif Devanagari और Noto Serif (SIL Open Font License)।'],
       ],
-      verification: ({ pages, ofPages, words, uncertain }) =>
-        `सत्यापन रिपोर्ट के अनुसार ${ofPages} में से ${pages} पृष्ठ जाँचे जा चुके हैं, जिनमें ${words} शब्द हैं; ` +
-        (uncertain === '०' ? 'कोई पाठ अनिश्चित के रूप में चिह्नित नहीं रहा।'
-          : `${uncertain} पाठ अभी भी अनिश्चित के रूप में चिह्नित हैं।`),
+      verification: ({ all, pages, ofPages, words, uncertain, uncertainN }) =>
+        (all
+          ? `सत्यापन रिपोर्ट के अनुसार स्कैन के सभी ${ofPages} पृष्ठ जाँचे गए हैं (कुल ${words} शब्द); `
+          : `सत्यापन रिपोर्ट के अनुसार यह संस्करण बनाते समय स्कैन के ${ofPages} पृष्ठों में से ${pages} जाँचे जा ` +
+            `चुके थे (कुल ${words} शब्द); `) +
+        (uncertainN === 0 ? 'उस रिपोर्ट में कोई पाठ अनिश्चित के रूप में चिह्नित नहीं है।'
+          : `उस रिपोर्ट में ${uncertain} पाठ अभी भी अनिश्चित के रूप में चिह्नित ${uncertainN === 1 ? 'है' : 'हैं'}।`),
     },
   },
   en: {
@@ -134,11 +147,14 @@ const EDITIONS = {
     fileName: 'Vallabh-Yashogan-Madhuri-Hinglish',
     convert: (gu) => T.toRoman(gu),
     num: (v) => String(v),
+    group: GROUPED('en-IN'),
     counterStyle: 'decimal',
-    collator: new Intl.Collator('en', { sensitivity: 'base' }),
+    collator: new Intl.Collator('en', { sensitivity: 'base', numeric: true }),
     fonts: [FONTS.la, FONTS.hi, FONTS.gu],
+    latinSizeAdjust: null,
     fontStack: '"YM Latin", "YM Devanagari", "YM Gujarati", serif',
-    sizes: { body: '11pt', small: '8.5pt', index: '9.6pt', lineHeight: 1.58 },
+    sizes: { body: '11pt', small: '8pt', index: '9.6pt', lineHeight: 1.6 },
+    charsPerLine: 60,
     displayTitle: titleCase,
     displayName: titleCase,
     s: {
@@ -150,33 +166,37 @@ const EDITIONS = {
       firstLines: 'Index of first lines',
       ragas: 'Index of rāgas',
       prefaceFallback: 'Preface',
-      colPada: 'Pada',
-      colPage: 'Page',
       orig: (n) => `orig. p. ${n}`,
       padaRange: (a, b) => (a === b ? `pada ${a}` : `padas ${a}–${b}`),
       firstLinesNote: 'Each first line is followed by the number of the pada and the page of this book.',
-      ragasNote: 'Padas by rāga, in the order of the book. Padas whose heading names no rāga are not listed.',
+      ragasNote: 'Padas by rāga, in the order of the book. Padas whose heading names no rāga are not listed. ' +
+        'A name in brackets is the rāga as printed in the heading.',
+      creditsHead: 'The printed book',
       creditLabels: { title: 'Title', editor: 'Editor', publisher: 'Publisher', edition: 'Edition' },
-      month: MONTH.en,
+      month: 'December 2026',
       aboutParas: (v) => [
-        ['Source', 'This book is a new typesetting of the text of the printed book described above.'],
-        ['The text', 'The text was transcribed from a scan of that edition. Every page was checked against the ' +
-          'page images by independent readers, and the printed index was used as a cross-check.' + (v ? ' ' + v : '')],
+        ['The text', 'The text of this book was transcribed from a scan of the edition named above. Every page ' +
+          'was checked against the page images by independent readers, and the printed index of first lines was ' +
+          'used as a cross-check.' + (v ? ' ' + v : '')],
         ['Spelling', 'The spelling follows the printed book, including its inconsistencies; nothing has been ' +
-          'corrected or standardised.'],
+          'corrected or made uniform.'],
         ['Three editions', 'This book is made in three scripts: Gujarati (the text as printed), Hindi (Devanagari) ' +
           'and Hinglish (Roman). The Hindi and Hinglish editions are rule-based script conversions of the printed ' +
           'Gujarati text, not translations. The Hinglish spelling is a reading aid, not a scholarly ' +
           'transliteration. The preface and the prose pieces are in the Gujarati language; they too are only ' +
           'converted to Roman script.'],
-        ['Original page', 'The small number beside each pada heading is the page of the printed book on which the ' +
-          'pada begins.'],
+        ['Original page', 'The small number at the right of each pada heading (orig. p.) is the page of the ' +
+          'printed book on which the pada begins.'],
         ['Type', 'Noto Serif (SIL Open Font License).'],
       ],
-      verification: ({ pages, ofPages, words, uncertain }) =>
-        `According to the verification report, ${pages} of ${ofPages} pages have been checked, with ${words} ` +
-        `words; ` + (uncertain === '0' ? 'no reading remains marked as uncertain.'
-          : `${uncertain} ${uncertain === '1' ? 'reading remains' : 'readings remain'} marked as uncertain.`),
+      verification: ({ all, pages, ofPages, words, uncertain, uncertainN }) =>
+        (all
+          ? `According to the verification report, all ${ofPages} pages of the scan were checked (${words} words ` +
+            'in all); '
+          : `According to the verification report, ${pages} of the ${ofPages} pages of the scan had been checked ` +
+            `when this edition was made (${words} words in all); `) +
+        (uncertainN === 0 ? 'no reading is marked uncertain in that report.'
+          : `${uncertain} ${uncertainN === 1 ? 'reading is' : 'readings are'} still marked uncertain in that report.`),
     },
   },
 };
@@ -184,9 +204,12 @@ const EDITIONS = {
 function fontFaces(edition) {
   const faces = [];
   for (const f of edition.fonts) {
-    faces.push({ family: f.family, weight: 400, style: 'normal', file: path.join(FONT_DIR, f.regular) });
-    faces.push({ family: f.family, weight: 700, style: 'normal', file: path.join(FONT_DIR, f.bold) });
-    if (f.italic) faces.push({ family: f.family, weight: 400, style: 'italic', file: path.join(FONT_DIR, f.italic) });
+    const adjust = f === FONTS.la ? edition.latinSizeAdjust : null;
+    faces.push({ family: f.family, weight: 400, style: 'normal', file: path.join(FONT_DIR, f.regular), adjust });
+    faces.push({ family: f.family, weight: 700, style: 'normal', file: path.join(FONT_DIR, f.bold), adjust });
+    if (f.italic) {
+      faces.push({ family: f.family, weight: 400, style: 'italic', file: path.join(FONT_DIR, f.italic), adjust });
+    }
   }
   return faces;
 }

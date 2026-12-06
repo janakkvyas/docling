@@ -5,36 +5,40 @@
 //   node book/build.js                      all three editions, full book, then the text-layer test
 //   node book/build.js --edition gu         one edition (gu, hi, en; a comma list is allowed)
 //   node book/build.js --sample 40          only the first 40 padas, written to dist/sample/ (fast iteration)
-//   node book/build.js --no-check           skip the text-layer test (the build still exits 0)
+//   node book/build.js --no-check           skip the text-layer test
+//   node book/build.js --keep-html          also copy the HTML of each edition to dist/ (for inspection)
 //
 // Outputs: dist/Vallabh-Yashogan-Madhuri-{Gujarati,Hindi,Hinglish}.pdf and dist/pdf-text-check.txt.
-// Exit status 1 when a gating check fails. See book/README.md.
+// Exit status 1 when a gating check fails, 2 when the build itself fails. See book/README.md.
 
 const fs = require('fs');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
 const { EDITIONS, FONT_DIR, fontFaces } = require('./src/editions.js');
-const { render, writeHTML, PAGE, IX_COLS, TOC_COLS, squash } = require('./src/html.js');
+const { render, writeHTML, PAGE, squash, truncate } = require('./src/html.js');
 
-const MAX_PASSES = 5;
+const MAX_PASSES = 6;
+const MM = 72 / 25.4;
 
 function parseArgs(argv) {
-  const opts = { editions: ['gu', 'hi', 'en'], sample: 0, check: true, keep: false };
+  const opts = { editions: ['gu', 'hi', 'en'], sample: 0, check: true, keepHtml: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--edition' || a === '-e') opts.editions = argv[++i].split(',').map((s) => s.trim()).filter(Boolean);
-    else if (a.startsWith('--edition=')) opts.editions = a.slice(10).split(',');
+    if (a === '--edition' || a === '-e') opts.editions = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    else if (a.startsWith('--edition=')) opts.editions = a.slice(10).split(',').map((s) => s.trim()).filter(Boolean);
     else if (a === '--sample' || a === '-n') opts.sample = parseInt(argv[++i], 10);
     else if (a.startsWith('--sample=')) opts.sample = parseInt(a.slice(9), 10);
     else if (a === '--no-check') opts.check = false;
+    else if (a === '--keep-html') opts.keepHtml = true;
     else if (a === '--help' || a === '-h') {
-      console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 11).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 13).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       process.exit(0);
     } else throw new Error(`unknown argument ${a}`);
   }
+  if (!opts.editions.length) throw new Error('no edition given');
   for (const e of opts.editions) if (!EDITIONS[e]) throw new Error(`unknown edition ${e} (use gu, hi, en)`);
   if (Number.isNaN(opts.sample) || opts.sample < 0) throw new Error('--sample needs a positive number');
   return opts;
@@ -45,67 +49,62 @@ function readVerification() {
   const file = path.join(ROOT, 'VERIFICATION.md');
   if (!fs.existsSync(file)) return { found: false };
   const text = fs.readFileSync(file, 'utf8');
-  const summary = (text.split(/^## /m).find((s) => /^Summary\b/.test(s)) || '');
-  const n = (re) => { const m = summary.match(re); return m ? Number(m[1].replace(/,/g, '')) : null; };
+  const summary = text.split(/^## /m).find((s) => /^Summary\b/.test(s)) || '';
+  const int = (s) => Number(String(s).replace(/[,\s]/g, ''));
+  const one = (re) => { const m = summary.match(re); return m ? int(m[1]) : null; };
   const pages = summary.match(/Pages settled:\s*\**\s*([\d,]+)\s*\**\s*of\s*\**\s*([\d,]+)/i);
   const counts = {
-    pages: pages ? Number(pages[1].replace(/,/g, '')) : null,
-    ofPages: pages ? Number(pages[2].replace(/,/g, '')) : null,
-    words: n(/words in the settled text:\s*\**\s*([\d,]+)/i),
-    uncertain: n(/Readings still marked uncertain[^:]*:\s*\**\s*([\d,]+)/i),
+    pages: pages ? int(pages[1]) : null,
+    ofPages: pages ? int(pages[2]) : null,
+    words: one(/words in the settled text:\s*\**\s*([\d,]+)/i),
+    uncertain: one(/Readings still marked uncertain[^:]*:\s*\**\s*([\d,]+)/i),
   };
-  const missing = Object.entries(counts).filter(([, v]) => v === null).map(([k]) => k);
+  const missing = Object.entries(counts).filter(([, v]) => v === null || Number.isNaN(v)).map(([k]) => k);
   return { found: true, counts, missing };
 }
 
 function verificationSentence(ed, ver) {
   if (!ver.found || ver.missing.length) return '';
-  const fmt = (v) => ed.num(new Intl.NumberFormat('en-IN').format(v));
   const c = ver.counts;
-  return ed.s.verification({ pages: fmt(c.pages), ofPages: fmt(c.ofPages), words: fmt(c.words), uncertain: fmt(c.uncertain) });
+  const fmt = (v) => ed.num(ed.group(v));
+  return ed.s.verification({ all: c.pages === c.ofPages, pages: fmt(c.pages), ofPages: fmt(c.ofPages),
+    words: fmt(c.words), uncertain: fmt(c.uncertain), uncertainN: c.uncertain });
 }
 
-function python(args, opts) {
-  const r = spawnSync('python3', [path.join(__dirname, 'pdftool.py'), ...args], Object.assign({ encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024 }, opts || {}));
+function python(args) {
+  const r = spawnSync('python3', [path.join(__dirname, 'pdftool.py'), ...args],
+    { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (r.error) throw r.error;
   return r;
 }
 
-function readOutline(pdf) {
-  const r = python(['outline', pdf]);
-  if (r.status !== 0) throw new Error(`outline: ${r.stderr}`);
+function readDests(pdf) {
+  const r = python(['dests', pdf]);
+  if (r.status !== 0) throw new Error(`pdftool dests: ${r.stderr}`);
   return JSON.parse(r.stdout);
 }
 
-// Map the PDF outline of a pass to the page of every part and pada.
-function pagesFromOutline(outline, rendered) {
-  const toc = outline.toc;
-  const level1 = toc.map((t, i) => [i, t]).filter(([, t]) => t[0] === 1);
-  const parts = rendered.parts;
-  const norm = (s) => String(s).replace(/\s+/g, '');
-  if (level1.length !== parts.length || level1.some(([, t], k) => norm(t[1]) !== norm(parts[k].title))) {
-    throw new Error('the outline does not match the parts of the book:\n  outline: ' +
-      level1.map(([, t]) => t[1]).join(' | ') + '\n  parts:   ' + parts.map((p) => p.title).join(' | '));
-  }
+// The page of every anchor, from the named destinations Chromium wrote (one per link target). The contents page
+// has no link pointing at it: it is the first page that carries the contents' links.
+function pagesFromDests(info, rendered) {
   const pages = {};
-  level1.forEach(([i, t], k) => {
-    const part = parts[k];
-    pages['part:' + part.key] = t[2];
-    if (part.group == null) return;
-    const children = [];
-    for (let j = i + 1; j < toc.length && toc[j][0] !== 1; j++) if (toc[j][0] === 2) children.push(toc[j]);
-    const padas = rendered.padInfo.filter((p) => p.group === part.group);
-    if (children.length !== padas.length) {
-      throw new Error(`section ${part.title}: ${children.length} pada bookmarks for ${padas.length} padas`);
-    }
-    padas.forEach((p, n) => {
-      if (norm(children[n][1]) !== norm(p.heading)) {
-        throw new Error(`bookmark “${children[n][1]}” does not match heading “${p.heading}” (${p.where})`);
-      }
-      pages['pada:' + p.idx] = children[n][2];
-    });
-  });
+  const missing = [];
+  for (const part of rendered.parts) {
+    const name = 'part-' + part.key;
+    if (part.key === 'contents') {
+      const lp = info.linkPages.part || [];
+      if (lp.length) pages[name] = lp[0];
+      else missing.push(name);
+    } else if (info.dests[name]) pages[name] = info.dests[name].page;
+    else missing.push(name);
+  }
+  for (const p of rendered.padInfo) {
+    const name = 'pd-' + p.idx;
+    if (info.dests[name]) pages[name] = info.dests[name].page;
+    else missing.push(name);
+  }
+  if (missing.length) throw new Error(`no named destination for ${missing.slice(0, 10).join(', ')}` +
+    (missing.length > 10 ? ` and ${missing.length - 10} more` : ''));
   return pages;
 }
 
@@ -114,13 +113,66 @@ function samePages(a, b) {
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
+// y of a named destination, from the top of the page. Chromium's destinations leave out the page margin.
+function destTop(info, name) {
+  const d = info.dests[name];
+  if (!d) return PAGE.top * MM;
+  return Math.max(0, info.pageHeight - d.y + PAGE.top * MM - 2);
+}
+
+function outlineSpec(ed, rendered, pages, info) {
+  const items = [];
+  for (const part of rendered.parts) {
+    const page = pages['part-' + part.key];
+    const isSection = part.group != null;
+    const children = isSection ? rendered.padInfo.filter((p) => p.group === part.group) : [];
+    const letters = part.key === 'ix1' ? rendered.letters : [];
+    items.push({ level: 1, title: part.title, page, top: PAGE.top * MM, part: part.key,
+      collapse: children.length > 0 || letters.length > 0 });
+    for (const p of children) {
+      const label = p.num || p.no;
+      items.push({ level: 2, title: `${label} · ${truncate(p.first, 60)}`, page: pages['pd-' + p.idx],
+        top: destTop(info, 'pd-' + p.idx), pada: p.idx });
+    }
+    letters.forEach((l, n) => {
+      const name = 'ixl-' + n;
+      items.push({ level: 2, title: l, page: info.dests[name] ? info.dests[name].page : page, top: destTop(info, name) });
+    });
+  }
+  return items;
+}
+
+// How many of Chromium's own pada bookmarks were wrong (for the report; the outline is replaced).
+function chromiumOutlineNote(info, rendered, pages) {
+  const level2 = [];
+  let inSection = false;
+  const sectionTitles = new Set(rendered.parts.filter((p) => p.group != null).map((p) => p.title.replace(/\s+/g, '')));
+  for (const [lvl, title, page] of info.outline) {
+    if (lvl === 1) inSection = sectionTitles.has(String(title).replace(/\s+/g, ''));
+    else if (lvl === 2 && inSection) level2.push({ title, page });
+  }
+  if (level2.length !== rendered.padInfo.length) {
+    return `Chromium's own outline (replaced): ${level2.length} pada bookmarks for ${rendered.padInfo.length} padas.`;
+  }
+  let wrongPage = 0;
+  let wrongTitle = 0;
+  rendered.padInfo.forEach((p, i) => {
+    if (level2[i].page !== pages['pd-' + p.idx]) wrongPage++;
+    if (String(level2[i].title).replace(/\s+/g, '') !== p.heading.replace(/\s+/g, '')) wrongTitle++;
+  });
+  return `Chromium's own outline (replaced by finalize): ${wrongPage} of ${level2.length} pada bookmarks on a ` +
+    `different page from the pada's named destination, ${wrongTitle} with a garbled title.`;
+}
+
 async function buildEdition(browser, book, ed, opts, ver, dirs) {
   const verText = verificationSentence(ed, ver);
-  const htmlFile = path.join(dirs.work, `${ed.code}${opts.sample ? '-sample' : ''}.html`);
-  const passPdf = path.join(dirs.work, `${ed.code}${opts.sample ? '-sample' : ''}.pass.pdf`);
+  const tag = ed.code + (opts.sample ? '-sample' : '');
+  const htmlFile = path.join(dirs.work, `${tag}.html`);
+  const passPdf = path.join(dirs.work, `${tag}.pass.pdf`);
   const outPdf = path.join(dirs.out, ed.fileName + (opts.sample ? '-sample' : '') + '.pdf');
   let pages = {};
   let rendered = null;
+  let info = null;
   let converged = false;
   const page = await browser.newPage();
   for (let pass = 1; pass <= MAX_PASSES; pass++) {
@@ -132,66 +184,65 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
       await Promise.all(faces.map((f) => document.fonts.load(`${f.style} ${f.weight} 12pt "${f.family}"`)));
       await document.fonts.ready;
     }, fontFaces(ed).map((f) => ({ family: f.family, weight: f.weight, style: f.style })));
-    const failed = await page.evaluate(() => [...document.fonts].filter((f) => f.status !== 'loaded').map((f) => f.family));
+    const failed = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'error').map((f) => f.family));
     if (failed.length) throw new Error(`fonts did not load: ${failed.join(', ')} (font directory ${FONT_DIR})`);
     await page.pdf({ path: passPdf, preferCSSPageSize: true, printBackground: true, outline: true, tagged: true });
-    const outline = readOutline(passPdf);
-    const next = pagesFromOutline(outline, rendered);
-    console.log(`  ${ed.code} pass ${pass}: ${outline.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    if (pass > 1 && samePages(next, pages)) { converged = true; break; }
+    info = readDests(passPdf);
+    const next = pagesFromDests(info, rendered);
+    console.log(`  ${ed.code} pass ${pass}: ${info.pages} pages, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    if (pass > 1 && samePages(next, pages)) { converged = true; pages = next; break; }
     pages = next;
   }
   await page.close();
   if (!converged) throw new Error(`${ed.code}: page numbers did not settle after ${MAX_PASSES} passes`);
   fs.copyFileSync(passPdf, outPdf);
+  if (opts.keepHtml) fs.copyFileSync(htmlFile, path.join(dirs.out, ed.fileName + (opts.sample ? '-sample' : '') + '.html'));
 
-  // metadata (title, author, subject, keywords, language) by an incremental update
+  // metadata and outline
   const conv = (t) => squash(ed.convert(String(t || '').replace(/⟨\?⟩/g, '')));
   const meta = book.meta || {};
   const title = ed.displayTitle(conv(meta.title));
-  const metaFile = path.join(dirs.work, `${ed.code}.meta.json`);
-  fs.writeFileSync(metaFile, JSON.stringify({
-    title: `${title} (${ed.s.editionName})`,
-    author: ed.displayName(conv(meta.editor)),
-    subject: [ed.s.scriptLine, conv(meta.publisher), conv(meta.edition)].filter(Boolean).join(' · '),
-    keywords: [title, ed.displayName(conv(meta.editor)), ed.displayName(conv(meta.publisher)), ed.s.editionName]
-      .filter(Boolean).join('; '),
-    creator: 'yashogan_madhuri/book/build.js (Chromium via Playwright)',
-    lang: ed.lang,
+  const author = ed.displayName(conv(meta.editor));
+  const outline = outlineSpec(ed, rendered, pages, info);
+  const specFile = path.join(dirs.work, `${tag}.finalize.json`);
+  fs.writeFileSync(specFile, JSON.stringify({
+    meta: {
+      title: `${title} (${ed.s.editionName})`,
+      author,
+      subject: [ed.s.scriptLine, ed.displayName(conv(meta.publisher)), conv(meta.edition)].filter(Boolean).join(' · '),
+      keywords: [title, author, ed.displayName(conv(meta.publisher)), ed.s.editionName].filter(Boolean).join('; '),
+      creator: 'yashogan_madhuri/book/build.js (Chromium via Playwright)',
+      lang: ed.lang,
+    },
+    left: PAGE.inner * MM,
+    outline: outline.map((o) => [o.level, o.title, o.page, o.top, !!o.collapse]),
   }), 'utf8');
-  const fin = python(['finalize', outPdf, metaFile]);
+  const fin = python(['finalize', outPdf, specFile]);
   if (fin.status !== 0) throw new Error(`finalize: ${fin.stderr}`);
+  const finInfo = JSON.parse(fin.stdout.trim().split('\n').pop());
 
-  // manifest for the text-layer test
-  const em = (pt) => pt; // helper for readability below
-  const mmToPt = 72 / 25.4;
-  const right = (PAGE.width - PAGE.outer) * mmToPt;
-  const ixEm = parseFloat(ed.sizes.index);
-  const bodyEm = parseFloat(ed.sizes.body);
-  const firstPadaOf = {};
-  for (const p of rendered.padInfo) if (firstPadaOf[p.group] == null) firstPadaOf[p.group] = p.idx;
+  // manifest for the test
   const manifest = {
     edition: `${ed.s.editionName} (${ed.code})`,
     pdf: outPdf,
     lang: ed.lang,
     geometry: PAGE,
-    bodyStart: pages['part:g1'] || 1,
-    outlineParts: Object.fromEntries(rendered.parts.map((p) => [p.key, pages['part:' + p.key]])),
+    partPages: Object.fromEntries(rendered.parts.map((p) => [p.key, pages['part-' + p.key]])),
     parts: rendered.parts.map((p) => ({ key: p.key, title: p.title, group: p.group == null ? null : p.group })),
-    tocRows: rendered.tocRows.map((r) => ({ title: r.title, firstPada: r.group == null ? null : firstPadaOf[r.group] })),
-    columns: {
-      toc: { pg: [right - em(TOC_COLS.pg * bodyEm) - 1, right + 2] },
-      ix: {
-        no: [right - (IX_COLS.pg + IX_COLS.no) * ixEm - 1, right - IX_COLS.pg * ixEm - 1],
-        pg: [right - IX_COLS.pg * ixEm - 1, right + 2],
-      },
-    },
+    tocRows: rendered.tocRows,
     lines: rendered.lines,
     padas: rendered.padInfo,
     ix1: rendered.ix1,
     ix2: rendered.ix2,
+    outline: outline.map((o) => ({ level: o.level, title: o.title, page: o.page, part: o.part, pada: o.pada })),
+    runningHeads: rendered.runningHeads,
+    digits: ed.num('0123456789'),
+    chromiumOutline: chromiumOutlineNote(info, rendered, pages),
+    finalize: `finalize (book/pdffix.py): ${finInfo.mergedSpans} ActualText groups merged, ` +
+      `${finInfo.removedTextObjects} text objects outside the body clip removed (${finInfo.pagesChanged} pages ` +
+      `changed); ${finInfo.degenerateLinksRemoved} zero-height link fragments removed.`,
   };
-  const manifestFile = path.join(dirs.work, `${ed.code}${opts.sample ? '-sample' : ''}.manifest.json`);
+  const manifestFile = path.join(dirs.work, `${tag}.manifest.json`);
   fs.writeFileSync(manifestFile, JSON.stringify(manifest), 'utf8');
   return { ed, outPdf, manifestFile, pages, rendered };
 }
@@ -220,7 +271,7 @@ async function main() {
     for (const code of opts.editions) {
       console.log(`${EDITIONS[code].fileName}${opts.sample ? ` (sample: first ${opts.sample} padas)` : ''}`);
       const r = await buildEdition(browser, book, EDITIONS[code], opts, ver, dirs);
-      for (const w of r.rendered.model.warnings) warnings.push(`${code}: ${w}`);
+      for (const w of r.rendered.model.warnings) if (!warnings.includes(w)) warnings.push(w);
       built.push(r);
       console.log(`  -> ${path.relative(ROOT, r.outPdf)} (${(fs.statSync(r.outPdf).size / 1048576).toFixed(2)} MB)`);
     }
@@ -237,32 +288,34 @@ async function main() {
     'Text-layer and page-number test of the PDF editions (book/build.js, book/pdftool.py)',
     `Built ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC from data/book.json` +
       (opts.sample ? ` — SAMPLE of the first ${opts.sample} padas` : '') + '.',
-    'Gating checks (DESIGN.md, research/APP_RESEARCH.md §6.2): 1 pdftotext -raw, 2 PDFium text, 3 PDFium search,',
-    '4 pdffonts; plus the page numbers of the contents and both indexes read back from the PDF, the bookmarks and',
-    'the metadata. Check 5 (MuPDF) is reported only.',
+    'Gating checks of DESIGN.md / research/APP_RESEARCH.md §6.2: 1 pdftotext -raw, 2 PDFium text, 3 PDFium search,',
+    '4 pdffonts; 5 (MuPDF) is reported only. Also gating: every pada heading and every part found where the build',
+    'put it; every page number printed in the contents and in both indexes read back from the PDF and checked',
+    'against the page on which that heading is found; bookmarks; metadata; page size; typography checks.',
     '',
   ];
   if (warnings.length) sections.push('Warnings:', ...warnings.map((w) => '  - ' + w), '');
   let ok = true;
+  const summaries = [];
   for (const b of built) {
-    const part = path.join(dirs.work, `${b.ed.code}.report.txt`);
+    const part = path.join(dirs.work, `${b.ed.code}${opts.sample ? '-sample' : ''}.report.txt`);
     console.log(`checking ${path.relative(ROOT, b.outPdf)} …`);
     const r = python(['check', b.manifestFile, part]);
-    if (r.status !== 0 && r.status !== 1) {
-      throw new Error(`check crashed for ${b.ed.code}:\n${r.stderr}`);
-    }
+    if (r.status !== 0 && r.status !== 1) throw new Error(`check crashed for ${b.ed.code}:\n${r.stderr}`);
     const summary = JSON.parse(r.stdout.trim().split('\n').pop());
+    summaries.push(summary);
     ok = ok && summary.ok;
     sections.push(fs.readFileSync(part, 'utf8'));
     for (const [name, c] of Object.entries(summary.checks)) {
       console.log(`  ${c.ok ? 'PASS' : (c.gating ? 'FAIL' : 'note')} ${name}: ${c.passed}/${c.total}`);
     }
-    console.log(`  ${summary.pages} pages, ${(summary.bytes / 1048576).toFixed(2)} MB; widowed headings: ${summary.widowed}`);
+    console.log(`  ${summary.pages} pages, ${(summary.bytes / 1048576).toFixed(2)} MB`);
   }
   sections.push(ok ? 'OVERALL: all gating checks passed for every edition built.'
     : 'OVERALL: A GATING CHECK FAILED (see above).');
   fs.writeFileSync(reportFile, sections.join('\n') + '\n', 'utf8');
   console.log(`report: ${path.relative(ROOT, reportFile)}`);
+  for (const s of summaries) console.log(`  ${path.basename(s.pdf)}: ${s.pages} pages, ${(s.bytes / 1048576).toFixed(2)} MB, ${s.ok ? 'pass' : 'FAIL'}`);
   for (const w of warnings) console.warn('warning: ' + w);
   if (!ok) console.error('A gating check failed.');
   return ok ? 0 : 1;
