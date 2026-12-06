@@ -1,10 +1,13 @@
 @page 196 printed=169
 ઉર સાગરમાં મહારસ ભર્યો, પીતાં નવ ધરાય રે...
 > શ્રી વલ્લભરસની તરસી
+
 એવાં નો સંગ કરીયે તો, સીંચે વહાલ વહાલે રે....
 > શ્રી વલ્લભરસની તરસી
+
 ખાસ રસાત્મક સ્વરૂપ પ્રભુનું, એવો નાં ઉરમાં રાચે રે....
 > શ્રી વલ્લભરસની તરસી
+
 કિંકરી એવા રસિકજનોથી, શ્રી વલ્લભમાં નાચે રે....
 > શ્રી વલ્લભરસની તરસી
 
@@ -20,6 +23,7 @@
 ### પદ-૪૩૨ રાગ–બિહાગ
 = મન કી બાત કહા કહૂં પ્યારે
 મન કી બાત કહા કહૂં પ્યારે ।
+%% a thin grey curved line (a hair on the scan or a faint pen line, not print) runs from the display line down past કહૂં to સ્નેહી; the anusvāra of કહૂં lies on it but is as black and round as the other anusvāras, read as printed
 હૃદય હૃદય સોં સમુજત સ્નેહી કબહુ હોત નહિ ન્યારે ॥૧॥
 દુઃખ મેં સુખ અરુ સુખ મેં દુઃખ મિલ પ્રેમપંથ વિસ્તારે ।
 %% a short slanted stroke stands below the ખ of the second સુખ, clear of the letter; read as a stray mark, not a virama

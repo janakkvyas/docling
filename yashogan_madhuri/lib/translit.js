@@ -1,0 +1,1100 @@
+/*
+ * translit.js: script conversion and search keys for શ્રી વલ્લભ યશોગાન માધુરી.
+ *
+ * One dependency-free file in UMD form. Under Node it is loaded with require(); in a WebView it is a classic
+ * <script src> defining the global `Translit`. ES2017 only: no modules, no lookbehind, no Unicode property escapes.
+ *
+ *   Translit.toDevanagari(gu)         Gujarati → Devanagari, exact codepoint mapping (reversible)
+ *   Translit.toGujarati(text[, opts]) Devanagari → Gujarati; folds Hindi typing (nukta, ZWJ/ZWNJ, short e/o …)
+ *   Translit.toRoman(gu)              Gujarati → "Hinglish": plain ASCII Roman for reading aloud and singing
+ *   Translit.toIAST(gu)               Gujarati → IAST with diacritics, inherent vowel always written
+ *   Translit.convert(gu, script)      script ∈ "gu" | "hi" | "en" | "iast"
+ *   Translit.detectScript(text)       "gu" | "hi" | "en"
+ *   Translit.searchKey(text)          text in any script → folded phonetic key (string)
+ *   Translit.matchRanges(gu, query, script)
+ *                                     [[start, end], …] ranges of convert(gu, script) that match the query
+ *
+ * Every rule, with its reason and examples, is documented in lib/TRANSLIT.md.
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = api;
+  } else {
+    root.Translit = api;
+  }
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Character classes
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  var OFFSET = 0x180;                 // Gujarati code point = Devanagari code point + 0x180 for every mapped letter
+  var VIRAMA = 0x0ACD;
+  var NUKTA = 0x0ABC;
+  var ANUSVARA = 0x0A82;
+  var CANDRABINDU = 0x0A81;
+  var VISARGA = 0x0A83;
+  var AVAGRAHA = 0x0ABD;
+  var OM = 0x0AD0;
+
+  // Gujarati code points that have a Devanagari counterpart at (cp - 0x180).
+  var GU_MAPPED = [
+    [0x0A81, 0x0A83], [0x0A85, 0x0A8D], [0x0A8F, 0x0A91], [0x0A93, 0x0AA8], [0x0AAA, 0x0AB0], [0x0AB2, 0x0AB3],
+    [0x0AB5, 0x0AB9], [0x0ABC, 0x0AC5], [0x0AC7, 0x0AC9], [0x0ACB, 0x0ACD], [0x0AD0, 0x0AD0], [0x0AE0, 0x0AE3],
+    [0x0AE6, 0x0AF0]
+  ];
+  var GU2DE = {};
+  var DE2GU = {};
+  (function () {
+    for (var r = 0; r < GU_MAPPED.length; r++) {
+      for (var cp = GU_MAPPED[r][0]; cp <= GU_MAPPED[r][1]; cp++) {
+        GU2DE[cp] = String.fromCharCode(cp - OFFSET);
+        DE2GU[cp - OFFSET] = String.fromCharCode(cp);
+      }
+    }
+  }());
+
+  // Devanagari characters with no Gujarati counterpart: what Hindi typing produces and the Gujarati print never has.
+  // Values are [folded, exact]: `folded` is what a Gujarati printer would set (default); `exact` keeps the nukta.
+  var G = function (cp) { return String.fromCharCode(cp); };
+  var NK = G(NUKTA);
+  var DE_FOLD = {
+    0x0958: ['ક', 'ક' + NK], 0x0959: ['ખ', 'ખ' + NK], 0x095A: ['ગ', 'ગ' + NK], 0x095B: ['જ', 'જ' + NK],
+    0x095C: ['ડ', 'ડ' + NK], 0x095D: ['ઢ', 'ઢ' + NK], 0x095E: ['ફ', 'ફ' + NK], 0x095F: ['ય', 'ય' + NK],
+    0x0929: ['ન', 'ન' + NK], 0x0931: ['ર', 'ર' + NK], 0x0934: ['ળ', 'ળ' + NK],
+    0x093C: ['', NK],                                   // combining nukta
+    0x0900: ['ઁ', 'ઁ'],                                 // inverted candrabindu
+    0x0904: ['અ', 'અ'],                                 // short a
+    0x090E: ['એ', 'એ'], 0x0912: ['ઓ', 'ઓ'],             // short e, short o (Dravidian)
+    0x0946: ['ે', 'ે'], 0x094A: ['ો', 'ો'],
+    0x094F: ['ૌ', 'ૌ'],                                 // aw sign (Kashmiri)
+    0x0972: ['ઍ', 'ઍ'],                                 // candra a (Marathi)
+    0x0951: ['', ''], 0x0952: ['', ''], 0x0953: ['', ''], 0x0954: ['', ''],   // Vedic accents
+    0x200C: ['', ''], 0x200D: ['', '']                  // ZWNJ, ZWJ
+  };
+
+  function guClass(cp) {
+    if (cp >= 0x0A95 && cp <= 0x0AB9) {
+      return (cp === 0x0AA9 || cp === 0x0AB1 || cp === 0x0AB4) ? '' : 'C';
+    }
+    if (cp === 0x0AF9) { return 'C'; }
+    if ((cp >= 0x0A85 && cp <= 0x0A94 && cp !== 0x0A8E && cp !== 0x0A92) || cp === 0x0AE0 || cp === 0x0AE1) {
+      return 'V';
+    }
+    if ((cp >= 0x0ABE && cp <= 0x0AC5) || (cp >= 0x0AC7 && cp <= 0x0AC9) || cp === 0x0ACB || cp === 0x0ACC ||
+        cp === 0x0AE2 || cp === 0x0AE3) {
+      return 'M';
+    }
+    if (cp === VIRAMA) { return 'H'; }
+    if (cp === NUKTA || (cp >= 0x0AFA && cp <= 0x0AFF)) { return 'K'; }
+    if (cp === ANUSVARA || cp === CANDRABINDU) { return 'N'; }
+    if (cp === VISARGA) { return 'S'; }
+    if (cp === AVAGRAHA) { return 'A'; }
+    if (cp === OM) { return 'O'; }
+    if (cp >= 0x0AE6 && cp <= 0x0AEF) { return 'D'; }
+    if (cp === 0x200C || cp === 0x200D) { return 'Z'; }
+    return '';
+  }
+
+  // Combining marks of an akshara (used to keep highlights on whole aksharas).
+  function isGuMark(cp) {
+    return (cp >= 0x0A81 && cp <= 0x0A83) || cp === NUKTA || (cp >= 0x0ABE && cp <= 0x0ACD) ||
+      cp === 0x0AE2 || cp === 0x0AE3 || (cp >= 0x0AFA && cp <= 0x0AFF) || cp === 0x200C || cp === 0x200D;
+  }
+
+  var MATRA_VOWEL = {
+    'ા': 'આ', 'િ': 'ઇ', 'ી': 'ઈ', 'ુ': 'ઉ', 'ૂ': 'ઊ', 'ૃ': 'ઋ', 'ૄ': 'ૠ', 'ૅ': 'ઍ', 'ે': 'એ', 'ૈ': 'ઐ',
+    'ૉ': 'ઑ', 'ો': 'ઓ', 'ૌ': 'ઔ', 'ૢ': 'ઌ', 'ૣ': 'ૡ'
+  };
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Exact script conversion
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  function str(x) {
+    return x === null || x === undefined ? '' : String(x);
+  }
+
+  function toDevanagari(gu) {
+    gu = str(gu);
+    var out = '';
+    for (var i = 0; i < gu.length; i++) {
+      var d = GU2DE[gu.charCodeAt(i)];
+      out += d === undefined ? gu[i] : d;
+    }
+    return out;
+  }
+
+  function toGujarati(text, opts) {
+    text = str(text);
+    var exact = !!(opts && opts.exact);
+    var out = '';
+    for (var i = 0; i < text.length; i++) {
+      var cp = text.charCodeAt(i);
+      var f = DE_FOLD[cp];
+      if (f !== undefined) {
+        out += exact ? f[1] : f[0];
+      } else {
+        var g = DE2GU[cp];
+        out += g === undefined ? text[i] : g;
+      }
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Parsing Gujarati into phoneme units
+   *
+   *   {t:'C', c, nukta, vir, s, e}   consonant (vir: written with a virama, i.e. no vowel of its own)
+   *   {t:'V', v, inh, ind, s, e}     vowel; v is the independent letter (અ for the inherent vowel); inh: inherent;
+   *                                  ind: written as an independent letter
+   *   {t:'N', c, s, e}               anusvara ં or candrabindu ઁ
+   *   {t:'H', s, e}                  visarga
+   *   {t:'A', s, e}                  avagraha
+   *   {t:'O', s, e}                  ૐ
+   * s, e: source span (UTF-16 indices). An inherent vowel shares the span of its consonant.
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  function parseWord(s0, from, to) {
+    var u = [];
+    var i = from;
+    while (i < to) {
+      var cp = s0.charCodeAt(i);
+      var ch = s0[i];
+      var cls = guClass(cp);
+      if (cls === 'C') {
+        var c = { t: 'C', c: ch, nukta: false, vir: false, s: i, e: i + 1 };
+        i++;
+        while (i < to && guClass(s0.charCodeAt(i)) === 'K') { c.nukta = true; i++; }
+        while (i < to && guClass(s0.charCodeAt(i)) === 'Z') { i++; }
+        c.e = i;
+        u.push(c);
+        var nc = i < to ? guClass(s0.charCodeAt(i)) : '';
+        if (nc === 'H') {
+          c.vir = true;
+          i++;
+          while (i < to && guClass(s0.charCodeAt(i)) === 'Z') { i++; }
+          c.e = i;
+        } else if (nc === 'M') {
+          u.push({ t: 'V', v: MATRA_VOWEL[s0[i]], inh: false, ind: false, s: i, e: i + 1 });
+          i++;
+        } else {
+          u.push({ t: 'V', v: 'અ', inh: true, ind: false, s: c.s, e: c.e });
+        }
+      } else if (cls === 'V') {
+        u.push({ t: 'V', v: ch, inh: false, ind: true, s: i, e: i + 1 });
+        i++;
+      } else if (cls === 'M') {                       // a vowel sign with no consonant: read as the vowel
+        u.push({ t: 'V', v: MATRA_VOWEL[ch], inh: false, ind: true, s: i, e: i + 1 });
+        i++;
+      } else if (cls === 'N') {
+        u.push({ t: 'N', c: ch, s: i, e: i + 1 });
+        i++;
+      } else if (cls === 'S') {
+        u.push({ t: 'H', s: i, e: i + 1 });
+        i++;
+      } else if (cls === 'A') {
+        u.push({ t: 'A', s: i, e: i + 1 });
+        i++;
+      } else if (cls === 'O') {
+        u.push({ t: 'O', s: i, e: i + 1 });
+        i++;
+      } else {
+        i++;                                          // stray virama, nukta or joiner
+      }
+    }
+    return u;
+  }
+
+  // Split into Gujarati words ({w: units}) and everything else ({x: text}); digits are never part of a word.
+  function segment(s0) {
+    var segs = [];
+    var n = s0.length;
+    var i = 0;
+    while (i < n) {
+      var cls = guClass(s0.charCodeAt(i));
+      var j = i + 1;
+      if (cls && cls !== 'D' && cls !== 'Z') {
+        while (j < n) {
+          var c2 = guClass(s0.charCodeAt(j));
+          if (!c2 || c2 === 'D') { break; }
+          j++;
+        }
+        segs.push({ w: parseWord(s0, i, j), s: i, e: j });
+      } else {
+        while (j < n) {
+          var c3 = guClass(s0.charCodeAt(j));
+          if (c3 && c3 !== 'D' && c3 !== 'Z') { break; }
+          j++;
+        }
+        segs.push({ x: s0.slice(i, j), s: i, e: j });
+      }
+      i = j;
+    }
+    return segs;
+  }
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Tables
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  var R_CONS = {
+    'ક': 'k', 'ખ': 'kh', 'ગ': 'g', 'ઘ': 'gh', 'ઙ': 'n', 'ચ': 'ch', 'છ': 'chh', 'જ': 'j', 'ઝ': 'jh', 'ઞ': 'n',
+    'ટ': 't', 'ઠ': 'th', 'ડ': 'd', 'ઢ': 'dh', 'ણ': 'n', 'ત': 't', 'થ': 'th', 'દ': 'd', 'ધ': 'dh', 'ન': 'n',
+    'પ': 'p', 'ફ': 'ph', 'બ': 'b', 'ભ': 'bh', 'મ': 'm', 'ય': 'y', 'ર': 'r', 'લ': 'l', 'ળ': 'l', 'વ': 'v',
+    'શ': 'sh', 'ષ': 'sh', 'સ': 's', 'હ': 'h', 'ૹ': 'zh'
+  };
+  var R_NUKTA = { 'ક': 'q', 'ખ': 'kh', 'ગ': 'g', 'જ': 'z', 'ડ': 'd', 'ઢ': 'dh', 'ફ': 'f', 'ય': 'y' };
+  var UNASPIRATED = {
+    'ખ': 'k', 'ઘ': 'g', 'છ': 'ch', 'ઝ': 'j', 'ઠ': 't', 'ઢ': 'd', 'થ': 't', 'ધ': 'd', 'ફ': 'p', 'ભ': 'b'
+  };
+
+  var I_CONS = {
+    'ક': 'k', 'ખ': 'kh', 'ગ': 'g', 'ઘ': 'gh', 'ઙ': 'ṅ', 'ચ': 'c', 'છ': 'ch', 'જ': 'j', 'ઝ': 'jh', 'ઞ': 'ñ',
+    'ટ': 'ṭ', 'ઠ': 'ṭh', 'ડ': 'ḍ', 'ઢ': 'ḍh', 'ણ': 'ṇ', 'ત': 't', 'થ': 'th', 'દ': 'd', 'ધ': 'dh', 'ન': 'n',
+    'પ': 'p', 'ફ': 'ph', 'બ': 'b', 'ભ': 'bh', 'મ': 'm', 'ય': 'y', 'ર': 'r', 'લ': 'l', 'ળ': 'ḷ', 'વ': 'v',
+    'શ': 'ś', 'ષ': 'ṣ', 'સ': 's', 'હ': 'h', 'ૹ': 'ẓ'
+  };
+  var I_NUKTA = { 'ક': 'q', 'ખ': 'k͟h', 'ગ': 'ġ', 'જ': 'z', 'ડ': 'ṛ', 'ઢ': 'ṛh', 'ફ': 'f', 'ય': 'ẏ' };
+  var I_VOW = {
+    'અ': 'a', 'આ': 'ā', 'ઇ': 'i', 'ઈ': 'ī', 'ઉ': 'u', 'ઊ': 'ū', 'ઋ': 'ṛ', 'ૠ': 'ṝ', 'ઌ': 'l̥', 'ૡ': 'l̥̄',
+    'ઍ': 'ê', 'એ': 'e', 'ઐ': 'ai', 'ઑ': 'ô', 'ઓ': 'o', 'ઔ': 'au'
+  };
+
+  // Search-key letters. Aspirates are single capitals so that b+h (बह) never looks like bh (भ).
+  var KEY_C = {
+    'ક': 'k', 'ખ': 'K', 'ગ': 'g', 'ઘ': 'G', 'ઙ': 'n', 'ચ': 'c', 'છ': 'c', 'જ': 'j', 'ઝ': 'J', 'ઞ': 'n',
+    'ટ': 't', 'ઠ': 'T', 'ડ': 'd', 'ઢ': 'D', 'ણ': 'n', 'ત': 't', 'થ': 'T', 'દ': 'd', 'ધ': 'D', 'ન': 'n',
+    'પ': 'p', 'ફ': 'P', 'બ': 'b', 'ભ': 'B', 'મ': 'm', 'ય': 'y', 'ર': 'r', 'લ': 'l', 'ળ': 'l', 'વ': 'v',
+    'શ': 's', 'ષ': 's', 'સ': 's', 'હ': 'h', 'ૹ': 'j'
+  };
+  var VOCALIC_R = 'Ṛ';           // internal marker for ṛ before it is resolved
+  var KEY_V = {
+    'અ': 'a', 'આ': 'a', 'ઇ': 'i', 'ઈ': 'i', 'ઉ': 'u', 'ઊ': 'u', 'ઋ': VOCALIC_R, 'ૠ': VOCALIC_R, 'ઌ': 'l', 'ૡ': 'l',
+    'ઍ': 'e', 'એ': 'e', 'ઐ': 'e', 'ઑ': 'o', 'ઓ': 'o', 'ઔ': 'o'
+  };
+  var KEY_CONSONANTS = 'kKgGcjJtTdDnpPbBmyrlvsh';
+  var ASPIRATE = { k: 'K', g: 'G', j: 'J', t: 'T', d: 'D', p: 'P', b: 'B' };
+  var LABIAL_OR_V = { p: 1, P: 1, b: 1, B: 1, m: 1, v: 1 };
+
+  var STOPS = 'કખગઘચછજઝટઠડઢતથદધપફબભ';
+  var NASALS = 'નણમઙઞ';
+  var SIBILANTS = 'શષસ';
+
+  var GU_DIGIT_0 = 0x0AE6;
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Hinglish (toRoman)
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  // A word-final cluster after which Hindi drops the inherent vowel ("dharm", "bhakt", "kasht", "ant", "paksh").
+  // Every other final cluster keeps it ("nitya", "krishna", "putra", "brahma", "janma", "vishva", "kaarya").
+  function legalCoda(c1, c2) {
+    if (NASALS.indexOf(c1) >= 0 && STOPS.indexOf(c2) >= 0) { return true; }
+    if (c1 === 'ર') { return 'યરલવહ'.indexOf(c2) < 0; }
+    if (SIBILANTS.indexOf(c1) >= 0 && 'કટઠતથપફ'.indexOf(c2) >= 0) { return true; }
+    if (STOPS.indexOf(c1) >= 0 && STOPS.indexOf(c2) >= 0) { return true; }
+    if (c1 === 'ક' && c2 === 'ષ') { return true; }
+    return false;
+  }
+
+  function isFinalIn(u, i) {
+    for (var j = i + 1; j < u.length; j++) {
+      if (u[j].t !== 'N' && u[j].t !== 'A') { return false; }
+    }
+    return true;
+  }
+
+  function isVowelUnit(x) {
+    return x.t === 'V' || x.t === 'O';
+  }
+
+  var MATRA_OF = {};
+  (function () {
+    for (var m in MATRA_VOWEL) {
+      if (Object.prototype.hasOwnProperty.call(MATRA_VOWEL, m)) { MATRA_OF[MATRA_VOWEL[m]] = m; }
+    }
+  }());
+
+  function wordSet(list) {
+    var o = {};
+    var a = list.split(' ');
+    for (var i = 0; i < a.length; i++) { o[a[i]] = true; }
+    return o;
+  }
+
+  // Final syllables printed joined to the word before them (postpositions, the Gujarati genitive, participle and
+  // -nā endings, the honorific -jī) and a few one-syllable second members of names and compounds. Only before
+  // these is the medial inherent vowel left out: મનમેં → manmein, સુતકો → sutko, રસના → rasna, વલ્લભજી → vallabhji,
+  // દામોદરદાસ → daamodardaas. Any final syllable in -o / -au also qualifies (Braj ચરચો → charcho, સગરો → sagro).
+  var OPEN_SUFFIX = wordSet('મેં મૈં માં કો કૌ કોં કૌં કી કીં કા કાં કૈ કૈં સોં સૌં સો સૌ તેં તૈં પૈ પૈં પેં ' +
+    'ના ની નો નું નાં નીં થી તા તાં તી તો જી જુ જૂ રો રૌ');
+  // A closed second member may also have the inherent vowel: ગિરધર → girdhar, દેહધર → dehdhar.
+  var CLOSED_SUFFIX = wordSet('દાસ નાથ રાજ નામ ધામ કાર લાલ રૂપ ધર');
+
+  // Which inherent vowels of a word are not written in Hinglish. Returns {index: true}.
+  function schwaDrops(u) {
+    var drop = {};
+    var vIdx = [];
+    var i;
+    for (i = 0; i < u.length; i++) {
+      if (isVowelUnit(u[i])) { vIdx.push(i); }
+    }
+    var nV = vIdx.length;
+    if (nV < 2) { return drop; }               // one-akshara words keep their vowel: ન → "na"
+
+    // 1. word-final inherent vowel: dropped after one consonant (નામ → naam), kept after "iy" (જીય → jiya,
+    //    પિય → piya) and after a cluster that cannot end a Hindi word (નિત્ય → nitya, કૃષ્ણ → krishna)
+    var lv = vIdx[nV - 1];
+    if (lv === u.length - 1 && u[lv].inh) {
+      var k = 0;
+      for (i = lv - 1; i >= 0 && u[i].t === 'C'; i--) { k++; }
+      if (k === 1) {
+        var before = u[lv - 2];
+        var iy = u[lv - 1].c === 'ય' && before && before.t === 'V' && (before.v === 'ઇ' || before.v === 'ઈ');
+        if (!iy) { drop[lv] = true; }
+      } else if (legalCoda(u[lv - 2].c, u[lv - 1].c)) {
+        drop[lv] = true;
+      }
+    }
+
+    // 2. at most one medial inherent vowel: V C1 a C2 V2 # where C2 V2 is a joined suffix (see OPEN_SUFFIX)
+    var p = drop[lv] ? vIdx[nV - 2] : lv;
+    if (p - 4 >= 0) {
+      var V2 = u[p];
+      var C2 = u[p - 1];
+      var S = u[p - 2];
+      var C1 = u[p - 3];
+      var V1 = u[p - 4];
+      if (V2.t === 'V' && C2.t === 'C' && S.t === 'V' && S.inh && C1.t === 'C' && isVowelUnit(V1) &&
+          joinedSuffix(u, p, drop) && medialPairOk(C1, C2, V2)) {
+        drop[p - 2] = true;
+      }
+    }
+    return drop;
+  }
+
+  function joinedSuffix(u, p, drop) {
+    var V2 = u[p];
+    var C2 = u[p - 1];
+    var j = p + 1;
+    var nas = '';
+    if (u[j] && u[j].t === 'N') {
+      nas = 'ં';
+      j++;
+    }
+    var syl = C2.c + (MATRA_OF[V2.v] || '');
+    if (j === u.length && !V2.inh) {
+      return !!OPEN_SUFFIX[syl + nas] || V2.v === 'ઓ' || V2.v === 'ઔ';
+    }
+    if (!nas && j + 2 === u.length && u[j].t === 'C' && u[j + 1].t === 'V' && drop[j + 1]) {
+      return !!CLOSED_SUFFIX[syl + u[j].c];
+    }
+    return false;
+  }
+
+  // Pairs around a medial schwa that must not be brought together (they would change how the word reads or
+  // make its Roman spelling fold to a different search key).
+  function medialPairOk(c1, c2, v2) {
+    if (c1.nukta || c2.nukta) { return false; }
+    var a = KEY_C[c1.c];
+    var b = KEY_C[c2.c];
+    if (b === 'y' || b === 'h') { return false; }       // k+h would read as kh, b+h as bh
+    if (a === b || ASPIRATE[a] === b) { return false; }
+    if (b === 'n' && (a === 'g' || a === 'j')) { return false; }
+    if (b === 'r' && (v2.v === 'ઈ' || v2.v === 'ઊ')) { return false; }
+    if (a === 'm' && LABIAL_OR_V[b]) { return false; }
+    return true;
+  }
+
+  // final: nothing but a nasal sign follows in the word; nasal: an anusvara/candrabindu follows directly
+  function hinglishVowel(v, final, mono, shortI, nasal) {
+    switch (v) {
+      case 'અ': return 'a';
+      case 'આ': return final && !mono && !nasal ? 'a' : 'aa';
+      case 'ઇ': return 'i';
+      case 'ઈ': return final || shortI ? 'i' : 'ee';
+      case 'ઉ': return 'u';
+      case 'ઊ': return final || shortI ? 'u' : 'oo';
+      case 'ઋ': case 'ૠ': return 'ri';
+      case 'ઌ': case 'ૡ': return 'lri';
+      case 'ઍ': case 'એ': return 'e';
+      case 'ઐ': return 'ai';
+      case 'ઑ': case 'ઓ': return 'o';
+      case 'ઔ': return 'au';
+    }
+    return '';
+  }
+
+  function hinglishWord(u) {
+    var drop = schwaDrops(u);
+    var nV = 0;
+    var i;
+    for (i = 0; i < u.length; i++) {
+      if (isVowelUnit(u[i])) { nV++; }
+    }
+    // શ્રી is "shri" wherever it stands (શ્રીનાથજી → shrinaathji, not shreenaathji).
+    var shortI = {};
+    for (i = 0; i + 2 < u.length; i++) {
+      if (u[i].t === 'C' && u[i].c === 'શ' && u[i].vir && u[i + 1].t === 'C' && u[i + 1].c === 'ર' &&
+          u[i + 2].t === 'V' && u[i + 2].v === 'ઈ' && !u[i + 2].ind) {
+        shortI[i + 2] = true;
+      }
+    }
+    var out = [];
+    for (i = 0; i < u.length; i++) {
+      var x = u[i];
+      var prev = u[i - 1];
+      var next = u[i + 1];
+      var o = '';
+      if (x.t === 'C') {
+        if (x.c === 'જ' && x.vir && next && next.t === 'C' && next.c === 'ઞ') {
+          o = 'g';                                                  // જ્ઞ → gy
+        } else if (x.c === 'ઞ' && prev && prev.t === 'C' && prev.c === 'જ') {
+          o = 'y';
+        } else if (x.nukta && R_NUKTA[x.c]) {
+          o = R_NUKTA[x.c];
+        } else if (x.c === 'વ' && prev && prev.t === 'C' && prev.c !== 'ર' && prev.c !== 'હ' &&
+                   !((prev.c === 'દ' || prev.c === 'ત') && i > 1)) {
+          // સ્વામી → swaami, દ્વાર → dwaar, ઈશ્વર → eeshwar; but medial દ્વ / ત્વ stay v: તત્ત્વ → tattva,
+          // શ્રીમદ્વલ્લભ → shrimadvallabh
+          o = 'w';
+        } else if (x.vir && next && next.t === 'C' && next.c === x.c && UNASPIRATED[x.c]) {
+          o = UNASPIRATED[x.c];                                     // ઠ્ઠ → tth (વિઠ્ઠલ → vitthal), ધ્ધ → ddh
+        } else {
+          o = R_CONS[x.c] || '';
+        }
+      } else if (x.t === 'V') {
+        if (!drop[i]) {
+          // ī / ū before y or before another vowel are written short: આવીયા → aaviya, જાઈએ → jaaie (not jaaeee)
+          var beforeY = x.v === 'ઈ' && next && next.t === 'C' && next.c === 'ય';
+          var beforeV = !!next && isVowelUnit(next);
+          var afterV = x.ind && !!prev && isVowelUnit(prev);         // વધાઈના → vadhaaina, not vadhaaeena
+          o = hinglishVowel(x.v, isFinalIn(u, i), nV === 1, !!shortI[i] || beforeY || beforeV || afterV,
+            !!next && next.t === 'N');
+          if ((x.v === 'ઋ' || x.v === 'ૠ') && !x.ind && prev && prev.c === 'ર') { o = 'i'; }   // શ્રૃંગાર → shringaar
+        }
+      } else if (x.t === 'N') {
+        if (next && next.t === 'C') {
+          // m before a labial (ambuj, kumbh, sompi) and in sam- before v (samvat); a nasalised vowel before v is
+          // written n (paanv, kunvar, saanvari)
+          o = ('પફબભમ'.indexOf(next.c) >= 0 || (next.c === 'વ' && prev && prev.t === 'V' && prev.inh)) ? 'm' : 'n';
+        } else if (isFinalIn(u, i) && prev && prev.t === 'V') {
+          o = (prev.v === 'અ' || (prev.v === 'ઓ' && i === 1)) ? 'm' : (prev.v === 'એ' || prev.v === 'ઍ') ? 'in' : 'n';
+        } else {
+          o = 'n';
+        }
+      } else if (x.t === 'H') {
+        o = next && next.t === 'C' ? '' : 'h';
+      } else if (x.t === 'A') {
+        o = '\'';
+      } else if (x.t === 'O') {
+        o = 'om';
+      }
+      out.push({ o: o, s: x.s, e: x.e });
+    }
+    return out;
+  }
+
+  function iastWord(u) {
+    var out = [];
+    for (var i = 0; i < u.length; i++) {
+      var x = u[i];
+      var prev = u[i - 1];
+      var o = '';
+      if (x.t === 'C') {
+        o = (x.nukta && I_NUKTA[x.c]) || I_CONS[x.c] || '';
+      } else if (x.t === 'V') {
+        o = I_VOW[x.v] || '';
+        // a + independent i/u is written with a diaeresis so that it cannot be read as the diphthong ai/au
+        if (x.ind && prev && prev.t === 'V' && prev.v === 'અ') {
+          if (x.v === 'ઇ') { o = 'ï'; } else if (x.v === 'ઉ') { o = 'ü'; }
+        }
+      } else if (x.t === 'N') {
+        o = x.c === 'ઁ' ? 'm̐' : 'ṃ';
+      } else if (x.t === 'H') {
+        o = 'ḥ';
+      } else if (x.t === 'A') {
+        o = '\'';
+      } else if (x.t === 'O') {
+        o = 'oṃ';
+      }
+      out.push({ o: o, s: x.s, e: x.e });
+    }
+    return out;
+  }
+
+  function romanOtherChar(ch) {
+    var cp = ch.charCodeAt(0);
+    if (cp >= GU_DIGIT_0 && cp <= GU_DIGIT_0 + 9) { return String.fromCharCode(48 + cp - GU_DIGIT_0); }
+    if (cp >= 0x0966 && cp <= 0x096F) { return String.fromCharCode(48 + cp - 0x0966); }
+    if (ch === '।') { return '|'; }
+    if (ch === '॥') { return '||'; }
+    if (ch === '૰' || ch === '॰') { return '.'; }
+    if (cp === 0x200C || cp === 0x200D) { return ''; }
+    return ch;
+  }
+
+  // Convert to Roman ('en' or 'iast'), returning the text and pieces {o, s, e, os, oe} that map output to source.
+  function romanize(gu, mode) {
+    gu = str(gu);
+    var segs = segment(gu);
+    var pieces = [];
+    var k;
+    for (var si = 0; si < segs.length; si++) {
+      var sg = segs[si];
+      if (sg.w) {
+        var ws = mode === 'en' ? hinglishWord(sg.w) : iastWord(sg.w);
+        for (k = 0; k < ws.length; k++) { pieces.push(ws[k]); }
+      } else {
+        for (k = 0; k < sg.x.length; k++) {
+          pieces.push({ o: romanOtherChar(sg.x[k]), s: sg.s + k, e: sg.s + k + 1 });
+        }
+      }
+    }
+    if (mode === 'en') {
+      // capitalise the first letter of every line, and of every sentence in prose (after . ? ! and a space)
+      var capNext = true;
+      for (k = 0; k < pieces.length; k++) {
+        var o = pieces[k].o;
+        if (o === '\n' || o === '\r') { capNext = true; continue; }
+        if (o === '.' || o === '?' || o === '!') {
+          var j = k + 1;
+          while (pieces[j] && /^[)\]"'”’]$/.test(pieces[j].o)) { j++; }    // "…છે.) તે" → "… chhe.) Te"
+          if (pieces[j] && /^\s/.test(pieces[j].o)) { capNext = true; }
+          continue;
+        }
+        if (!capNext) { continue; }
+        var m = /[A-Za-z]/.exec(o);
+        if (m) {
+          pieces[k].o = o.slice(0, m.index) + o[m.index].toUpperCase() + o.slice(m.index + 1);
+          capNext = false;
+        }
+      }
+    }
+    var text = '';
+    for (k = 0; k < pieces.length; k++) {
+      pieces[k].os = text.length;
+      text += pieces[k].o;
+      pieces[k].oe = text.length;
+    }
+    return { text: text, pieces: pieces };
+  }
+
+  function toRoman(gu) {
+    return romanize(gu, 'en').text;
+  }
+
+  function toIAST(gu) {
+    return romanize(gu, 'iast').text;
+  }
+
+  function convert(gu, script) {
+    switch (script) {
+      case 'gu': return str(gu);
+      case 'hi': return toDevanagari(gu);
+      case 'en': return toRoman(gu);
+      case 'iast': return toIAST(gu);
+    }
+    throw new Error('Translit.convert: unknown script "' + script + '" (expected gu, hi, en or iast)');
+  }
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Script detection
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  function isLatinLetterCode(cp) {
+    return (cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) ||
+      (cp >= 0xC0 && cp <= 0x24F && cp !== 0xD7 && cp !== 0xF7) || (cp >= 0x1E00 && cp <= 0x1EFF);
+  }
+
+  function detectScript(text) {
+    text = str(text);
+    var gu = 0;
+    var hi = 0;
+    var en = 0;
+    for (var i = 0; i < text.length; i++) {
+      var cp = text.charCodeAt(i);
+      if (cp >= 0x0A80 && cp <= 0x0AFF) {
+        gu++;
+      } else if (cp >= 0x0900 && cp <= 0x097F && cp !== 0x0964 && cp !== 0x0965) {
+        hi++;
+      } else if (isLatinLetterCode(cp)) {
+        en++;
+      }
+    }
+    if (gu === 0 && hi === 0) { return 'en'; }
+    if (gu >= hi && gu >= en) { return 'gu'; }
+    if (hi >= en) { return 'hi'; }
+    return 'en';
+  }
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Search keys
+   *
+   * Both sides, Indic text and Roman typing, are first read into one phoneme alphabet, then folded by the same
+   * steps (fold()). Key alphabet: consonants k K g G c j J t T d D n p P b B m y r l v s h (capitals are the
+   * aspirates; c is च and छ), vowels a i u e o, R (vocalic r after a consonant), digits 0-9.
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  function tk(c, s, e) {
+    return { c: c, s: s, e: e };
+  }
+
+  function isKeyCons(c) {
+    return c.length === 1 && KEY_CONSONANTS.indexOf(c) >= 0;
+  }
+
+  function isKeyVowel(c) {
+    return c === 'a' || c === 'i' || c === 'u' || c === 'e' || c === 'o' || c === 'R';
+  }
+
+  var VOWEL_PAIRS = { ai: 'e', au: 'o', ei: 'e', ou: 'o', aa: 'a', ii: 'i', uu: 'u', ee: 'e', oo: 'o' };
+
+  function fold(t) {
+    var r;
+    var i;
+    var x;
+    var p;
+    // 1. ṛ: after a consonant it is the vowel R (कृपा k-R-p-a); elsewhere it is read r + i (ऋषि r-i-s-i)
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === VOCALIC_R) {
+        if (r.length && r[r.length - 1].c === 'r') {
+          // ર + ૃ (શ્રૃંગાર) is read "ri": after a consonant it is the same R as શૃ / shri, else plain r + i
+          if (r.length > 1 && isKeyCons(r[r.length - 2].c)) {
+            r[r.length - 1] = tk('R', r[r.length - 1].s, x.e);
+          } else {
+            r.push(tk('i', x.s, x.e));
+          }
+        } else if (r.length && isKeyCons(r[r.length - 1].c)) {
+          r.push(tk('R', x.s, x.e));
+        } else {
+          r.push(tk('r', x.s, x.e));
+          r.push(tk('i', x.s, x.e));
+        }
+      } else {
+        r.push(x);
+      }
+    }
+    t = r;
+    // 2. visarga: silent before a consonant (दुःख = dukh), h elsewhere (प्रातः = pratah)
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === 'H') {
+        if (t[i + 1] && isKeyCons(t[i + 1].c)) { continue; }
+        r.push(tk('h', x.s, x.e));
+      } else {
+        r.push(x);
+      }
+    }
+    t = r;
+    // 3. a glide y between a vowel and i/e is not written by everyone: gayi = gai, gaye = gae, aayi = aai
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === 'y' && r.length && isKeyVowel(r[r.length - 1].c) && t[i + 1] &&
+          (t[i + 1].c === 'i' || t[i + 1].c === 'e')) {
+        continue;
+      }
+      r.push(x);
+    }
+    t = r;
+    // 4. vowel sequences: ai = e, au = o (हे/है, ओर/और), ei = e (mein), ou = o, doubled vowels = one
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      p = r[r.length - 1];
+      if (p && VOWEL_PAIRS[p.c + x.c]) {
+        r[r.length - 1] = tk(VOWEL_PAIRS[p.c + x.c], p.s, Math.max(p.e, x.e));
+        continue;
+      }
+      r.push(x);
+    }
+    t = r;
+    // 5. ज्ञ: gy = gn = jn (+a or end of word) = dny = gny = jny
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      var n1 = t[i + 1];
+      var n2 = t[i + 2];
+      if ((x.c === 'g' || x.c === 'j' || x.c === 'd') && n1 && n1.c === 'n' && n2 && n2.c === 'y') {
+        r.push(tk('g', x.s, x.e));
+        r.push(tk('y', n1.s, n2.e));
+        i += 2;
+        continue;
+      }
+      if ((x.c === 'g' || x.c === 'j') && n1 && n1.c === 'n' && (!n2 || n2.c === 'a')) {
+        r.push(tk('g', x.s, x.e));
+        r.push(tk('y', n1.s, n1.e));
+        i += 1;
+        continue;
+      }
+      r.push(x);
+    }
+    t = r;
+    // 6. vocalic r after a consonant: kri = kru = kr+consonant = kṛ (kripa, krupa, krpa); shri = sri = shree
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === 'r' && r.length && isKeyCons(r[r.length - 1].c) && t[i + 1]) {
+        var nx = t[i + 1].c;
+        if (nx === 'i' || nx === 'u') {
+          r.push(tk('R', x.s, t[i + 1].e));
+          i++;
+          continue;
+        }
+        if (isKeyCons(nx)) {
+          r.push(tk('R', x.s, x.e));
+          continue;
+        }
+      }
+      r.push(x);
+    }
+    t = r;
+    // 7. m before a labial or v is the anusvara: sampoorn = sanpoorn = संपूर्ण, samvat = संवत
+    for (i = 0; i + 1 < t.length; i++) {
+      if (t[i].c === 'm' && LABIAL_OR_V[t[i + 1].c]) { t[i] = tk('n', t[i].s, t[i].e); }
+    }
+    // 8. geminates: ll = l (vallabh = valabh), ddh = dh, chchh = chh
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      p = r[r.length - 1];
+      if (p && isKeyCons(p.c) && isKeyCons(x.c) && (p.c === x.c || ASPIRATE[p.c] === x.c)) {
+        r[r.length - 1] = tk(x.c, p.s, x.e);
+        continue;
+      }
+      r.push(x);
+    }
+    t = r;
+    // 9. jay = jaya = jai = jai (जय, जै): the one word-specific fold
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === 'j' && t[i + 1] && t[i + 1].c === 'a' && t[i + 2] && t[i + 2].c === 'y') {
+        var n3 = t[i + 3];
+        var n4 = t[i + 4];
+        if (!n3 || isKeyCons(n3.c)) {
+          r.push(x);
+          r.push(tk('e', t[i + 1].s, t[i + 2].e));
+          i += 2;
+          continue;
+        }
+        if (n3.c === 'a' && (!n4 || isKeyCons(n4.c))) {
+          r.push(x);
+          r.push(tk('e', t[i + 1].s, n3.e));
+          i += 3;
+          continue;
+        }
+      }
+      r.push(x);
+    }
+    t = r;
+    // 10. a after a consonant is dropped unless a vowel or y follows: naam = nam, vallabh = vallabha,
+    //     charan = charana, dharam = dharm, nirakh nayan = નિરખનયન
+    r = [];
+    for (i = 0; i < t.length; i++) {
+      x = t[i];
+      if (x.c === 'a' && i > 0 && isKeyCons(t[i - 1].c)) {
+        var nn = t[i + 1];
+        if (!nn || (isKeyCons(nn.c) && nn.c !== 'y')) { continue; }
+      }
+      r.push(x);
+    }
+    return r;
+  }
+
+  function indicKeyTokens(u) {
+    var t = [];
+    for (var i = 0; i < u.length; i++) {
+      var x = u[i];
+      var prev = u[i - 1];
+      var next = u[i + 1];
+      if (x.t === 'C') {
+        if (x.c === 'જ' && x.vir && next && next.t === 'C' && next.c === 'ઞ') {
+          t.push(tk('g', x.s, x.e));
+        } else if (x.c === 'ઞ' && prev && prev.t === 'C' && prev.c === 'જ' && prev.vir) {
+          t.push(tk('y', x.s, x.e));
+        } else if (KEY_C[x.c]) {
+          t.push(tk(KEY_C[x.c], x.s, x.e));
+        }
+      } else if (x.t === 'V') {
+        // ઐ and ઔ enter as a+i and a+u, exactly as Roman "ai" and "au" do, and are folded by the same steps
+        if (x.v === 'ઐ') {
+          t.push(tk('a', x.s, x.e));
+          t.push(tk('i', x.s, x.e));
+        } else if (x.v === 'ઔ') {
+          t.push(tk('a', x.s, x.e));
+          t.push(tk('u', x.s, x.e));
+        } else if (KEY_V[x.v]) {
+          t.push(tk(KEY_V[x.v], x.s, x.e));
+        }
+      } else if (x.t === 'N') {
+        // a word-final anusvara after a is the Sanskrit m (હૃદયં = hridayam = હૃદયમ), and so is the one of the
+        // word ઓં (= ૐ, "om"); elsewhere it is a nasal, n
+        var finalM = prev && prev.t === 'V' && isFinalIn(u, i) && (prev.v === 'અ' || (prev.v === 'ઓ' && i === 1));
+        t.push(tk(finalM ? 'm' : 'n', x.s, x.e));
+      } else if (x.t === 'H') {
+        t.push(tk('H', x.s, x.e));
+      } else if (x.t === 'O') {
+        t.push(tk('o', x.s, x.e));
+        t.push(tk('m', x.s, x.e));
+      }
+    }
+    return t;
+  }
+
+  // Latin letters with diacritics as they occur in IAST / ISO 15919 / casual typing.
+  var LATIN_FOLD = {
+    'ā': 'a', 'á': 'a', 'à': 'a', 'â': 'a', 'ä': 'a', 'ã': 'a', 'å': 'a', 'ă': 'a',
+    'ī': 'i', 'í': 'i', 'ì': 'i', 'î': 'i', 'ï': 'i', 'ĭ': 'i',
+    'ū': 'u', 'ú': 'u', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ŭ': 'u',
+    'ē': 'e', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'ĕ': 'e',
+    'ō': 'o', 'ó': 'o', 'ò': 'o', 'ô': 'o', 'ö': 'o', 'ŏ': 'o',
+    'ṛ': VOCALIC_R, 'ṝ': VOCALIC_R, 'ḷ': 'l', 'ḹ': 'l', 'ḻ': 'l',
+    'ṃ': 'n', 'ṁ': 'n', 'ṅ': 'n', 'ñ': 'n', 'ṇ': 'n', 'ṉ': 'n',
+    'ś': 'S', 'ṣ': 'S', 'š': 'S', 'ṡ': 'S', 'ç': 's',          // S: a sibilant that never starts the digraph "sh"
+    'ṭ': 't', 'ḍ': 'd', 'ḏ': 'd', 'ṯ': 't', 'ḥ': 'H', 'ẖ': 'h',
+    'ẏ': 'y', 'ġ': 'g', 'ḳ': 'k', 'ẓ': 'j', 'ż': 'j', 'ž': 'j'
+  };
+  var DIGRAPHS = {
+    ch: 'c', kh: 'K', gh: 'G', jh: 'J', th: 'T', dh: 'D', ph: 'P', bh: 'B', sh: 's',
+    aa: 'a', ee: 'i', ii: 'i', oo: 'u', uu: 'u'
+  };
+  var SINGLES = {
+    a: 'a', e: 'e', i: 'i', o: 'o', u: 'u', b: 'b', c: 'c', d: 'd', f: 'P', g: 'g', h: 'h', j: 'j', k: 'k',
+    l: 'l', m: 'm', n: 'n', p: 'p', q: 'k', r: 'r', s: 's', t: 't', v: 'v', w: 'v', x: 'ks', y: 'y', z: 'j',
+    H: 'H', S: 's'
+  };
+  SINGLES[VOCALIC_R] = VOCALIC_R;
+
+  // An IAST anusvara at s0[i] that ends the word right after a short a: Sanskrit -aṃ, read m (as in Gujarati);
+  // likewise the word oṃ (ૐ).
+  function finalAfterA(s0, i, from, to) {
+    var j = i + 1;
+    while (j < to && s0.charCodeAt(j) >= 0x0300 && s0.charCodeAt(j) <= 0x036F) { j++; }
+    if (j < to || i - 1 < from) { return false; }
+    var v = s0[i - 1];
+    return v === 'a' || v === 'A' || (i - 1 === from && (v === 'o' || v === 'O'));
+  }
+
+  // One Latin word (letters, combining marks, inner apostrophes) → raw key tokens.
+  function romanKeyTokens(s0, from, to) {
+    var ns = '';
+    var idx = [];
+    var i;
+    for (i = from; i < to; i++) {
+      var ch = s0[i];
+      var cp = s0.charCodeAt(i);
+      if (cp >= 0x0300 && cp <= 0x036F) {               // a combining mark left over after NFC
+        var last = ns[ns.length - 1];
+        if (last === 'r' && (cp === 0x0325 || cp === 0x0323)) {
+          ns = ns.slice(0, -1) + VOCALIC_R;
+        } else if (last === 'm' && (cp === 0x0310 || cp === 0x0307 || cp === 0x0323)) {
+          ns = ns.slice(0, -1) + (finalAfterA(s0, i - 1, from, to) ? 'm' : 'n');
+        } else if (last === 'h' && cp === 0x0323) {
+          ns = ns.slice(0, -1) + 'H';
+        }
+        continue;
+      }
+      var lc = ch === 'H' ? 'h' : ch.toLowerCase();
+      if (lc === 'ñ' && ns[ns.length - 1] === 'j') {    // jñ → gy
+        ns = ns.slice(0, -1) + 'g';
+        ns += 'y';
+        idx.push(i);
+        continue;
+      }
+      var f = LATIN_FOLD[lc];
+      if ((lc === 'ṃ' || lc === 'ṁ') && finalAfterA(s0, i, from, to)) { f = 'm'; }
+      var m = f !== undefined ? f : lc;
+      if (m.length === 1 && (SINGLES[m] !== undefined)) {
+        ns += m;
+        idx.push(i);
+      }
+    }
+    var t = [];
+    var n = ns.length;
+    i = 0;
+    while (i < n) {
+      var L = 1;
+      var out;
+      if (ns.substr(i, 3) === 'chh') {
+        out = 'c';
+        L = 3;
+      } else if (DIGRAPHS[ns.substr(i, 2)] !== undefined && i + 1 < n) {
+        out = DIGRAPHS[ns.substr(i, 2)];
+        L = 2;
+      } else {
+        out = SINGLES[ns[i]];
+      }
+      var s = idx[i];
+      var e = i + L < n ? idx[i + L] : to;
+      for (var k = 0; k < out.length; k++) { t.push(tk(out[k], s, e)); }
+      i += L;
+    }
+    return t;
+  }
+
+  function isLatinWordChar(s0, i) {
+    var cp = s0.charCodeAt(i);
+    return isLatinLetterCode(cp) || (cp >= 0x0300 && cp <= 0x036F);
+  }
+
+  function isApostrophe(cp) {
+    return cp === 0x27 || cp === 0x2019 || cp === 0x2BC;
+  }
+
+  function digitValue(cp) {
+    if (cp >= 0x30 && cp <= 0x39) { return cp - 0x30; }
+    if (cp >= GU_DIGIT_0 && cp <= GU_DIGIT_0 + 9) { return cp - GU_DIGIT_0; }
+    if (cp >= 0x0966 && cp <= 0x096F) { return cp - 0x0966; }
+    return -1;
+  }
+
+  // Key tokens of a whole text (Gujarati and/or Latin; Devanagari must already be converted to Gujarati).
+  function keyTokens(s0) {
+    var all = [];
+    var n = s0.length;
+    var i = 0;
+    var j;
+    var k;
+    var w;
+    while (i < n) {
+      var cp = s0.charCodeAt(i);
+      var cls = guClass(cp);
+      if (cls && cls !== 'D' && cls !== 'Z') {
+        j = i + 1;
+        while (j < n) {
+          var c2 = guClass(s0.charCodeAt(j));
+          if (!c2 || c2 === 'D') { break; }
+          j++;
+        }
+        w = fold(indicKeyTokens(parseWord(s0, i, j)));
+        for (k = 0; k < w.length; k++) { all.push(w[k]); }
+        i = j;
+      } else if (digitValue(cp) >= 0) {
+        all.push(tk(String(digitValue(cp)), i, i + 1));
+        i++;
+      } else if (isLatinLetterCode(cp)) {
+        j = i + 1;
+        while (j < n && (isLatinWordChar(s0, j) ||
+               (isApostrophe(s0.charCodeAt(j)) && j + 1 < n && isLatinLetterCode(s0.charCodeAt(j + 1))))) {
+          j++;
+        }
+        w = fold(romanKeyTokens(s0, i, j));
+        for (k = 0; k < w.length; k++) { all.push(w[k]); }
+        i = j;
+      } else {
+        i++;
+      }
+    }
+    return all;
+  }
+
+  function prepareQuery(text) {
+    text = str(text);
+    if (typeof text.normalize === 'function') { text = text.normalize('NFC'); }
+    if (/[ऀ-ॣ०-ॿ]/.test(text)) { text = toGujarati(text); }
+    return text;
+  }
+
+  function searchKey(text) {
+    var t = keyTokens(prepareQuery(text));
+    var out = '';
+    for (var i = 0; i < t.length; i++) { out += t[i].c; }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------------------------------------------------
+   * Highlight ranges
+   * ---------------------------------------------------------------------------------------------------------- */
+
+  // Widen a source range to whole aksharas: a highlight must never split a consonant from its vowel sign or a
+  // conjunct from its parts, or the browser cannot shape the letters.
+  function wholeAksharas(s0, s, e) {
+    var n = s0.length;
+    while (s > 0 && (isGuMark(s0.charCodeAt(s)) ||
+           (s0.charCodeAt(s - 1) === VIRAMA && guClass(s0.charCodeAt(s)) === 'C'))) {
+      s--;
+    }
+    while (e < n && (isGuMark(s0.charCodeAt(e)) ||
+           (s0.charCodeAt(e - 1) === VIRAMA && guClass(s0.charCodeAt(e)) === 'C'))) {
+      e++;
+    }
+    return [s, e];
+  }
+
+  function mergeRanges(rs) {
+    rs.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var out = [];
+    for (var i = 0; i < rs.length; i++) {
+      var last = out[out.length - 1];
+      if (last && rs[i][0] < last[1]) {
+        if (rs[i][1] > last[1]) { last[1] = rs[i][1]; }
+      } else if (rs[i][1] > rs[i][0]) {
+        out.push([rs[i][0], rs[i][1]]);
+      }
+    }
+    return out;
+  }
+
+  function matchRanges(gu, query, script) {
+    gu = str(gu);
+    script = script || 'gu';
+    if (script !== 'gu' && script !== 'hi' && script !== 'en' && script !== 'iast') {
+      throw new Error('Translit.matchRanges: unknown script "' + script + '"');
+    }
+    var q = searchKey(query);
+    if (!q) { return []; }
+    var toks = keyTokens(gu);
+    var key = '';
+    var i;
+    for (i = 0; i < toks.length; i++) { key += toks[i].c; }
+    var src = [];
+    var from = 0;
+    var at;
+    while ((at = key.indexOf(q, from)) >= 0) {
+      src.push(wholeAksharas(gu, toks[at].s, toks[at + q.length - 1].e));
+      from = at + q.length;
+    }
+    if (!src.length) { return []; }
+    if (script === 'gu' || script === 'hi') {         // Devanagari has the same code unit indices
+      return mergeRanges(src);
+    }
+    var out = [];
+    var pieces = romanize(gu, script).pieces;
+    for (i = 0; i < src.length; i++) {
+      var S = src[i][0];
+      var E = src[i][1];
+      var lo = -1;
+      var hi = -1;
+      for (var k = 0; k < pieces.length; k++) {
+        var p = pieces[k];
+        if (p.o === '' || p.s >= E || p.e <= S) { continue; }
+        if (lo < 0 || p.os < lo) { lo = p.os; }
+        if (p.oe > hi) { hi = p.oe; }
+      }
+      if (lo >= 0) { out.push([lo, hi]); }
+    }
+    return mergeRanges(out);
+  }
+
+  return {
+    version: '1.0.0',
+    scripts: ['gu', 'hi', 'en', 'iast'],
+    toDevanagari: toDevanagari,
+    toGujarati: toGujarati,
+    toRoman: toRoman,
+    toIAST: toIAST,
+    convert: convert,
+    detectScript: detectScript,
+    searchKey: searchKey,
+    matchRanges: matchRanges
+  };
+}));

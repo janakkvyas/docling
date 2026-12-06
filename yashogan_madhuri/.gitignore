@@ -13,3 +13,7 @@ node_modules/
 .idea/
 *.apk
 *.aab
+
+# the repository-wide rule "[Ll]ib" would hide these
+!lib/
+!web/lib/
