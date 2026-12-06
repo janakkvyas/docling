@@ -1,0 +1,139 @@
+# book/ — the three searchable PDF editions
+
+`node book/build.js` typesets *શ્રી વલ્લભ યશોગાન માધુરી* from `data/book.json` in three scripts and tests the
+result:
+
+| file in `dist/` | script | made by |
+|---|---|---|
+| `Vallabh-Yashogan-Madhuri-Gujarati.pdf` | Gujarati, as printed | the data as it is |
+| `Vallabh-Yashogan-Madhuri-Hindi.pdf` | Devanagari | `Translit.toDevanagari` (`lib/translit.js`) |
+| `Vallabh-Yashogan-Madhuri-Hinglish.pdf` | plain Roman | `Translit.toRoman` |
+| `pdf-text-check.txt` | | the test report of all three |
+
+The kirtan text, the preface and every heading come only from `data/book.json`; the Hindi and Hinglish editions
+are script conversions of it, never edited. The wording written for the books (the page about the edition,
+"Contents", the index titles and notes) is in `src/editions.js`, in each edition's own language.
+
+## Rebuilding
+
+```sh
+python3 tools/build_data.py        # after the verified pages change: rewrites data/book.json
+node book/build.js                 # all three editions and the test; about 2½ minutes
+```
+
+`node book/build.js` exits 0 when every gating check passes for every edition, 1 when one fails (the report names
+the pada and line), 2 when the build itself fails. Nothing in `book/` knows the content of the book, so the same
+command works unchanged on the verified data.
+
+| option | effect |
+|---|---|
+| `--edition gu` | build one edition (`gu`, `hi`, `en`, or a comma list) |
+| `--sample 40` | only the first 40 padas, written to `dist/sample/` (a few seconds) |
+| `--no-check` | skip the test |
+| `--keep-html` | also write the HTML that was printed, next to the PDF |
+| `--data FILE --out DIR` | read another `book.json` and write elsewhere (used to try odd data) |
+
+Needs: Node 22 with Playwright and its Chromium (`require('playwright')`); Python 3 with
+`pip install pymupdf pypdfium2`; poppler-utils (`pdftotext`, `pdffonts`); the Noto fonts in
+`/usr/share/fonts/truetype/noto/` (or set `YM_FONT_DIR`): Noto Serif Gujarati, Noto Serif Devanagari and Noto
+Serif, regular and bold. The build checks for all of these first and says what is missing. Work files go to
+`book/build/` (git-ignored).
+
+## How it works
+
+1. **HTML** (`src/html.js`, `src/editions.js`). One HTML document per edition: title page; about this edition;
+   the preface (`BOOK.front`); contents; the padas in book order under their section headings; the index of first
+   lines in the script's alphabetical order (`Intl.Collator` for `gu`, `hi`, `en`), with a strip of initial
+   letters; the index of rāgas by `ragaGroup`. Fonts are loaded by `@font-face` from the font files. A new section
+   heading starts wherever the section id changes, so a pada filed out of order still prints where the data puts
+   it (the build warns about this, and about duplicate ids).
+2. **Two or more Chromium passes** (`build.js`). Every pada heading, part and index letter is the target of a link
+   (the page numbers and first lines in the contents and indexes link to them), so Chromium writes a named
+   destination for each, with its page. Pass 1 prints placeholder page numbers; each later pass prints the pages
+   read from the previous pass's destinations, until a pass changes nothing (normally pass 2).
+3. **Finalize** (`pdftool.py finalize`, `pdffix.py`): repairs two faults of Chromium's text layer (below), removes
+   zero-height link fragments Chromium leaves when a line moves to the next page, writes the bookmarks from the
+   data, and sets title, author, subject, keywords, XMP, `/Lang` and "display document title".
+4. **Test** (`pdftool.py check`, below), one report for all editions.
+
+### Typesetting
+
+A5 (148 × 210 mm), margins 16 / 15 / 17 / 15 mm (top, outer, bottom, inner): wide enough for a bound copy, narrow
+enough for a phone. Noto Serif Gujarati 12 pt, Noto Serif Devanagari 11.8 pt, Noto Serif 11 pt, line height 1.6.
+Verse is set flush left, never justified; a stanza is never split; a printed continuation line is indented 2 em;
+a line too long for the measure turns over with a deeper hanging indent (3.5 em, 5.5 em under an indented line),
+so it cannot be mistaken for a printed indent; a daṇḍa or verse number is bound to the word before it. Padas of up
+to three couplets are never split; a longer pada may break only between stanzas, with at least two stanzas on
+each side; the heading, its label, any centred lines and the first stanza or paragraph form one block that never
+splits, so a heading never ends a page. Prose is justified with a first-line indent. Running heads give the
+section (the book title in the front matter); folios use the script's own digits (`counter(page, gujarati)`,
+`devanagari`), and so do the contents and the indexes. Each pada heading shows, small at the right, the page of
+the printed book on which it begins (મૂળ પૃ. / मूल पृ. / orig. p.). In the PDF, page numbers and first lines in
+the contents and indexes are links.
+
+## Two faults of Chromium's PDF, and their repair (`pdffix.py`)
+
+Found while making the test pass; both are explained in detail at the top of `pdffix.py`, and neither repair
+changes what the page shows (each was checked by rendering before and after: identical pixels, except the specks
+named below).
+
+- **PDFium reads some clusters twice.** Chromium draws one glyph per operator and wraps clusters whose glyphs do not
+  map one-to-one to characters in `/ActualText` spans. PDFium (Chrome's viewer, Android's PDF renderer) sorts a
+  line's glyphs by origin before reading; a vowel sign or reph placed a fraction of a point right of the next
+  glyph's origin splits its span, and PDFium emits the span twice (अद्भुत → "अद्भुतद्भु"; જે, → "જે,જે"). The
+  repair merges each such span with the glyphs it interleaves with into one span whose ActualText is exactly the
+  characters of those glyphs. Full book: 34 merges in Gujarati, 56 in Hindi, none in Hinglish.
+- **The next page's first line is drawn, clipped, at the foot of a page.** Chromium paints each page from one long
+  strip; the ink of tall Devanagari vowel signs rises above its line box and so reaches into the previous page,
+  and Chromium then draws the whole first line of the next page there too, below the body's clip rectangle. Only
+  the tip of a vowel sign shows (a speck in the last 1.4 pt of the body), but the line enters the wrong page's
+  text. The repair removes text objects whose baselines all lie outside the clip they are drawn in. Hindi only
+  (about 160 in the full book): Gujarati and Latin ink stays inside the line box at line height 1.6.
+
+Chromium's own bookmarks are not used: for blocks it first laid out at the foot of a page and then moved to the
+next, they point at the wrong page and repeat their titles (Hindi: about 120 wrong pages, 230 garbled titles). The
+report counts them each time; the bookmarks in the PDFs are written from the data and the named destinations.
+
+PDFium also returns a hyphen that ends a text line (the print's `પાય-`) as a marker (U+FFFE from
+`get_text_range`, U+0002 from `get_text_bounded`) and joins the lines; the test maps the marker back to `-`, which
+is what the PDF contains.
+
+## What the test proves
+
+Run for every edition on every build; results in `dist/pdf-text-check.txt`. Gating unless marked.
+
+1. **pdftotext -raw**: every printed source line (verse lines, centred lines, prose, headings, labels, section
+   titles, the preface, and the edition's own notes), NFC, is found in the text of the page bodies with all
+   whitespace removed from both sides. The running head and folio are cropped off so that a paragraph crossing a
+   page reads continuously. The report also counts lines found in book order (each after the one before).
+2. **PDFium text** (`get_text_bounded`, same crop): the same.
+3. **PDFium search** (the engine behind the viewer's Find) finds the first three words of every pada on the page
+   of its heading or the next.
+4. **pdffonts**: every font embedded, subset, with a ToUnicode map.
+5. **MuPDF** exact matches are counted, not gated (MuPDF doubles some vowel signs in Chrome PDFs; research §6.1).
+6. **Page numbers.** Every pada heading is found in PDFium's page text by a scan in book order. Every page number
+   printed in the contents and in both indexes is then read back from the PDF itself, through its link (the text
+   under the link rectangle), and must be the page on which that heading (or that part's title) is found; the
+   pada number printed before it must be the pada's; the link must point at that page too.
+7. **Bookmarks**: one per part, section, pada and index letter, titled from the data; those of parts and padas
+   must point at the page where the scan found them.
+8. **Furniture**: the top margin of every page holds exactly its running head and the bottom margin exactly the
+   folio in the edition's digits (this is what caught the stray lines above).
+9. **Typography**: no pada heading alone at the foot of a page; no daṇḍa or verse number alone on a text line;
+   the page about the edition fits on one page; every page is A5; title, author and `/Lang` are set.
+
+What it does **not** prove: that the glyphs look right (shaping is checked only by eye, on rendered pages); that
+the text is the text of the printed book (that is the job of `corpus/` and `VERIFICATION.md`; the test compares
+the PDF with `data/book.json`); that PDF.js (Firefox) extracts it well (research §6.1: it does not, for any
+generator); that every viewer honours the links and bookmarks; exact MuPDF extraction. "Found with whitespace
+removed" tolerates the spaces extractors insert inside words, so it cannot catch a wrong word space.
+
+## Files
+
+| file | |
+|---|---|
+| `build.js` | command line, passes, metadata and outline spec, manifest, report |
+| `src/editions.js` | per edition: conversion, digits, collation, fonts and sizes, editorial wording |
+| `src/html.js` | the HTML and CSS of an edition, and the list of printed lines for the test |
+| `pdftool.py` | `dests` (named destinations), `finalize`, `check`, `versions` |
+| `pdffix.py` | the two repairs of Chromium's text layer |

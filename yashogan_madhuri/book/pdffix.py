@@ -366,54 +366,59 @@ def text_origins(block: list[Op]) -> list[tuple[float, float]]:
             tm, line = nums, [0.0, 0.0]
         elif op.op in ("Td", "TD") and len(nums) == 2:
             line = [line[0] + nums[0], line[1] + nums[1]]
-        elif op.op in ("Tj", "TJ", "'", '"'):
+        elif op.op in ("Tj", "TJ"):
             out.append(apply(tm, line[0], line[1]))
-        elif op.op == "T*":
-            return []  # leading-based positioning is not modelled: keep the block
+        elif op.op in ("T*", "'", '"'):
+            return []  # leading-based positioning is not modelled: never remove such a block
     return out
 
 
 def rewrite_stream(data: bytes, fonts: dict[str, dict[int, str]], tolerance: float = 1.0) -> tuple[bytes, int, int]:
-    """Rewrite one content stream: returns the new bytes, the number of merged spans and of removed text objects."""
+    """Rewrite one content stream: returns the new bytes, the number of merged spans and of removed text objects.
+
+    `bound` is a device-space rectangle that contains the current clip region: rectangular clips intersect it, any
+    other clip leaves it as it is (the real clip is then smaller, so text outside `bound` is still invisible).
+    Without a rectangular clip there is no bound and nothing is removed.
+    """
     ops, tail = parse_ops(data)
     out: list[bytes] = []
     merges = removed = 0
     block: list[Op] | None = None
+    bt_raw = b""
     ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
-    clip: tuple[float, float, float, float] | None = None  # device-space rectangle, None = not known to be a rect
-    stack: list[tuple[list[float], tuple | None]] = []
+    bound: tuple[float, float, float, float] | None = None
+    stack: list[tuple[list[float], tuple[float, float, float, float] | None]] = []
     path: list[tuple[float, float, float, float]] | None = []  # rectangles of the current path; None = not rects
     pending_clip = False
-    bt_ctm, bt_clip = ctm, clip
+    bt_ctm, bt_bound = ctm, bound
     for op in ops:
         if block is not None:
-            if op.op == "ET":
-                origins = [apply(bt_ctm, x, y) for x, y in text_origins(block)]
-                if bt_clip is not None and origins and all(
-                        not (bt_clip[0] - tolerance <= x <= bt_clip[2] + tolerance
-                             and bt_clip[1] - tolerance <= y <= bt_clip[3] + tolerance) for x, y in origins):
-                    removed += 1  # drop BT … ET entirely; marked content around it stays balanced
-                    block = None
-                    continue
+            if op.op != "ET":
+                block.append(op)
+                continue
+            origins = [apply(bt_ctm, x, y) for x, y in text_origins(block)]
+            if bt_bound is not None and origins and all(
+                    not (bt_bound[0] - tolerance <= x <= bt_bound[2] + tolerance
+                         and bt_bound[1] - tolerance <= y <= bt_bound[3] + tolerance) for x, y in origins):
+                removed += 1  # drop BT … ET entirely; the marked content around it stays balanced
+            else:
                 pieces, n = rewrite_bt(block, fonts)
                 out.append(bt_raw)
                 out.extend(pieces)
-                merges += n
                 out.append(op.raw)
-                block = None
-            else:
-                block.append(op)
+                merges += n
+            block = None
             continue
         if op.op == "BT":
-            block, bt_raw, bt_ctm, bt_clip = [], op.raw, ctm, clip
+            block, bt_raw, bt_ctm, bt_bound = [], op.raw, ctm, bound
             continue
         out.append(op.raw)
         nums = [v for k, v in op.operands if k == "num"]
         if op.op == "q":
-            stack.append((ctm, clip))
+            stack.append((ctm, bound))
         elif op.op == "Q":
             if stack:
-                ctm, clip = stack.pop()
+                ctm, bound = stack.pop()
         elif op.op == "cm" and len(nums) == 6:
             ctm = mat_mul(nums, ctm)
         elif op.op == "re" and len(nums) == 4 and path is not None:
@@ -425,29 +430,17 @@ def rewrite_stream(data: bytes, fonts: dict[str, dict[int, str]], tolerance: flo
         elif op.op in ("W", "W*"):
             pending_clip = True
         elif op.op in ("n", "f", "F", "f*", "S", "s", "B", "B*", "b", "b*"):
-            if pending_clip:
-                if path is not None and len(path) == 1:
-                    r = path[0]
-                    clip = r if clip is None and not stack_has_unknown(stack) else intersect(clip, r)
-                else:
-                    clip = None  # a clip that is not one rectangle: never remove text under it
-                pending_clip = False
+            if pending_clip and path is not None and len(path) == 1:
+                r = path[0]
+                bound = r if bound is None else (max(bound[0], r[0]), max(bound[1], r[1]),
+                                                  min(bound[2], r[2]), min(bound[3], r[3]))
+            pending_clip = False
             path = []
     if block is not None:
         out.append(bt_raw)
         out.extend(op.raw for op in block)
     out.append(tail)
     return b"".join(out), merges, removed
-
-
-def stack_has_unknown(stack) -> bool:
-    return False
-
-
-def intersect(a, b):
-    if a is None:
-        return b
-    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
 
 
 def fix_document(doc: pymupdf.Document) -> dict:
