@@ -473,7 +473,7 @@ table.credits td{text-align:left;padding:0.2mm 0;vertical-align:baseline}
 .preface .pr{text-align:justify;text-indent:1.6em}
 .preface .cl{margin:1mm 0 2.5mm}
 .contents .toc{margin-top:1mm;font-size:0.92em;line-height:1.5}
-.toc-row{display:flex;align-items:baseline;margin:0 0 1.2mm;break-inside:avoid}
+.toc-row{display:flex;align-items:last baseline;margin:0 0 1.2mm;break-inside:avoid}
 .toc-t{flex:0 1 auto;padding-right:1.5mm}
 .toc-lead{flex:1 0 6mm;border-bottom:0.8pt dotted #b59c74;margin:0 1.5mm 0 0.5mm}
 .toc-pg{flex:0 0 auto;min-width:1.6em;text-align:right;white-space:nowrap}
@@ -518,7 +518,7 @@ section.index{break-before:page;font-size:${z.index};line-height:1.45}
 h2.ix-letter,h2.ix-raga{font-size:1.12em;color:var(--maroon);margin:2.5mm 0 1mm;break-after:avoid;
   border-bottom:0.6pt solid var(--rule);padding-bottom:0.2mm;line-height:1.5}
 h2.ix-raga .cnt{font-weight:400;font-size:0.72em;color:#9a8566}
-.ix-row{display:flex;align-items:baseline;break-inside:avoid;margin:0 0 0.6mm}
+.ix-row{display:flex;align-items:last baseline;break-inside:avoid;margin:0 0 0.6mm}
 .ix-fl{flex:1 1 auto;padding-left:1.4em;text-indent:-1.4em;padding-right:2mm}
 .ix-var{color:#9a8566;font-size:0.9em}
 .ix-no{flex:0 0 auto;min-width:3.4em;text-align:right;white-space:nowrap;color:var(--soft);padding-right:1.2em}
