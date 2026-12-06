@@ -17,3 +17,5 @@ node_modules/
 # the repository-wide rule "[Ll]ib" would hide these
 !lib/
 !web/lib/
+web/test/screens/
+web/test/out/
