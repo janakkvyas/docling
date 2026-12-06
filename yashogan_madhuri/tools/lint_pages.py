@@ -74,7 +74,7 @@ def lint_file(path: Path) -> tuple[list[str], list[tuple[int, str]]]:
             elif line.startswith("#") and not line.startswith("## "):
                 problems.append(f"L{number}: bad heading mark: {line!r}")
         chars = bad_chars(body)
-        if chars:
+        if chars and page > 3:  # cover, title and imprint pages carry display type and ornaments
             problems.append(f"L{number}: unexpected characters {chars}: {line!r}")
     return problems, numbers
 

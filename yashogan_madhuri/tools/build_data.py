@@ -1,11 +1,12 @@
 """Build the structured book (data/book.json, web/data/book.js) from the verified page files.
 
-usage: python3 tools/build_data.py [PAGES_DIR] [--partial]
+usage: python3 tools/build_data.py [PAGES_DIR] [--partial] [--fallback DIR]
 
 PAGES_DIR defaults to corpus/final. Body pages (pdf 28-317) are read in order and split into sections, padas,
 stanzas and prose by the markup of TRANSCRIPTION.md; the contract of the output is in DESIGN.md. With --partial,
 missing pages are skipped (for development while the corpus is still being verified); without it they are an
-error. Readings still marked ⟨?⟩ are listed in data/uncertain.json and the mark is removed from the text.
+error. With --fallback DIR, a page missing from PAGES_DIR is taken from DIR instead (an interim build from the
+first readings); the pages taken that way are listed in data/unverified_pages.json. Readings still marked ⟨?⟩ are listed in data/uncertain.json and the mark is removed from the text.
 """
 
 from __future__ import annotations
@@ -150,11 +151,25 @@ INDEX_ROW = re.compile(r"^([૦-૯]+) \| (.+) \| ([૦-૯]+)$")
 INDEX_SUB = re.compile(r"^\(\s*([અબકડ])\s*\)")
 
 
+FALLBACK: Path | None = None
+TAKEN_FROM_FALLBACK: list[int] = []
+
+
+def page_path(pages_dir: Path, page: int) -> Path:
+    """The file of a page: from pages_dir, or from the fallback directory when it is missing there."""
+    path = pages_dir / f"p-{page:03d}.txt"
+    if not path.exists() and FALLBACK is not None and (FALLBACK / path.name).exists():
+        if page not in TAKEN_FROM_FALLBACK:
+            TAKEN_FROM_FALLBACK.append(page)
+        return FALLBACK / path.name
+    return path
+
+
 def index_sections(pages_dir: Path) -> list[dict]:
     """Sections as the printed index (pdf pages 5-27) gives them: title and the ids of their padas."""
     sections: list[dict] = []
     for page in range(5, 28):
-        path = pages_dir / f"p-{page:03d}.txt"
+        path = page_path(pages_dir, page)
         if not path.exists():
             continue
         for line in path.read_text(encoding="utf-8").splitlines()[1:]:
@@ -212,7 +227,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         current = None
 
     for page in BODY_PAGES:
-        path = pages_dir / f"p-{page:03d}.txt"
+        path = page_path(pages_dir, page)
         if not path.exists():
             if partial:
                 finish()
@@ -232,6 +247,9 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             elif line.startswith("### "):
                 finish()
                 heading = re.sub(r"\s+", " ", line[4:]).strip()
+                if UNCERTAIN in heading:
+                    builder.uncertain.append({"where": "heading", "page": printed, "text": heading})
+                    heading = re.sub(r"\s+", " ", heading.replace(UNCERTAIN, "")).strip()
                 match = HEADING.match(heading)
                 if not match:
                     warnings.append(f"p-{page:03d}: heading not understood: {heading}")
@@ -271,7 +289,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                 warnings.append(f"pada {pad_id} is in the index (section {section['id']}) but not in the body")
 
     front: list[dict] = []
-    preface = pages_dir / f"p-{PREFACE_PAGE:03d}.txt"
+    preface = page_path(pages_dir, PREFACE_PAGE)
     if preface.exists():
         fb = Builder()
         fb.where = "preface"
@@ -304,6 +322,12 @@ def dump(book: dict) -> str:
 
 
 def main(argv: list[str]) -> None:
+    global FALLBACK
+    argv = list(argv)
+    if "--fallback" in argv:
+        at = argv.index("--fallback")
+        FALLBACK = Path(argv[at + 1])
+        del argv[at:at + 2]
     args = [a for a in argv[1:] if not a.startswith("--")]
     pages_dir = Path(args[0]) if args else ROOT / "corpus" / "final"
     book, uncertain, warnings = build(pages_dir, "--partial" in argv)
@@ -313,6 +337,7 @@ def main(argv: list[str]) -> None:
     (ROOT / "data" / "book.json").write_text(text, encoding="utf-8")
     (ROOT / "data" / "uncertain.json").write_text(json.dumps(uncertain, ensure_ascii=False, indent=1) + "\n",
                                                   encoding="utf-8")
+    (ROOT / "data" / "unverified_pages.json").write_text(json.dumps(sorted(TAKEN_FROM_FALLBACK)) + "\n", encoding="utf-8")
     (ROOT / "web" / "data").mkdir(parents=True, exist_ok=True)
     (ROOT / "web" / "data" / "book.js").write_text("window.BOOK = " + text.rstrip("\n") + ";\n", encoding="utf-8")
     for warning in warnings:
