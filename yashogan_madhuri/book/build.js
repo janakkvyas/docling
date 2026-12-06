@@ -7,6 +7,7 @@
 //   node book/build.js --sample 40          only the first 40 padas, written to dist/sample/ (fast iteration)
 //   node book/build.js --no-check           skip the text-layer test
 //   node book/build.js --keep-html          also copy the HTML of each edition to dist/ (for inspection)
+//   node book/build.js --data F --out D     read another book.json and write to another directory (for tests)
 //
 // Outputs: dist/Vallabh-Yashogan-Madhuri-{Gujarati,Hindi,Hinglish}.pdf and dist/pdf-text-check.txt.
 // Exit status 1 when a gating check fails, 2 when the build itself fails. See book/README.md.
@@ -24,7 +25,8 @@ const MAX_PASSES = 6;
 const MM = 72 / 25.4;
 
 function parseArgs(argv) {
-  const opts = { editions: ['gu', 'hi', 'en'], sample: 0, check: true, keepHtml: false };
+  const opts = { editions: ['gu', 'hi', 'en'], sample: 0, check: true, keepHtml: false,
+    data: path.join(ROOT, 'data', 'book.json'), out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--edition' || a === '-e') opts.editions = String(argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -33,8 +35,10 @@ function parseArgs(argv) {
     else if (a.startsWith('--sample=')) opts.sample = parseInt(a.slice(9), 10);
     else if (a === '--no-check') opts.check = false;
     else if (a === '--keep-html') opts.keepHtml = true;
+    else if (a === '--data') opts.data = path.resolve(argv[++i]);
+    else if (a === '--out') opts.out = path.resolve(argv[++i]);
     else if (a === '--help' || a === '-h') {
-      console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 13).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+      console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
       process.exit(0);
     } else throw new Error(`unknown argument ${a}`);
   }
@@ -247,9 +251,29 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
   return { ed, outPdf, manifestFile, pages, rendered };
 }
 
+// The tools the build and the test need, with what to do when one is missing.
+function preflight() {
+  const problems = [];
+  const py = spawnSync('python3', ['-c', 'import pymupdf, pypdfium2'], { encoding: 'utf8' });
+  if (py.error || py.status !== 0) problems.push('Python packages missing: pip install pymupdf pypdfium2');
+  for (const tool of ['pdftotext', 'pdffonts']) {
+    const r = spawnSync(tool, ['-v'], { encoding: 'utf8' });
+    if (r.error) problems.push(`${tool} not found: install poppler-utils`);
+  }
+  try {
+    require.resolve('playwright');
+  } catch (e) {
+    problems.push('Node module playwright not found (npm install playwright; npx playwright install chromium)');
+  }
+  if (problems.length) throw new Error(problems.join('\n'));
+  const v = python(['versions']);
+  return v.status === 0 ? JSON.parse(v.stdout) : {};
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const book = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'book.json'), 'utf8'));
+  const versions = preflight();
+  const book = JSON.parse(fs.readFileSync(opts.data, 'utf8'));
   const ver = readVerification();
   const warnings = [];
   if (!ver.found) warnings.push('VERIFICATION.md not found: the about page gives no verification counts');
@@ -258,14 +282,15 @@ async function main() {
     if (!fs.existsSync(f.file)) throw new Error(`font file missing: ${f.file} (set YM_FONT_DIR)`);
   }
   const dirs = {
-    out: path.join(ROOT, 'dist', opts.sample ? 'sample' : ''),
-    work: path.join(__dirname, 'build'),
+    out: opts.out || path.join(ROOT, 'dist', opts.sample ? 'sample' : ''),
+    work: opts.out ? path.join(opts.out, 'work') : path.join(__dirname, 'build'),
   };
   fs.mkdirSync(dirs.out, { recursive: true });
   fs.mkdirSync(dirs.work, { recursive: true });
 
   const { chromium } = require('playwright');
   const browser = await chromium.launch();
+  versions.chromium = `Chromium ${browser.version()} (Playwright ${require('playwright/package.json').version})`;
   const built = [];
   try {
     for (const code of opts.editions) {
@@ -286,12 +311,13 @@ async function main() {
   const reportFile = path.join(dirs.out, 'pdf-text-check.txt');
   const sections = [
     'Text-layer and page-number test of the PDF editions (book/build.js, book/pdftool.py)',
-    `Built ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC from data/book.json` +
+    `Built ${new Date().toISOString().replace('T', ' ').slice(0, 16)} UTC from ${path.relative(ROOT, opts.data)}` +
       (opts.sample ? ` — SAMPLE of the first ${opts.sample} padas` : '') + '.',
     'Gating checks of DESIGN.md / research/APP_RESEARCH.md §6.2: 1 pdftotext -raw, 2 PDFium text, 3 PDFium search,',
     '4 pdffonts; 5 (MuPDF) is reported only. Also gating: every pada heading and every part found where the build',
     'put it; every page number printed in the contents and in both indexes read back from the PDF and checked',
     'against the page on which that heading is found; bookmarks; metadata; page size; typography checks.',
+    `Tools: ${[versions.chromium, versions.poppler, versions.pdfium, versions.pymupdf].filter(Boolean).join('; ')}.`,
     '',
   ];
   if (warnings.length) sections.push('Warnings:', ...warnings.map((w) => '  - ' + w), '');

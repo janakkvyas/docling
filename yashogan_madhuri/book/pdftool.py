@@ -349,11 +349,15 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
         searcher.close()
         return hit is not None
 
+    textless = [p for p in padas if not p["first3"]]
+    r3.total -= len(textless)
+    if textless:
+        r3.note = (f"{len(textless)} pada(s) without any text in the data, nothing to search: "
+                   + ", ".join(p["where"] for p in textless[:10]))
     for p in padas:
         page = actual.get(p["idx"])
         needle = p["first3"]
         if not needle:
-            r3.failures.append(f"{p['where']}: no first line")
             continue
         if page and search(page, needle):
             r3.passed += 1
@@ -622,7 +626,20 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
     return 0 if gating_ok else 1
 
 
+def cmd_versions() -> int:
+    poppler = subprocess.run(["pdftotext", "-v"], capture_output=True, text=True)
+    first_line = (poppler.stderr or poppler.stdout or "").splitlines()
+    print(json.dumps({
+        "pymupdf": f"PyMuPDF {pymupdf.version[0]} (MuPDF {pymupdf.version[1]})",
+        "pdfium": f"pypdfium2 {pdfium.version.PYPDFIUM_INFO} (PDFium {pdfium.version.PDFIUM_INFO})",
+        "poppler": first_line[0] if first_line else "pdftotext (version unknown)",
+    }))
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["versions"]:
+        return cmd_versions()
     if len(argv) >= 2 and argv[0] == "dests":
         return cmd_dests(argv[1])
     if len(argv) >= 3 and argv[0] == "finalize":

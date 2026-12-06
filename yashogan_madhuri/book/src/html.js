@@ -48,8 +48,8 @@ function verseHTML(text) {
     let j = i;
     while (j + 1 < words.length && words[j + 1].w && TAIL_TOKEN.test(words[j + 1].w)) j++;
     if (j > i && words[i].w) {
-      let group = '';
-      for (let k = i; k <= j; k++) group += esc(words[k].w) + (k < j ? words[k].s : '');
+      let group = esc(words[i].w) + words[i].s;
+      for (let k = i + 1; k <= j; k++) group += '<span class="vn">' + esc(words[k].w) + '</span>' + (k < j ? words[k].s : '');
       out.push('<span class="nw">' + group + '</span>' + words[j].s);
     } else {
       for (let k = i; k <= j; k++) out.push(esc(words[k].w) + words[k].s);
@@ -473,7 +473,7 @@ table.credits td{text-align:left;padding:0.2mm 0;vertical-align:baseline}
 .preface .pr{text-align:justify;text-indent:1.6em}
 .preface .cl{margin:1mm 0 2.5mm}
 .toc{margin-top:2mm}
-.toc-row{display:flex;align-items:baseline;margin:0 0 1.8mm;break-inside:avoid}
+.toc-row{display:flex;align-items:baseline;margin:0 0 1.2mm;break-inside:avoid}
 .toc-t{flex:0 1 auto;padding-right:1.5mm}
 .toc-lead{flex:1 0 6mm;border-bottom:0.8pt dotted #b59c74;margin:0 1.5mm 0 0.5mm}
 .toc-pg{flex:0 0 auto;min-width:1.6em;text-align:right;white-space:nowrap}
@@ -503,8 +503,9 @@ svg.lotus{display:block;margin:0 auto}
 .st.long{break-inside:auto}
 .ba{break-after:avoid}
 .bb{break-before:avoid}
-.ln{padding-left:3em;text-indent:-3em;text-align:left}
-.ln.i1{padding-left:5em;text-indent:-3em}
+.ln{padding-left:3.5em;text-indent:-3.5em;text-align:left}
+.ln.i1{padding-left:5.5em;text-indent:-3.5em}
+.ed-en .vn{letter-spacing:-0.14em}
 .nw{white-space:nowrap}
 .cl{text-align:center;color:var(--soft);margin:0.6mm 0 1.8mm;break-inside:avoid}
 .cl:not(:last-child){break-after:avoid}
