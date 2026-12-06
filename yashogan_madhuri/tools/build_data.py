@@ -26,6 +26,7 @@ BODY_PAGES = range(28, 318)
 PREFACE_PAGE = 4
 HEADING = re.compile(r"^પદ\s*[-–—]?\s*([૦-૯]+)\s*(?:\(\s*([અબકડ])\s*\))?\s*(.*)$")
 RAGA = re.compile(r"રાગ\s*[:\-–]?\s*(.+)$")
+RAGA_LINE = re.compile(r"^\(?\s*રાગ\s*[:\-–]?\s*([^()]+?)\s*\)?$")
 STANZA_END = re.compile(r"॥\s*[૦-૯]*\s*॥?\s*$")
 NUMBERED_END = re.compile(r"॥\s*[૦-૯]+\s*॥\s*$")
 TRAILING = re.compile(r"[\s।॥૦-૯,;:.!?'\"“”‘’\-–]+$")
@@ -215,12 +216,23 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
     builder = Builder()
     current: Pad | None = None
     pending_label = ""
+    pending_note = ""
     last_section = 1
+    last_number = 0
+    used: set[str] = set()
 
     def finish() -> None:
-        nonlocal current
+        nonlocal current, pending_note
         if current is not None:
             current.body = split_unbroken(builder.blocks)
+            if pending_note:
+                current.body.append({"k": "n", "t": pending_note})
+                pending_note = ""
+            first = current.body[0] if current.body else None
+            if not current.raga and first and first["k"] == "c":
+                under = RAGA_LINE.match(first["t"])
+                if under:
+                    current.raga = under.group(1).strip()  # the rāga stands on its own line under the heading
             pads.append(current)
         builder.blocks = []
         builder.close()
@@ -236,14 +248,19 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         printed = page - 27
         builder.page_break()
         for line in page_lines(path):
+            if pending_label and current is not None and line and not line.startswith(("### ", "## ")):
+                builder.single("c", pending_label, printed)  # text follows: the heading belongs to this pada
+                pending_label = ""
             if line.startswith("## "):
-                finish()
                 title = line[3:].strip(" ★*")
                 if from_body:
+                    finish()
                     sections.append({"id": len(sections) + 1, "title": title, "pads": [], "listed": []})
                 elif not any(difflib.SequenceMatcher(a=letters_only(title), b=known).ratio() >= 0.8
                              for known in index_titles):
-                    pending_label = title  # a display heading over the next pada, not a section of the index
+                    pending_label = title  # a display heading: over the next pada, or inside this one
+                    continue
+                finish()
             elif line.startswith("### "):
                 finish()
                 heading = re.sub(r"\s+", " ", line[4:]).strip()
@@ -258,6 +275,19 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                 number, sub, rest = match.group(1), match.group(2) or "", match.group(3).strip()
                 raga = RAGA.search(rest)
                 pad_id = f"{to_int(number)}{SUB.get(sub, '')}"
+                note = ""
+                if not sub and pad_id in used and str(last_number + 1) not in used:
+                    wanted = last_number + 1
+                    as_printed = number
+                    number = "".join(GUJ_DIGITS[int(d)] for d in str(wanted))
+                    heading = heading.replace(as_printed, number, 1)
+                    pad_id = str(wanted)
+                    note = (f"નોંધ: છાપેલા પુસ્તકમાં આ પદના મથાળે ક્રમાંક {as_printed} છપાયો છે; ક્રમ અને અનુક્રમણિકા "
+                            f"પ્રમાણે તે {number} છે.")
+                    warnings.append(f"p-{page:03d}: heading number {as_printed} repeats an earlier pada; taken as {number}")
+                used.add(pad_id)
+                if not sub:
+                    last_number = to_int(number)
                 if from_body:
                     if not sections:
                         sections.append({"id": 1, "title": "", "pads": [], "listed": []})
@@ -271,6 +301,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                               raga=raga.group(1).strip() if raga else "", page=printed, label=pending_label,
                               title="" if raga else rest)
                 pending_label = ""
+                pending_note = note
                 builder.where = f"pada {current.id}"
                 sections[section_id - 1]["pads"].append(current.id)
             elif current is None:
