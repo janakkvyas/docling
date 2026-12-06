@@ -5,8 +5,11 @@
  *   node web/build.js            (from the project directory or from anywhere)
  *
  * 1. copies ../lib/translit.js to lib/translit.js;
- * 2. copies Noto Serif Gujarati and Noto Serif Devanagari (Regular, Bold) into fonts/, with fonts/OFL.txt
- *    (the copyright notices read from the fonts themselves, then the SIL Open Font License 1.1);
+ * 2. copies Noto Serif Gujarati and Noto Serif Devanagari (Regular, Bold) into fonts/, and Noto Serif (Latin,
+ *    Regular and Bold; subset to Latin and punctuation when Python's fontTools is available, else copied whole),
+ *    because the Gujarati and Devanagari fonts carry no Latin letters and Hinglish must be drawn with the bundled
+ *    fonts too (share card); then fonts/OFL.txt (the copyright notices read from the fonts themselves, then the
+ *    SIL Open Font License 1.1);
  * 3. writes data/keys.js: the search key (Translit.wordKeys, word breaks kept) of every line of every pada of
  *    ../data/book.json, in the order of js/lines.js, loaded by the page after its first paint.
  *
@@ -26,6 +29,12 @@ const FONT_FILES = [
   'NotoSerifDevanagari-Regular.ttf',
   'NotoSerifDevanagari-Bold.ttf'
 ];
+// Latin serif for Hinglish and English interface text: [source name, bundled name].
+const LATIN_FONTS = [
+  ['NotoSerif-Regular.ttf', 'NotoSerifLatin-Regular.ttf'],
+  ['NotoSerif-Bold.ttf', 'NotoSerifLatin-Bold.ttf']
+];
+const LATIN_UNICODES = 'U+0020-007E,U+00A0-017F,U+0300-036F,U+1E00-1EFF,U+2000-206F,U+20B9,U+2190-2193,U+25CC';
 const FONT_DIRS = [
   process.env.YM_FONT_DIR,
   '/usr/share/fonts/truetype/noto',
@@ -145,10 +154,25 @@ function copyFonts() {
     const c = fontCopyright(fs.readFileSync(dst));
     if (c && notices.indexOf(c) < 0) notices.push(c);
   }
+  for (const pair of LATIN_FONTS) {
+    const dst = path.join(dstDir, pair[1]);
+    const dir = FONT_DIRS.find((d) => fs.existsSync(path.join(d, pair[0])));
+    if (dir) {
+      const how = latinSubset(path.join(dir, pair[0]), dst);
+      log('fonts/' + pair[1] + ' ' + how);
+    } else if (fs.existsSync(dst)) {
+      log('fonts/' + pair[1] + ': no source found, keeping the copy in web/fonts/');
+    } else {
+      throw new Error(pair[0] + ' not found in ' + FONT_DIRS.join(', ') + ' (set YM_FONT_DIR)');
+    }
+    const c = fontCopyright(fs.readFileSync(dst));
+    if (c && notices.indexOf(c) < 0) notices.push(c);
+  }
   const licence = oflText();
   const oflFile = path.join(dstDir, 'OFL.txt');
   if (licence) {
-    const head = 'Noto Serif Gujarati and Noto Serif Devanagari (Regular and Bold), as bundled in fonts/:\n\n' +
+    const head = 'Noto Serif Gujarati, Noto Serif Devanagari and Noto Serif (Latin subset), Regular and Bold, ' +
+      'as bundled in fonts/:\n\n' +
       notices.map((n) => n.trim()).join('\n') + '\n\n' +
       'This Font Software is licensed under the SIL Open Font License, Version 1.1.\n' +
       'This license is copied below, and is also available with a FAQ at: https://openfontlicense.org\n\n' +
@@ -160,6 +184,26 @@ function copyFonts() {
   } else {
     throw new Error('the OFL licence text was not found (set YM_OFL_FILE to an OFL.txt)');
   }
+}
+
+// Subset a Latin font with fontTools (python3 -m fontTools.subset) into dst; copy it whole if that is unavailable.
+function latinSubset(src, dst) {
+  const cp = require('child_process');
+  const tmp = dst + '.tmp';
+  const r = cp.spawnSync('python3', ['-I', '-m', 'fontTools.subset', src, '--unicodes=' + LATIN_UNICODES,
+    '--layout-features=*', '--no-hinting', '--output-file=' + tmp], { encoding: 'utf8' });
+  let buf;
+  let how;
+  if (r.status === 0 && fs.existsSync(tmp)) {
+    buf = fs.readFileSync(tmp);
+    fs.unlinkSync(tmp);
+    how = 'subset to Latin (' + (buf.length / 1024).toFixed(0) + ' KB)';
+  } else {
+    if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    buf = fs.readFileSync(src);
+    how = 'copied whole (fontTools not available)';
+  }
+  return (writeIfChanged(dst, buf) ? '' : 'up to date, ') + how;
 }
 
 /* 3. search keys ------------------------------------------------------------------------------------------- */

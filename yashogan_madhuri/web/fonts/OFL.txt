@@ -1,7 +1,8 @@
-Noto Serif Gujarati and Noto Serif Devanagari (Regular and Bold), as bundled in fonts/:
+Noto Serif Gujarati, Noto Serif Devanagari and Noto Serif (Latin subset), Regular and Bold, as bundled in fonts/:
 
 Copyright 2017 Google LLC. All Rights Reserved.
 Copyright 2019 Google Inc. All Rights Reserved.
+Copyright 2015 Google LLC. All Rights Reserved.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at: https://openfontlicense.org
