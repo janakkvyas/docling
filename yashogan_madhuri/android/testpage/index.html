@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AndroidBridge test page</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-light">
+<header id="top">
+  <h1>Bridge test page</h1>
+  <p class="gu">શ્રી વલ્લભ યશોગાન માધુરી</p>
+</header>
+
+<main>
+  <p class="warn">This is the Android host's test page, bundled only while <code>web/index.html</code> does not
+    exist. Every button exercises one part of the host; results appear in the log at the bottom.</p>
+
+  <section>
+    <h2>Environment</h2>
+    <table id="env"></table>
+  </section>
+
+  <section>
+    <h2>Share and save</h2>
+    <div class="buttons">
+      <button data-action="shareText">Share text</button>
+      <button data-action="shareText1">Share text (no subject)</button>
+      <button data-action="shareImage">Share image</button>
+      <button data-action="shareImage2">Share image (no caption)</button>
+      <button data-action="saveImage">Save image</button>
+      <button data-action="shareLarge">Share a ~10 MB image</button>
+      <button data-action="copyText">Copy text</button>
+      <button data-action="badImage">Share invalid image data</button>
+    </div>
+    <canvas id="card" width="1080" height="1350"></canvas>
+  </section>
+
+  <section>
+    <h2>Theme (bar colours follow)</h2>
+    <div class="buttons">
+      <button data-theme="light">Light</button>
+      <button data-theme="sepia">Sepia</button>
+      <button data-theme="dark">Dark</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Back and navigation</h2>
+    <div class="buttons">
+      <button data-action="openSheet">Open a sheet (back closes it)</button>
+      <a class="button" href="#/pada/7">Go to #/pada/7 (URL kept on recreate)</a>
+      <a class="button" href="https://example.org/">External link (opens the browser)</a>
+      <a class="button" href="mailto:someone@example.org">mailto link (opens mail)</a>
+      <a class="button" href="file:///etc/hosts">file:// link (must be blocked)</a>
+      <a class="button" href="intent://scan/#Intent;scheme=zxing;end">intent:// link (must be blocked)</a>
+      <a class="button" href="missing.html">Missing page (404 inside the app)</a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Keyboard</h2>
+    <p>The field must stay above the keyboard.</p>
+    <input id="field" type="text" placeholder="Type here (શોધો / खोजें)">
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <ol id="log"></ol>
+  </section>
+</main>
+
+<div id="sheet" hidden>
+  <div class="sheet-body">
+    <h2>A sheet</h2>
+    <p>System back must close this sheet, not the app.</p>
+    <button data-action="closeSheet">Close</button>
+  </div>
+</div>
+
+<footer id="bottom">bottom edge</footer>
+<script src="app.js"></script>
+</body>
+</html>

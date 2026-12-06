@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6-11 auto backup: only the WebView profile, which holds the page's localStorage (favourites,
+     recently opened, settings). -->
+<full-backup-content>
+    <include
+        domain="root"
+        path="app_webview/" />
+</full-backup-content>

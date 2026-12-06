@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">श्री वल्लभ यशोगान माधुरी</string>
+    <string name="share_title">शेयर करें</string>
+    <string name="saved">सहेजा गया</string>
+    <string name="saved_to_pictures">Pictures/YashoganMadhuri में सहेजा गया</string>
+    <string name="save_failed">चित्र सहेजा नहीं जा सका</string>
+    <string name="share_failed">शेयर नहीं हो सका</string>
+    <string name="copied">कॉपी हो गया</string>
+    <string name="copy_failed">कॉपी नहीं हो सका</string>
+    <string name="no_app_for_link">इस फ़ोन में यह लिंक खोलने वाला कोई ऐप नहीं है</string>
+    <string name="webview_unavailable">इस ऐप को Android System WebView चाहिए। कृपया उसे Play Store से इंस्टॉल या अपडेट करें, फिर ऐप दोबारा खोलें।</string>
+</resources>

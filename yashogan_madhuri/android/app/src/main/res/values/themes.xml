@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light by day, dark by night (values-night): since targetSdk 33 the WebView reports
+         prefers-color-scheme from this choice. -->
+    <style name="Platform.Theme.Yashogan" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Base.Theme.Yashogan" parent="Platform.Theme.Yashogan">
+        <!-- The splash: shown until the page has painted (MainActivity replaces it then). -->
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:colorPrimary">@color/maroon</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <!-- Transparent bars; MainActivity paints the page's colours behind them. -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Yashogan" parent="Base.Theme.Yashogan" />
+</resources>

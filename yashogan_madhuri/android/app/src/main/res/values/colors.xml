@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="maroon">#FF5E0B16</color>
+    <color name="gold_light">#FFF7D98A</color>
+    <!-- Buttons of alert()/confirm() dialogs. -->
+    <color name="accent">#FF7E1A26</color>
+</resources>

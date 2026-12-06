@@ -1,0 +1,10 @@
+# Release signing key and its passwords: never committed.
+/keystore/
+# Build outputs and machine-specific files.
+/build/
+/app/build/
+/.gradle/
+/.kotlin/
+/local.properties
+/.idea/
+*.iml

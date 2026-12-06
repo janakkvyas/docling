@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Yashogan" parent="Base.Theme.Yashogan">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- No system scrim over the bars: their background is painted in the page's colours. -->
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <!-- The page has its own dark theme. -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>

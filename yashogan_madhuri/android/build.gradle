@@ -1,0 +1,4 @@
+// Android Gradle Plugin 8.13.x: the newest line that runs on Gradle 8.13/8.14 (AGP 9 needs Gradle 9).
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}

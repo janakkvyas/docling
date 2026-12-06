@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only files other apps can read: images written for the share sheet (SharedFiles.SHARE_DIR). -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

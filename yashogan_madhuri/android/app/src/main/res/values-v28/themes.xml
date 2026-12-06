@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Yashogan" parent="Base.Theme.Yashogan">
+        <!-- Draw into the notch area too; MainActivity insets the page by the cutout. -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

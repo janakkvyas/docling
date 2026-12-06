@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build installs next to the release build; its label says which is which. -->
+<resources>
+    <string name="app_name">श्री वल्लभ यशोगान माधुरी (debug)</string>
+</resources>

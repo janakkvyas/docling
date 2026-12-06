@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vallabh Yashogan Madhuri</string>
+    <string name="share_title">Share</string>
+    <string name="saved">Saved</string>
+    <string name="saved_to_pictures">Saved to Pictures/YashoganMadhuri</string>
+    <string name="save_failed">The image could not be saved</string>
+    <string name="share_failed">Could not open the share sheet</string>
+    <string name="copied">Copied</string>
+    <string name="copy_failed">Could not copy</string>
+    <string name="no_app_for_link">No app on this phone can open this link</string>
+    <string name="webview_unavailable">This app needs Android System WebView. Please install or update it from the Play Store, then open the app again.</string>
+</resources>

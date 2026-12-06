@@ -1,0 +1,28 @@
+@page 003 printed=-
+= આવૃત્તિ ત્રીજી
+= પ્રત : ૧૦૦૦
+= વિ.સં. ૨૦૬૮ ઈ.સ. ૨૦૧૨
+%% વિ.સં. ૨૦૬૮ at the left and ઈ.સ. ૨૦૧૨ at the right of the same line
+
+= –: પ્રાપ્તિસ્થાન :–
+= * પુષ્ટિપરાગ વૈષ્ણવ વિહાર
+= કપોળ વાડીનો ખાંચો,
+= સિહોર -૩૬૪ ૨૪૦
+= * શ્રી જસવંતરાય વોરા
+= મો. : ૯૮૭૯૯ ૬૯૮૪૯⟨?⟩
+%% the last digit ૯ and a short stroke after it are in blue ink (pen over the print or handwritten); the blue stroke is not transcribed
+
+= -: ન્યોછાવર
+= રૂા. ૫૦/–
+%% these two lines are printed inside an oval frame
+
+[[ચિત્ર]]
+%% drawing of two roses
+
+= –: મુદ્રક :–
+= પાગમ પ્રિન્ટર
+= માધવ પ્લાઝા કોમ્પ્લેક્સ⟨?⟩,
+%% the ક before સ runs into it (read as the conjunct ક્સ); it could be two touching letters કસ
+= ડૉ. તુષાર પરીખના દવાખાના સામે, રેલ્વે સ્ટેશન રોડ
+= સિહોર ૩૬૪ ૨૪૦
+%% faint mirrored show-through of the reverse side is not transcribed

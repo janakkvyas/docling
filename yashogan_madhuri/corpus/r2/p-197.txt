@@ -1,0 +1,33 @@
+@page 197 printed=170
+રોમ–રોમ પ્રતિ રહત નિરંતર રાખત ઉર મેં ધારે ।
+> ‘દ્વારકેશ’ રસ ભક્તન કે પ્રભુ બને નૈન કે તારે ॥૪॥
+
+### પદ-૪૩૩ વિનંતી
+= રાગ બિહાગ
+રાગ : હંસધ્વનિ, તાલઃ પ્રુત ચૌતાલ યા એકતાલ
+%% after તાલ the print has the visarga glyph (square dots set close to the word), unlike the round-dot colon after રાગ
+%% sic: પ્રુત (દ્રુત?)
+શ્રી વલ્લભ બીન કૌન મેરે, મેરે શ્રી વલ્લભ વલ્લભ,
+શ્રી વલ્લભ બીન કૈસે જીઉં જીવન ધન મેરે ॥
+= અંતરા–૧
+%% અંતરા–૧ and અંતરા–૨ are printed flush right, with no extra space above or below
+શ્રી વલ્લભ શ્રી વલ્લભ, શ્રી વલ્લભ બિન ઓર ન જગમેં,
+%% a faint thin stroke stands above the ર of ઓર, much lighter and smaller than the anusvāras on the line; read as a speck
+શ્રી વલ્લભ કોં નામ લેત કોટી પાપ જાય તેરે ॥૧॥
+%% a small faint dot between કોં and નામ, smaller than an anusvāra; read as a speck
+= અંતરા–૨
+શ્રી વલ્લભ રસ સદા રહે, રોમ રોમ મેરે,
+હે વલ્લભ હે વલ્લભ પ્રાણ વલ્લભ મેરે ॥૨॥
+શ્રી વલ્લભ સો નામ મેરે મન મેં સટક ગયો
+%% a small dot stands above the left of the મ of મન, clear of મેરે; smaller than an anusvāra, read as a speck
+અટક ગયો અંતર મેં ચરન ન તરને રે
+શ્રી વલ્લભ બિન કૌન મેરે.
+
+### પદ-૪૩૪ વિનંતી
+%% the whole of pada 434 is set as an indented block; no line is indented relative to the others
+મેરે શ્રી મહાપ્રભુજીકો, શરનબલ એક હૈ
+ઓર કી ન આસ ધરું ચાતકસી ટેક રે..... .......મેરે
+સાધન ધરમના વિચારના વિવેક હો
+ભક્તિ જ્ઞાન વૈરાગ્યનાં મતિ ગતિ નેક હે..... .....મેરે
+ગરુડ પ્રપન્ન અહિસો ન ભય ભેક હૈ
+ત્યોં દયો ન ડરે જમ તે, ઓગુન અનેક હૈ.... ...મેરે

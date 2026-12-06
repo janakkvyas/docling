@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">શ્રી વલ્લભ યશોગાન માધુરી</string>
+    <string name="share_title">શેર કરો</string>
+    <string name="saved">સાચવ્યું</string>
+    <string name="saved_to_pictures">Pictures/YashoganMadhuri માં સાચવ્યું</string>
+    <string name="save_failed">ચિત્ર સાચવી શકાયું નહીં</string>
+    <string name="share_failed">શેર થઈ શક્યું નહીં</string>
+    <string name="copied">કૉપિ થયું</string>
+    <string name="copy_failed">કૉપિ થઈ શક્યું નહીં</string>
+    <string name="no_app_for_link">આ ફોનમાં આ લિંક ખોલી શકે એવી કોઈ એપ નથી</string>
+    <string name="webview_unavailable">આ એપને Android System WebView જોઈએ છે. કૃપા કરી તેને Play Store માંથી ઇન્સ્ટૉલ અથવા અપડેટ કરો, પછી એપ ફરી ખોલો.</string>
+</resources>
