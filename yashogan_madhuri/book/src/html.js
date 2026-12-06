@@ -472,7 +472,7 @@ table.credits td{text-align:left;padding:0.2mm 0;vertical-align:baseline}
 .about .date{text-align:right;margin-top:3mm;color:var(--soft)}
 .preface .pr{text-align:justify;text-indent:1.6em}
 .preface .cl{margin:1mm 0 2.5mm}
-.toc{margin-top:2mm}
+.contents .toc{margin-top:1mm;font-size:0.92em;line-height:1.5}
 .toc-row{display:flex;align-items:baseline;margin:0 0 1.2mm;break-inside:avoid}
 .toc-t{flex:0 1 auto;padding-right:1.5mm}
 .toc-lead{flex:1 0 6mm;border-bottom:0.8pt dotted #b59c74;margin:0 1.5mm 0 0.5mm}

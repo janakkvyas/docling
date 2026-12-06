@@ -73,9 +73,12 @@ the contents and indexes are links.
 
 ## Two faults of Chromium's PDF, and their repair (`pdffix.py`)
 
-Found while making the test pass; both are explained in detail at the top of `pdffix.py`, and neither repair
-changes what the page shows (each was checked by rendering before and after: identical pixels, except the specks
-named below).
+Found while making the test pass; both are explained in detail at the top of `pdffix.py`. Neither changes what
+the page shows. Checked on the full book by rendering every page (pdftoppm, 72 dpi) of each edition after
+finalize and of the last Chromium pass re-saved by PyMuPDF with no changes (the control: a plain PyMuPDF save
+already rewrites the MediaBox height 594.95996 as 594.95999, which shifts poppler's pixel grid): Gujarati and
+Hinglish identical on every page; Hindi different only on the pages where stray text was removed, and there
+only in the last 2 pt above the foot of the body, where the specks were.
 
 - **PDFium reads some clusters twice.** Chromium draws one glyph per operator and wraps clusters whose glyphs do not
   map one-to-one to characters in `/ActualText` spans. PDFium (Chrome's viewer, Android's PDF renderer) sorts a
