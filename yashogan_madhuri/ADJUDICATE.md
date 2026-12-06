@@ -58,3 +58,27 @@ corrected), `other` (both wrong; final corrected to what is printed), `open` (ca
 and for hints `as printed` or `corrected`, for marks `mark removed` or `mark kept`.
 
 Count honestly: these verdicts are how the accuracy of the published text is measured.
+
+## What the first two rounds learned about this book
+
+The book is set in more than one typeface, so never carry a letter shape from one page to another: compare a
+doubtful akshara with clear instances of both candidates **on the same page**.
+
+- **ઇ / ઈ** — the most frequent disagreement. Short ઇ ends in a short flick at the top; long ઈ carries a tall arc
+  that bends over to the right and comes down, like the hook of ી. Both rise above the other letters.
+- **Anusvāra or speck** — a real anusvāra is as large and as black as the others on its line and sits where the
+  typeface puts it. A dot that is clearly smaller, greyer, higher or off to the side is a speck and is not
+  transcribed. A full-size dot in the right place is transcribed even when the word is odd with it.
+- **જ્જ / જજ** — a જ that has lost its rising stroke and runs into the next જ is the conjunct (નિજ્જન, વ્રજ્જન,
+  લજ્જા, ઉજ્જત); two complete letters that only touch are two letters.
+- **ે / ૈ and ો / ૌ** — count the strokes at the highest enlargement; the second stroke is often fine or broken.
+- **ઘ / ધ** — readers describe the difference differently because it changes with the typeface. Decide only by
+  comparison with sure instances on the page (ધામ, ધર, સાધન against ઘર, રઘુ, મેઘ). The print does have ધ where the
+  sense wants ઘ, and the reverse: keep what is printed.
+- **દૃ** — printed in several ways: a taller દ with a hooked top, a દ with a stroke below, or plainly દ (દષ્ટિ) or
+  દે (દેષ્ટિ) by the printer's slip. Write the form that is there; દ્ર with its slanted stroke (દ્રઢ) is different
+  again.
+- **સ્ત્ર / સ્ર / શ્ર** — three different shapes in this type (સ્ત્ર has two diagonal strokes).
+
+Two padas (438, 439) and their index entries are printed in Devanagari; both readers transliterate them letter
+for letter into Gujarati characters, and so do you.
