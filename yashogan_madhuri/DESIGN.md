@@ -139,3 +139,63 @@ agent, and a verifier agent that settles every disagreement on enlarged crops of
 page. The printed index (first line, pada number and page of every pada) is transcribed separately and used as an
 independent cross-check of the body. A sample of pages is read blind a second time to estimate the residual error
 rate. Readings that stay uncertain are listed for the owner with page and line, never silently resolved.
+
+## App specification (web/)
+
+Plain HTML, CSS and JavaScript, no framework, no build step, no network. Files: `index.html`, `app.css`,
+`app.js` (may be split into a few classic scripts), `lib/translit.js` (copy of `../lib/translit.js`),
+`data/book.js` (generated), `fonts/` (Noto Serif Gujarati and Noto Serif Devanagari, regular and bold, with the
+OFL licence text), `icons/`. Designed for a phone held upright (360–430 CSS px wide); usable on a tablet and in a
+desktop browser.
+
+Navigation (hash routes, real history entries so the system back gesture walks back):
+
+- `#/` Home: the title, a search field, and four ways in — વિભાગ (sections), રાગ (rāgas), પ્રથમ પંક્તિ (first
+  lines A–Z), પસંદ (favourites) — plus "continue reading" (the last pada opened) and recently opened padas.
+- `#/section/N`, `#/raga/NAME`: lists of padas (number, first line, rāga).
+- `#/pad/ID`: the reader.
+- `#/search?q=…`: results while typing (debounced), each with pada number, rāga and the matching line, the match
+  highlighted; a bare number offers that pada first. Empty and no-result states are designed, not blank.
+- `#/about`: the printed edition's credits; how this edition was made and verified; what Hindi and Hinglish are
+  (script conversions, by rule, of the printed Gujarati); licences of the fonts.
+
+Reader: heading (pada number and rāga, both as printed), the text block by block — stanzas with their indented
+continuation lines, centred lines, prose — in the chosen script; an optional second script shown smaller under
+each line; controls for script (ગુજરાતી · हिन्दी · Hinglish), text size (five steps, remembered), theme (light,
+sepia, dark), favourite, share, previous / next pada (buttons, and a horizontal swipe). Long lines wrap with a
+hanging indent; nothing is ever cut off or horizontally scrolled. The printed page number of the pada is shown
+discreetly so the reader can find it in the book.
+
+Share sheet: "Text", "Image", "Copy". Text is the pada in the script on screen, its heading, and one closing line
+naming the book. Image: a card drawn on a `<canvas>` with the bundled fonts (wait for `document.fonts`), 1080 px
+wide and as tall as the pada needs, text wrapped by measurement with the same hanging indent, a quiet ornamental
+header and a footer naming the book and pada number; shown as a preview with a choice of two or three card styles
+before it is shared, saved or cancelled. Drawing must not taint the canvas (no external images). In the Android
+host the result goes through `AndroidBridge`; in a browser through the Web Share API when it can share files, and
+otherwise a download.
+
+Settings persist in `localStorage` (script, second script, text size, theme, favourites, recents, last pada) and
+the app must still work when storage is unavailable. Interface strings exist in Gujarati, Hindi and English and
+follow the chosen script. All text is selectable; controls have accessible names; focus is visible; touch targets
+are at least 44 px. Performance: first paint under a second on a mid-range phone; search results within a frame
+or two of typing (build the folded search index once, off the first paint).
+
+Look: dignified and warm, in the idiom of a Pushtimarg kirtan pothi — deep maroon, saffron/gold accents, cream
+paper, serif type — without kitsch, stock imagery or deity pictures. Ornaments are drawn in SVG/CSS.
+
+## Book specification (book/)
+
+`node book/build.js` reads `data/book.json` and `lib/translit.js` and writes three PDFs to `dist/`:
+Gujarati (the text as printed), Hindi (Devanagari) and Hinglish (Roman). Each has: a title page; a page about
+the edition (the printed source and its credits, how the text was transcribed and verified, the note that Hindi
+and Hinglish are script conversions made by rule from the printed Gujarati, the date); the preface; a table of
+contents by section with page numbers; the padas in the book's order under section headings, each with its
+number and rāga, stanzas kept together across page breaks where possible, indented continuation lines, the
+printed page of the original in the margin or heading; an index of first lines in the alphabetical order of that
+script with pada and page numbers; an index of rāgas. PDF bookmarks for sections and padas; document title,
+language and metadata set; fonts embedded and subset; page size A5.
+
+"Searchable" is a tested property, not an assumption: for every pada, every line as it stands in the source must
+be found in the text extracted from the PDF (after Unicode NFC and whitespace normalisation) by two different
+extractors (poppler's `pdftotext`, and PDF.js or MuPDF), in all three editions. The test is part of the build
+and its result is written to `dist/pdf-text-check.txt`.
