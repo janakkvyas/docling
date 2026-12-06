@@ -10,6 +10,7 @@ error. Readings still marked ⟨?⟩ are listed in data/uncertain.json and the m
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import sys
@@ -48,6 +49,8 @@ class Pad:
     heading: str
     raga: str
     page: int
+    label: str = ""
+    title: str = ""
     body: list[dict] = field(default_factory=list)
 
     def first_line(self) -> str:
@@ -59,8 +62,9 @@ class Pad:
                 return TRAILING.sub("", block["t"])[:80]
         return ""
 
-    def as_dict(self) -> dict:
-        return {"id": self.id, "no": self.no, "section": self.section, "heading": self.heading, "raga": self.raga,
+    def as_dict(self, groups: dict[str, str]) -> dict:
+        return {"id": self.id, "no": self.no, "section": self.section, "label": self.label, "heading": self.heading,
+                "raga": self.raga, "ragaGroup": groups.get(self.raga, self.raga), "title": self.title,
                 "page": self.page, "first": self.first_line(), "body": self.body}
 
 
@@ -142,6 +146,38 @@ def split_unbroken(blocks: list[dict]) -> list[dict]:
     return out
 
 
+INDEX_ROW = re.compile(r"^([૦-૯]+) \| (.+) \| ([૦-૯]+)$")
+INDEX_SUB = re.compile(r"^\(\s*([અબકડ])\s*\)")
+
+
+def index_sections(pages_dir: Path) -> list[dict]:
+    """Sections as the printed index (pdf pages 5-27) gives them: title and the ids of their padas."""
+    sections: list[dict] = []
+    for page in range(5, 28):
+        path = pages_dir / f"p-{page:03d}.txt"
+        if not path.exists():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+            if line.startswith("## "):
+                title = line[3:].strip(" ★*")
+                if title == "અનુક્રમણિકા":
+                    continue
+                if sections and not sections[-1]["listed"]:
+                    sections[-1]["title"] += " · " + title  # a heading printed on two lines
+                else:
+                    sections.append({"id": len(sections) + 1, "title": title, "pads": [], "listed": []})
+                continue
+            match = INDEX_ROW.match(line.replace("⟨?⟩", ""))
+            if match and sections:
+                sub = INDEX_SUB.match(match.group(2))
+                sections[-1]["listed"].append(f"{to_int(match.group(1))}{SUB[sub.group(1)] if sub else ''}")
+    return sections
+
+
+def letters_only(text: str) -> str:
+    return re.sub(r"[^\u0a80-\u0aff]", "", text)
+
+
 def page_lines(path: Path) -> list[str]:
     lines = [line.rstrip() for line in path.read_text(encoding="utf-8").splitlines()[1:]]
     lines = [line for line in lines if not line.startswith("%%") and line != "[[ચિત્ર]]"]
@@ -153,11 +189,18 @@ def page_lines(path: Path) -> list[str]:
 
 
 def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
-    sections: list[dict] = []
+    """Read the body pages into padas; sections come from the printed index when it is there."""
+    indexed = index_sections(pages_dir)
+    section_of = {pad_id: section["id"] for section in indexed for pad_id in section["listed"]}
+    index_titles = [letters_only(part) for section in indexed for part in section["title"].split(" · ")]
+    sections: list[dict] = indexed or []
+    from_body = not indexed
     pads: list[Pad] = []
     warnings: list[str] = []
     builder = Builder()
     current: Pad | None = None
+    pending_label = ""
+    last_section = 1
 
     def finish() -> None:
         nonlocal current
@@ -181,25 +224,37 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             if line.startswith("## "):
                 finish()
                 title = line[3:].strip(" ★*")
-                if sections and sections[-1]["title"] == title and not sections[-1]["pads"]:
-                    continue
-                sections.append({"id": len(sections) + 1, "title": title, "pads": []})
+                if from_body:
+                    sections.append({"id": len(sections) + 1, "title": title, "pads": [], "listed": []})
+                elif not any(difflib.SequenceMatcher(a=letters_only(title), b=known).ratio() >= 0.8
+                             for known in index_titles):
+                    pending_label = title  # a display heading over the next pada, not a section of the index
             elif line.startswith("### "):
                 finish()
                 heading = re.sub(r"\s+", " ", line[4:]).strip()
                 match = HEADING.match(heading)
                 if not match:
                     warnings.append(f"p-{page:03d}: heading not understood: {heading}")
+                    pending_label = heading
                     continue
-                number, sub, rest = match.group(1), match.group(2) or "", match.group(3)
+                number, sub, rest = match.group(1), match.group(2) or "", match.group(3).strip()
                 raga = RAGA.search(rest)
-                if not sections:
-                    sections.append({"id": 1, "title": "", "pads": []})
-                current = Pad(id=f"{to_int(number)}{SUB.get(sub, '')}", no=number + (f" ({sub})" if sub else ""),
-                              section=sections[-1]["id"], heading=heading, raga=raga.group(1).strip() if raga else "",
-                              page=printed)
+                pad_id = f"{to_int(number)}{SUB.get(sub, '')}"
+                if from_body:
+                    if not sections:
+                        sections.append({"id": 1, "title": "", "pads": [], "listed": []})
+                    section_id = sections[-1]["id"]
+                else:
+                    section_id = section_of.get(pad_id, last_section)
+                    if pad_id not in section_of:
+                        warnings.append(f"p-{page:03d}: pada {pad_id} is not in the index; kept in section {section_id}")
+                last_section = section_id
+                current = Pad(id=pad_id, no=number + (f" ({sub})" if sub else ""), section=section_id, heading=heading,
+                              raga=raga.group(1).strip() if raga else "", page=printed, label=pending_label,
+                              title="" if raga else rest)
+                pending_label = ""
                 builder.where = f"pada {current.id}"
-                sections[-1]["pads"].append(current.id)
+                sections[section_id - 1]["pads"].append(current.id)
             elif current is None:
                 if line and not line.startswith("= "):
                     warnings.append(f"p-{page:03d}: text outside any pada: {line[:50]}")
@@ -210,6 +265,10 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
     ids = [pad.id for pad in pads]
     for duplicate in sorted({i for i in ids if ids.count(i) > 1}):
         warnings.append(f"pada id {duplicate} occurs {ids.count(duplicate)} times")
+    for section in sections:
+        for pad_id in section["listed"]:
+            if pad_id not in ids:
+                warnings.append(f"pada {pad_id} is in the index (section {section['id']}) but not in the body")
 
     front: list[dict] = []
     preface = pages_dir / f"p-{PREFACE_PAGE:03d}.txt"
@@ -225,8 +284,11 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         front.append({"title": title or "પ્રાક્કથન", "body": fb.blocks})
         builder.uncertain.extend(fb.uncertain)
 
-    book = {"meta": {**META, "padCount": len(pads)}, "sections": sections, "pads": [pad.as_dict() for pad in pads],
-            "front": front}
+    groups_path = ROOT / "data" / "raga_groups.json"
+    groups = json.loads(groups_path.read_text(encoding="utf-8")) if groups_path.exists() else {}
+    book = {"meta": {**META, "padCount": len(pads)},
+            "sections": [{"id": s["id"], "title": s["title"], "pads": s["pads"]} for s in sections],
+            "pads": [pad.as_dict(groups) for pad in pads], "front": front}
     return book, builder.uncertain, warnings
 
 

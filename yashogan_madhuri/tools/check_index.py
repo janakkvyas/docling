@@ -35,20 +35,14 @@ def letters(text: str) -> str:
     return unicodedata.normalize("NFC", text).replace("⟨?⟩", "").translate(PUNCT)
 
 
-def index_rows(pages_dir: Path) -> tuple[list[dict], list[dict]]:
+def index_rows(pages_dir: Path) -> list[dict]:
     rows: list[dict] = []
-    sections: list[dict] = []
     for page in range(5, 28):
         path = pages_dir / f"p-{page:03d}.txt"
         if not path.exists():
             continue
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines()[1:], 2):
-            if line.startswith("## "):
-                title = line[3:].strip(" ★*")
-                if title != "અનુક્રમણિકા":
-                    sections.append({"title": title, "first": None, "page": page})
-                continue
-            match = ROW.match(line)
+            match = ROW.match(line.replace("⟨?⟩", ""))
             if not match:
                 continue
             text = match.group(2)
@@ -57,9 +51,7 @@ def index_rows(pages_dir: Path) -> tuple[list[dict], list[dict]]:
             if sub:
                 text = text[sub.end():]
             rows.append({"id": pad_id, "text": text, "page": to_int(match.group(3)), "at": f"p-{page:03d} L{number}"})
-            if sections and sections[-1]["first"] is None:
-                sections[-1]["first"] = pad_id
-    return rows, sections
+    return rows
 
 
 def similarity(index_text: str, first_line: str) -> float:
@@ -76,7 +68,7 @@ def main(argv: list[str]) -> int:
     report_path = Path(argv[argv.index("--report") + 1]) if "--report" in argv else None
     book = json.loads((ROOT / "data" / "book.json").read_text(encoding="utf-8"))
     pads = {pad["id"]: pad for pad in book["pads"]}
-    rows, sections = index_rows(pages_dir)
+    rows = index_rows(pages_dir)
     out: list[str] = []
     seen: dict[str, int] = {}
     exact = 0
@@ -101,11 +93,6 @@ def main(argv: list[str]) -> int:
     for pad_id in pads:
         if pad_id not in seen:
             out.append(f"MISSING IN INDEX  pada {pad_id} (body page {pads[pad_id]['page']}): {pads[pad_id]['first']}")
-    body_sections = [(s["title"], s["pads"][0] if s["pads"] else None) for s in book["sections"]]
-    index_sections = [(s["title"], s["first"]) for s in sections]
-    if [first for _, first in body_sections] != [first for _, first in index_sections]:
-        out.append("SECTIONS differ\n      index: " + " · ".join(f"{t} [{f}]" for t, f in index_sections)
-                   + "\n      body : " + " · ".join(f"{t} [{f}]" for t, f in body_sections))
     summary = (f"{len(rows)} index rows, {len(pads)} padas in body, {exact} first lines identical, "
                f"{sum(1 for line in out if line.startswith('spelling'))} spelling differences, "
                f"{sum(1 for line in out if not line.startswith('spelling'))} structural problems")
