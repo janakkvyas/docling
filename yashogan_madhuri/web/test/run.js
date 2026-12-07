@@ -25,7 +25,6 @@ const OUT = path.join(__dirname, 'out');
 const QUICK = process.argv.includes('--quick');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
-const BOOK = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'book.json'), 'utf8'));
 
 fs.mkdirSync(SCREENS, { recursive: true });
 fs.mkdirSync(path.join(SCREENS, 'cards'), { recursive: true });
@@ -33,31 +32,40 @@ fs.mkdirSync(OUT, { recursive: true });
 
 /* ---- expectations from the data ----------------------------------------------------------------------- */
 
-const pads = BOOK.pads;
-const uids = [];
-{
+// Expectations are computed from the book the page actually loaded (window.BOOK), read back from the page at the
+// start of each flow: the data may be rebuilt while the tests run.
+let BOOK = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'book.json'), 'utf8'));
+let pads, uids, sectionIds, sectionCounts, ragaNames, bodyLines, longest, proseOnly, withLabel, mid;
+function useBook(book) {
+  BOOK = book;
+  pads = BOOK.pads;
+  uids = [];
   const seen = {};
   pads.forEach((p, i) => {
     const id = String(p.id || i + 1);
     seen[id] = (seen[id] || 0) + 1;
     uids.push(seen[id] === 1 ? id : id + '~' + seen[id]);
   });
+  sectionIds = [];
+  (BOOK.sections || []).forEach((s) => { if (!sectionIds.includes(String(s.id))) sectionIds.push(String(s.id)); });
+  pads.forEach((p) => { if (!sectionIds.includes(String(p.section))) sectionIds.push(String(p.section)); });
+  sectionCounts = sectionIds.map((id) => pads.filter((p) => String(p.section) === id).length);
+  ragaNames = [...new Set(pads.map((p) => String(p.ragaGroup || '').trim()).filter(Boolean))];
+  bodyLines = pads.map((p) => Lines.padLines(p).filter((l) => l.k !== 'h'));
+  longest = bodyLines.reduce((best, ls, i) => (ls.length > bodyLines[best].length ? i : best), 0);
+  proseOnly = pads.findIndex((p) => !(p.body || []).some((b) => b.k === 'v'));
+  withLabel = pads.findIndex((p) => p.label);
+  mid = Math.floor(pads.length / 2);
 }
-const sectionIds = [];
-(BOOK.sections || []).forEach((s) => { if (!sectionIds.includes(String(s.id))) sectionIds.push(String(s.id)); });
-pads.forEach((p) => { if (!sectionIds.includes(String(p.section))) sectionIds.push(String(p.section)); });
-const sectionCounts = sectionIds.map((id) => pads.filter((p) => String(p.section) === id).length);
-const ragaNames = [...new Set(pads.map((p) => String(p.ragaGroup || '').trim()).filter(Boolean))];
-const bodyLines = pads.map((p) => Lines.padLines(p).filter((l) => l.k !== 'h'));
+useBook(BOOK);
+async function useBookOf(page) {
+  useBook(await page.evaluate(() => window.BOOK));
+}
 function firstLine(i) {
   if (pads[i].first) return pads[i].first;
   const ls = Lines.padLines(pads[i]);
   return ls.length ? ls[Lines.firstLineIndex(ls)].t : '';
 }
-const longest = bodyLines.reduce((best, ls, i) => (ls.length > bodyLines[best].length ? i : best), 0);
-const proseOnly = pads.findIndex((p) => !(p.body || []).some((b) => b.k === 'v'));
-const withLabel = pads.findIndex((p) => p.label);
-const mid = Math.floor(pads.length / 2);
 
 function gd(n) { return String(n).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c]); }
 function clean(s) { return String(s).replace(/[ ]/g, ' ').replace(/⁠/g, '').replace(/\s+/g, ' ').trim(); }
@@ -153,7 +161,8 @@ async function newPage(browser, opts) {
   return { ctx, page, log };
 }
 
-async function goto(page, base, hash) {
+async function goto(page, base, hash, fresh) {
+  if (fresh) await page.goto('about:blank');
   await page.goto(base + (hash || ''));
   await page.waitForFunction(() => document.querySelector('#app .bar, #app .hero, #app .fatal'));
 }
@@ -169,7 +178,7 @@ async function noHScroll(page, label) {
   return { ok: w.sw <= w.iw && w.bw <= w.iw, w, label };
 }
 async function shot(page, name, full) {
-  await page.waitForTimeout(60);
+  await page.waitForTimeout((await page.locator('.sheet').count()) ? 400 : 80);
   await page.screenshot({ path: path.join(SCREENS, name + '.png'), fullPage: !!full });
 }
 async function setPrefs(page, base, prefs) {
@@ -186,6 +195,7 @@ async function flows(browser, mode, base, origin) {
 
   // first paint
   await goto(page, base, '');
+  await useBookOf(page);
   const perf = await page.evaluate(() => {
     const fcp = performance.getEntriesByName('first-contentful-paint')[0];
     return { fcp: fcp ? fcp.startTime : null, render: window.YM_PERF && window.YM_PERF.firstRender };
@@ -596,36 +606,37 @@ async function setScript(page, sc) {
 async function gallery(browser, base, origin) {
   const { ctx, page, log } = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, bridge: true, origin });
   await goto(page, base, '');
+  await useBookOf(page);
   const padLabel = withLabel >= 0 ? withLabel : mid;
   for (const theme of ['light', 'sepia', 'dark']) {
     for (const sc of ['gu', 'hi', 'en']) {
       await setPrefs(page, base, { script: sc, theme, size: 2 });
-      await goto(page, base, '#/pad/' + encodeURIComponent(uids[padLabel]));
+      await goto(page, base, '#/pad/' + encodeURIComponent(uids[padLabel]), true);
       await shot(page, 'theme-' + theme + '-pad-' + sc);
       if (sc === 'gu' || theme === 'light') {
-        await goto(page, base, '#/');
+        await goto(page, base, '#/', true);
         await shot(page, 'theme-' + theme + '-home-' + sc);
-        await goto(page, base, '#/search?q=' + encodeURIComponent(T.toRoman(firstLine(3).split(' ').slice(0, 2).join(' '), { capitalize: false })));
+        await goto(page, base, '#/search?q=' + encodeURIComponent(T.toRoman(firstLine(3).split(' ').slice(0, 2).join(' '), { capitalize: false })), true);
         await page.waitForSelector('#rlist, .empty');
         await shot(page, 'theme-' + theme + '-search-' + sc);
       }
     }
     await setPrefs(page, base, { script: 'gu', theme, size: 2 });
-    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]));
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
     await page.click('[data-act="settings"]');
     await shot(page, 'theme-' + theme + '-settings-gu');
   }
   for (let s = 0; s < 5; s += 4) {
     await setPrefs(page, base, { script: 'gu', theme: 'light', size: s });
-    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]));
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
     await shot(page, 'size-' + s + '-pad-gu');
   }
   await setPrefs(page, base, { script: 'gu', theme: 'light', size: 2 });
   if (proseOnly >= 0) {
-    await goto(page, base, '#/pad/' + encodeURIComponent(uids[proseOnly]));
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[proseOnly]), true);
     await shot(page, 'phone-pad-prose-gu');
   }
-  await goto(page, base, '#/pad/' + encodeURIComponent(uids[longest]));
+  await goto(page, base, '#/pad/' + encodeURIComponent(uids[longest]), true);
   await shot(page, 'phone-pad-long-gu');
   check('[gallery] no console errors while shooting themes', !log.errors.length, log.errors.slice(0, 3).join('; '));
   await ctx.close();
@@ -635,6 +646,7 @@ async function desktop(browser, mode, base, origin) {
   const tag = '[' + mode + ' desktop] ';
   const { ctx, page, log } = await newPage(browser, { ctx: { viewport: { width: 1280, height: 900 } }, bridge: false, origin });
   await goto(page, base, '');
+  await useBookOf(page);
   check(tag + 'home renders', (await page.locator('.tile').count()) === 4);
   if (mode === 'http') await shot(page, 'desktop-home');
   await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]));

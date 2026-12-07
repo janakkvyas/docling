@@ -597,7 +597,7 @@
     if (!s) return viewNotFound();
     var sc = prefs.script;
     var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc), searchBtn() + settingsBtn());
-    h += '<main class="page"><p class="lead"></p><ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
+    h += '<main class="page"><ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
     return { html: h, title: sectionTitle(s, sc) };
   }
 
@@ -642,7 +642,7 @@
     var sc = prefs.script;
     var title = ragaName(g.name, sc);
     var h = bar(title, t('padas', { n: num(g.pis.length) }), searchBtn() + settingsBtn());
-    h += '<main class="page"><p class="lead"></p><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true }); }).join('') + '</ul></main>';
+    h += '<main class="page"><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true }); }).join('') + '</ul></main>';
     return { html: h, title: title };
   }
 
@@ -695,7 +695,7 @@
     if (!list.length) {
       h += kind === 'favs' ? emptyState('heart', t('favEmpty'), t('favEmptyHelp')) : emptyState('clock', t('recentEmpty'), t('recentEmptyHelp'));
     } else {
-      h += '<p class="lead"></p><ul class="list">' + list.map(function (u) { return padRow(byUid[u], { section: true }); }).join('') + '</ul>';
+      h += '<ul class="list">' + list.map(function (u) { return padRow(byUid[u], { section: true }); }).join('') + '</ul>';
       if (kind === 'recent') h += '<div class="btnrow"><button class="btn ghost" data-act="clear-recent">' + esc(t('clearRecent')) + '</button></div>';
     }
     h += '</main>';
