@@ -9,17 +9,19 @@ What is being made, from one verified text:
 
 1. **The verified text** — every page transcribed letter-exact in Unicode Gujarati and checked against the page
    images (`corpus/final/p-NNN.txt`, markup in `TRANSCRIPTION.md`).
-2. **Three renderings of that one text** — Gujarati (as printed), Hindi (Devanagari) and Hinglish (plain Roman).
-   These are *script conversions* (lipyantar), made by rule from the verified Gujarati; the words are never changed
-   and nothing is translated or paraphrased.
+2. **Four renderings of that one text** — Gujarati (as printed), Hindi (Devanagari), Hinglish (plain Roman, as
+   people type it: `Shri vallabh sukhakaari`) and English (IAST, the international scholarly spelling with its
+   marks: `śrī vallabha sukhakārī`). These are *script conversions* (lipyantar), made by rule from the verified
+   Gujarati; the words are never changed and nothing is translated or paraphrased.
 3. **A searchable PDF book** in each script, typeset afresh, with contents, first-line index and bookmarks.
 4. **An offline Android app (APK)** to browse, search in any of the three scripts, read, mark favourites and share a
    kirtan as text or as an image.
 5. **The same app on iPhone and iPad**, two ways (contract 4): as a web app that is opened once in Safari, added to
    the home screen and then works offline; and as a native Xcode project for TestFlight and the App Store.
-6. **A reader who knows only English letters** (someone raised in England, say) can use all of it: the app starts
-   in English on an English phone, the Roman rendering is called "English", and a short guide says how the
-   spellings are pronounced.
+6. **A reader who knows only English letters** (someone raised in England, say) can use all of it: the owner asked
+   for "English as in IAST", so the fourth rendering is IAST and is called "English"; the app starts in it on an
+   English phone, a short guide says how its letters (and the Hinglish spellings) are pronounced, and there is a
+   PDF book in it.
 
 ## Directory layout and ownership
 
@@ -202,14 +204,34 @@ GitHub's macOS runners, and the site is opened in the simulator's Safari and pho
 that Playwright ships is used locally for the site (same engine family, not the same browser). None of this is a
 test on a real iPhone, and the report to the owner says so.
 
-**The English reader.** On first launch (no saved settings) the script and interface language follow the device:
-Gujarati for `gu`, Hindi for `hi`, otherwise English with the kirtans in Roman letters; a welcome sheet shows the
-three choices with a sample line in each and can be changed at any time. The Roman option is labelled "English" in
-the script switch (it was "Hinglish"), and wherever there is room the app says that these are the original words in
-English letters, not a translation. `#/guide` ("How to read the English letters") is built from
-`lib/roman-guide.json`: every spelling the Roman rendering uses, the sound it stands for described with a common
-British English word, and example words that are real `Translit.toRoman` outputs of words in the book (a test checks
-each one). The same guide is a page of the Hinglish PDF. Nothing in the kirtans themselves changes.
+**The English reader.** The owner's words: a person from England must be able to read it, "English as in IAST".
+So the app and the books have four renderings, not three:
+
+| id (settings, code) | label in the switch | what it is | interface language |
+|---|---|---|---|
+| `gu` | ગુજરાતી | the text as printed | Gujarati |
+| `hi` | हिन्दी | Devanagari, `Translit.toDevanagari` | Hindi |
+| `en` | Hinglish | plain Roman, `Translit.toRoman` (unchanged; existing settings keep their meaning) | English |
+| `ia` | English | IAST, `Translit.toIAST`: lower case, every letter of the print represented, marks kept | English |
+
+`lib/translit.js` already implements IAST and already reads IAST typed into the search field (its marks fold into
+the same search keys). The IAST text is never simplified, capitalised or "improved"; the Latin font bundled with
+the app and used by the PDF must contain every character `toIAST` produces for this book (ā ī ū ṛ ṃ ḥ ṅ ñ ṭ ḍ ṇ ś ṣ
+ḷ, the combining marks of m̐ and l̥, ï ü ê ô), and a test proves that no line of the book renders a missing glyph
+in the app, on the share card or in the PDF.
+
+On first launch (no saved settings) the page is rendered for the device: Gujarati for a `gu` device, Hindi for
+`hi`, otherwise English (IAST). A welcome sheet offers the four choices as large buttons, each with its name and
+the first line of the first pada in that rendering, the device's own first; one tap chooses, and it can be changed
+at any time in the settings. Wherever there is room the app says that English and Hinglish are the original words
+in English letters, not a translation.
+
+`#/guide` ("How to read the English letters") is built from `lib/roman-guide.json`: for every sound, the IAST
+letter and the Hinglish spelling side by side, the sound described with a common British English word, and example
+words that are real outputs of `Translit.toIAST` and `Translit.toRoman` for words in the book (a test checks each
+one). It also says what IAST writes that speech drops (the final a of vallabha) and what an English reader gets
+wrong (c is the ch of church; th and dh are never the English th). The same guide is a page of the English and of
+the Hinglish PDF. Nothing in the kirtans themselves changes.
 
 ## Product requirements for the app
 

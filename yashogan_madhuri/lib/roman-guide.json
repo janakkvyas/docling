@@ -1,0 +1,456 @@
+{
+  "version": 1,
+  "title": {
+    "en": "How to read the English letters",
+    "gu": "અંગ્રેજી અક્ષરો કેવી રીતે વાંચવા",
+    "hi": "अंग्रेज़ी अक्षर कैसे पढ़ें"
+  },
+  "intro": [
+    "The kirtans in this book are in Braj and Gujarati. Here they are written in English letters so that you can read them aloud and sing them. This is not a translation: the words are the original words; only the letters have changed.",
+    "Each spelling below stands for one sound. Read how it is said and try the example words. Most letters sound much as in English; the notes at the end list the few that an English reader most often gets wrong. The Gujarati letters are shown for those who know them."
+  ],
+  "groups": [
+    {
+      "title": "Vowels",
+      "note": "Each vowel always has the same sound, wherever it stands in a word.",
+      "rows": [
+        {
+          "roman": "a",
+          "gu": ["અ"],
+          "sound": "short, like the u in cup or the a in about; never the a of cat or of cake. A consonant with no other vowel shown has this sound after it.",
+          "examples": [
+            { "gu": "અમૃત", "roman": "amrit" },
+            { "gu": "વલ્લભ", "roman": "vallabh" },
+            { "gu": "જગત", "roman": "jagat" }
+          ]
+        },
+        {
+          "roman": "aa",
+          "gu": ["આ", "ા"],
+          "sound": "long, like the a in father. At the end of a word it is written a: leela, seva.",
+          "examples": [
+            { "gu": "આનંદ", "roman": "aanand" },
+            { "gu": "નામ", "roman": "naam" },
+            { "gu": "લીલા", "roman": "leela" }
+          ]
+        },
+        {
+          "roman": "i",
+          "gu": ["ઇ", "િ"],
+          "sound": "short, like the i in sit.",
+          "examples": [
+            { "gu": "હરિ", "roman": "hari" },
+            { "gu": "ભક્તિ", "roman": "bhakti" }
+          ]
+        },
+        {
+          "roman": "ee",
+          "gu": ["ઈ", "ી"],
+          "sound": "long, like the ee in see. At the end of a word, and before another vowel or y, it is written i: gopi, shri.",
+          "examples": [
+            { "gu": "લીલા", "roman": "leela" },
+            { "gu": "ગોપી", "roman": "gopi" },
+            { "gu": "માધુરી", "roman": "maadhuri" }
+          ]
+        },
+        {
+          "roman": "u",
+          "gu": ["ઉ", "ુ"],
+          "sound": "short, like the u in put; never the u of cup.",
+          "examples": [
+            { "gu": "પ્રભુ", "roman": "prabhu" },
+            { "gu": "સુખ", "roman": "sukh" }
+          ]
+        },
+        {
+          "roman": "oo",
+          "gu": ["ઊ", "ૂ"],
+          "sound": "long, like the oo in food. At the end of a word it is written u.",
+          "examples": [
+            { "gu": "સ્વરૂપ", "roman": "swaroop" },
+            { "gu": "ફૂલ", "roman": "phool" }
+          ]
+        },
+        {
+          "roman": "ri",
+          "gu": ["ઋ", "ૃ"],
+          "sound": "a quick r and i together, as in brick. In Gujarati speech it is often said ru (krushna).",
+          "examples": [
+            { "gu": "કૃપા", "roman": "kripa" },
+            { "gu": "કૃષ્ણ", "roman": "krishna" },
+            { "gu": "ઋષિ", "roman": "rishi" }
+          ]
+        },
+        {
+          "roman": "e",
+          "gu": ["એ", "ે"],
+          "sound": "like the ay in say, but held steady without sliding into ee. Never silent, also at the end of a word: chhe sounds like chhay.",
+          "examples": [
+            { "gu": "પ્રેમ", "roman": "prem" },
+            { "gu": "સેવા", "roman": "seva" },
+            { "gu": "છે", "roman": "chhe" }
+          ]
+        },
+        {
+          "roman": "ai",
+          "gu": ["ઐ", "ૈ"],
+          "sound": "like air as it is said in England, with no r: hai sounds like hair. Some singers say it like the i in ice.",
+          "examples": [
+            { "gu": "હૈ", "roman": "hai" },
+            { "gu": "વૈષ્ણવ", "roman": "vaishnav" },
+            { "gu": "ભૈરવ", "roman": "bhairav" }
+          ]
+        },
+        {
+          "roman": "o",
+          "gu": ["ઓ", "ો"],
+          "sound": "one steady o, as in French beau. English go slides into a w at the end; this does not.",
+          "examples": [
+            { "gu": "ગોપી", "roman": "gopi" },
+            { "gu": "મોહન", "roman": "mohan" },
+            { "gu": "ગોકુલ", "roman": "gokul" }
+          ]
+        },
+        {
+          "roman": "au",
+          "gu": ["ઔ", "ૌ"],
+          "sound": "like the aw in saw as it is said in England. Some singers say it like the ow in cow.",
+          "examples": [
+            { "gu": "ઔર", "roman": "aur" },
+            { "gu": "ગૌરી", "roman": "gauri" },
+            { "gu": "ચૌતાલ", "roman": "chautaal" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Letters you already know",
+      "note": "These sound much as in English. k, p and ch have less breath after them than in English: like the k in skin, not in kite.",
+      "rows": [
+        {
+          "roman": "k",
+          "gu": ["ક"],
+          "sound": "as in skin.",
+          "examples": [
+            { "gu": "ગોકુલ", "roman": "gokul" },
+            { "gu": "રસિક", "roman": "rasik" }
+          ]
+        },
+        {
+          "roman": "g",
+          "gu": ["ગ"],
+          "sound": "as in go; always hard, never as in gem.",
+          "examples": [
+            { "gu": "ગોપી", "roman": "gopi" },
+            { "gu": "રાગ", "roman": "raag" }
+          ]
+        },
+        {
+          "roman": "ch",
+          "gu": ["ચ"],
+          "sound": "as in church, with less breath.",
+          "examples": [
+            { "gu": "ચરણ", "roman": "charan" },
+            { "gu": "વચન", "roman": "vachan" }
+          ]
+        },
+        {
+          "roman": "j",
+          "gu": ["જ"],
+          "sound": "as in jam.",
+          "examples": [
+            { "gu": "જય", "roman": "jay" },
+            { "gu": "બ્રજ", "roman": "braj" }
+          ]
+        },
+        {
+          "roman": "n",
+          "gu": ["ન", "ણ", "ઙ"],
+          "sound": "as in not. One of the letters written n (ણ) is said with the tip of the tongue curled back.",
+          "examples": [
+            { "gu": "નામ", "roman": "naam" },
+            { "gu": "ચરણ", "roman": "charan" }
+          ]
+        },
+        {
+          "roman": "p",
+          "gu": ["પ"],
+          "sound": "as in spin.",
+          "examples": [
+            { "gu": "પ્રભુ", "roman": "prabhu" },
+            { "gu": "પ્રેમ", "roman": "prem" }
+          ]
+        },
+        {
+          "roman": "b",
+          "gu": ["બ"],
+          "sound": "as in bed.",
+          "examples": [
+            { "gu": "બ્રજ", "roman": "braj" },
+            { "gu": "છબિ", "roman": "chhabi" }
+          ]
+        },
+        {
+          "roman": "m",
+          "gu": ["મ"],
+          "sound": "as in man.",
+          "examples": [
+            { "gu": "મોહન", "roman": "mohan" },
+            { "gu": "નામ", "roman": "naam" }
+          ]
+        },
+        {
+          "roman": "y",
+          "gu": ["ય"],
+          "sound": "as in yes.",
+          "examples": [
+            { "gu": "યમુના", "roman": "yamuna" },
+            { "gu": "શ્યામ", "roman": "shyaam" }
+          ]
+        },
+        {
+          "roman": "l",
+          "gu": ["લ", "ળ"],
+          "sound": "as in leaf; a clear l at the end of a word too, not the dark l of full. One of the letters written l (ળ) is said with the tongue curled back.",
+          "examples": [
+            { "gu": "લીલા", "roman": "leela" },
+            { "gu": "ગોકુલ", "roman": "gokul" }
+          ]
+        },
+        {
+          "roman": "s",
+          "gu": ["સ"],
+          "sound": "as in sun; never a z sound, even between vowels.",
+          "examples": [
+            { "gu": "સુંદર", "roman": "sundar" },
+            { "gu": "રસિક", "roman": "rasik" }
+          ]
+        },
+        {
+          "roman": "sh",
+          "gu": ["શ", "ષ"],
+          "sound": "as in shop.",
+          "examples": [
+            { "gu": "શ્રી", "roman": "shri" },
+            { "gu": "શ્યામ", "roman": "shyaam" },
+            { "gu": "પુરુષોત્તમ", "roman": "purushottam" }
+          ]
+        },
+        {
+          "roman": "h",
+          "gu": ["હ"],
+          "sound": "as in hat; always said, also in the middle of a word.",
+          "examples": [
+            { "gu": "હરિ", "roman": "hari" },
+            { "gu": "મોહન", "roman": "mohan" },
+            { "gu": "કહે", "roman": "kahe" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "The breathy ones",
+      "note": "An h written after these letters is not a separate sound: the letter is said with a puff of breath after it.",
+      "rows": [
+        {
+          "roman": "kh",
+          "gu": ["ખ"],
+          "sound": "a k with a puff of air, as in the middle of backhand said quickly; not the ch of loch.",
+          "examples": [
+            { "gu": "સુખ", "roman": "sukh" },
+            { "gu": "મુખ", "roman": "mukh" }
+          ]
+        },
+        {
+          "roman": "gh",
+          "gu": ["ઘ"],
+          "sound": "a g with breath after it, as in the middle of doghouse.",
+          "examples": [
+            { "gu": "ઘર", "roman": "ghar" },
+            { "gu": "ઘનશ્યામ", "roman": "ghanashyaam" }
+          ]
+        },
+        {
+          "roman": "chh",
+          "gu": ["છ"],
+          "sound": "one sound: a ch with a strong puff of air, as in church said firmly.",
+          "examples": [
+            { "gu": "છે", "roman": "chhe" },
+            { "gu": "છબિ", "roman": "chhabi" }
+          ]
+        },
+        {
+          "roman": "jh",
+          "gu": ["ઝ"],
+          "sound": "a j with breath after it, as in the middle of hedgehog.",
+          "examples": [
+            { "gu": "ઝૂલ", "roman": "jhool" },
+            { "gu": "રીઝે", "roman": "reejhe" }
+          ]
+        },
+        {
+          "roman": "th",
+          "gu": ["થ", "ઠ"],
+          "sound": "a t with a puff of air, as in the middle of hothouse; never the th of thin or this. Like t, it stands for two sounds (see t below).",
+          "examples": [
+            { "gu": "નાથ", "roman": "naath" },
+            { "gu": "ઠાકુર", "roman": "thaakur" },
+            { "gu": "વિઠ્ઠલ", "roman": "vitthal" }
+          ]
+        },
+        {
+          "roman": "dh",
+          "gu": ["ધ", "ઢ"],
+          "sound": "a d with breath after it, as in the middle of redhead; never the th of this. Like d, it stands for two sounds (see d below).",
+          "examples": [
+            { "gu": "ધામ", "roman": "dhaam" },
+            { "gu": "ગિરિધર", "roman": "giridhar" },
+            { "gu": "માધુરી", "roman": "maadhuri" }
+          ]
+        },
+        {
+          "roman": "ph",
+          "gu": ["ફ"],
+          "sound": "a p with a puff of air, as in the middle of uphill; not the f of phone. In Gujarati speech it is often said as f.",
+          "examples": [
+            { "gu": "ફલ", "roman": "phal" },
+            { "gu": "ફૂલ", "roman": "phool" }
+          ]
+        },
+        {
+          "roman": "bh",
+          "gu": ["ભ"],
+          "sound": "a b with breath after it, as in the middle of clubhouse.",
+          "examples": [
+            { "gu": "પ્રભુ", "roman": "prabhu" },
+            { "gu": "ભક્તિ", "roman": "bhakti" },
+            { "gu": "વલ્લભ", "roman": "vallabh" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "The ones to watch",
+      "rows": [
+        {
+          "roman": "t",
+          "gu": ["ત", "ટ"],
+          "sound": "two sounds, both written t. In one (ત) the tongue touches the back of the upper teeth, softer than English t, as in French. In the other (ટ) the tip of the tongue curls back to the roof of the mouth. An English t is understood for both.",
+          "examples": [
+            { "gu": "જગત", "roman": "jagat" },
+            { "gu": "પુષ્ટિ", "roman": "pushti" }
+          ]
+        },
+        {
+          "roman": "d",
+          "gu": ["દ", "ડ"],
+          "sound": "two sounds, both written d, made like the two kinds of t: tongue on the teeth (દ) or curled back (ડ). An English d is understood for both.",
+          "examples": [
+            { "gu": "નંદ", "roman": "nand" },
+            { "gu": "યશોદા", "roman": "yashoda" },
+            { "gu": "મંડલ", "roman": "mandal" }
+          ]
+        },
+        {
+          "roman": "r",
+          "gu": ["ર"],
+          "sound": "a light tap of the tongue, as in Scottish English. Always said, also before another consonant and at the end of a word, unlike the r of park in England.",
+          "examples": [
+            { "gu": "રાગ", "roman": "raag" },
+            { "gu": "માર્ગ", "roman": "maarg" },
+            { "gu": "ધર્મ", "roman": "dharm" }
+          ]
+        },
+        {
+          "roman": "v",
+          "gu": ["વ"],
+          "sound": "a soft sound between English v and w: the lower lip only lightly touches the upper teeth.",
+          "examples": [
+            { "gu": "વલ્લભ", "roman": "vallabh" },
+            { "gu": "સેવા", "roman": "seva" }
+          ]
+        },
+        {
+          "roman": "w",
+          "gu": ["સ્વ", "શ્વ", "દ્વ", "ધ્વ", "ગ્વ", "જ્વ", "ન્વ", "થ્વ"],
+          "sound": "the same letter as v, written w after another consonant, where it sounds like the w in sway. After r it stays v (sarva).",
+          "examples": [
+            { "gu": "સ્વામી", "roman": "swaami" },
+            { "gu": "દ્વાર", "roman": "dwaar" },
+            { "gu": "વિશ્વાસ", "roman": "vishwaas" }
+          ]
+        },
+        {
+          "roman": "ksh",
+          "gu": ["ક્ષ"],
+          "sound": "k and sh together, as in the middle of bookshop.",
+          "examples": [
+            { "gu": "લક્ષ્મણ", "roman": "lakshman" },
+            { "gu": "કટાક્ષ", "roman": "kataaksh" }
+          ]
+        },
+        {
+          "roman": "gy",
+          "gu": ["જ્ઞ"],
+          "sound": "g and y together, as in big yard said quickly. In Gujarati speech it is often said gn.",
+          "examples": [
+            { "gu": "જ્ઞાન", "roman": "gyaan" },
+            { "gu": "આજ્ઞા", "roman": "aagya" }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Nasal sounds and signs",
+      "rows": [
+        {
+          "roman": "n",
+          "gu": ["ં", "ઁ"],
+          "sound": "a nasal sound. Before a consonant it is an n (sundar), or an m before p, b, bh and m (ambuj). At the end of a word the vowel before it is said through the nose, as in French bon, and the n is hardly heard: mein is close to may said through the nose, not mine or mean.",
+          "examples": [
+            { "gu": "સુંદર", "roman": "sundar" },
+            { "gu": "અંબુજ", "roman": "ambuj" },
+            { "gu": "મેં", "roman": "mein" },
+            { "gu": "નહીં", "roman": "nahin" },
+            { "gu": "હૈં", "roman": "hain" }
+          ]
+        },
+        {
+          "roman": "h",
+          "gu": ["ઃ"],
+          "sound": "at the end of a word, a light h breathed out after the vowel. Before a consonant it is not written and not said.",
+          "examples": [
+            { "gu": "પ્રાતઃ", "roman": "praatah" },
+            { "gu": "દુઃખ", "roman": "dukh" }
+          ]
+        }
+      ]
+    }
+  ],
+  "cautions": [
+    "a is short, like the u in cup: vallabh sounds like vul-lubh. aa is the long a of father.",
+    "a at the end of a word, after a single consonant, is the long aa sound: seva, leela, kripa. After two consonants it may be short (krishna) or long (aagya).",
+    "A word that ends in a consonant has no vowel after it: naam, raag, vallabh.",
+    "e is never silent: chhe, kahe, gaave end in the ay sound of say.",
+    "th and dh are never the th of thin or this: they are t and d with a puff of air.",
+    "ph is a p with a puff of air, not f. chh is one sound, a breathy ch.",
+    "There are two kinds of t and of d (and of th, dh, n and l), and this spelling does not tell them apart; an English t or d is understood.",
+    "r is always said, also before a consonant and at the end of a word: maarg, dharm.",
+    "v and w are one letter: v between vowels (seva), w after a consonant (swaami). Both are softer than English v.",
+    "n after a vowel at the end of a word mostly makes the vowel nasal: mein, hain, nahin.",
+    "gy is g and y together (gyaan); ksh is k and sh together (lakshman); ri is r and i together (kripa).",
+    "A doubled letter is held a little longer, as the two n sounds in unnamed: vallabh, purushottam.",
+    "| and || mark the ends of lines and verses; ||1|| gives the number of the verse."
+  ],
+  "words": [
+    { "gu": "પદ", "roman": "pad", "meaning": "a devotional song; each kirtan in this book is one pada" },
+    { "gu": "કીર્તન", "roman": "keertan", "meaning": "a song in praise of God, sung in worship" },
+    { "gu": "રાગ", "roman": "raag", "meaning": "the melodic mode a song is sung in" },
+    { "gu": "તાલ", "roman": "taal", "meaning": "the rhythmic cycle a song is sung to" },
+    { "gu": "વધાઈ", "roman": "vadhaai", "meaning": "congratulation; a song of rejoicing" },
+    { "gu": "શ્રી", "roman": "shri", "meaning": "a title of respect before a holy name" },
+    { "gu": "યશોગાન", "roman": "yashogaan", "meaning": "singing of someone's glory" },
+    { "gu": "માધુરી", "roman": "maadhuri", "meaning": "sweetness" },
+    { "gu": "પોથી", "roman": "pothi", "meaning": "a traditional book of loose, unbound leaves" }
+  ]
+}
