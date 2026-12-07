@@ -80,6 +80,11 @@ final class WebViewController: UIViewController {
         view = root
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.pointPopoverAtTappedElement() }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         SharedFiles.removeAll()
@@ -98,8 +103,12 @@ final class WebViewController: UIViewController {
         group.enter()
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "no-network",
                                                                encodedContentRuleList: Site.blockedLoadsRules) {
-            [weak self] list, _ in
-            if let list = list { self?.webView.configuration.userContentController.add(list) }
+            [weak self] list, error in
+            if let list = list {
+                self?.webView.configuration.userContentController.add(list)
+            } else {
+                NSLog("YashoganMadhuri: the content rule list did not compile: %@", String(describing: error))
+            }
             group.leave()
         }
         group.notify(queue: .main) { [weak self] in
@@ -321,6 +330,22 @@ extension WebViewController: WKUIDelegate {
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
                  completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
         completionHandler(nil) // no link previews or link menus
+    }
+}
+
+extension WebViewController {
+    /// Once the page has been laid out for the new size, the share popover (iPad) is pointed at the element that
+    /// opened it, wherever that element is now. Until then, and when it is gone, PopoverAnchor's estimate stands.
+    fileprivate func pointPopoverAtTappedElement() {
+        guard popoverAnchor != nil, let popover = presentedViewController?.popoverPresentationController else { return }
+        webView.evaluateJavaScript(Bridge.anchorRectScript) { [weak self] result, _ in
+            guard let self = self, self.popoverAnchor != nil, let rect = Bridge.rect(from: result),
+                  self.webView.bounds.intersects(rect) else { return }
+            let visible = rect.intersection(self.webView.bounds)
+            popover.sourceRect = visible
+            popover.containerView?.setNeedsLayout()
+            self.popoverAnchor = (CGPoint(x: visible.midX, y: visible.midY), self.webView.bounds.size)
+        }
     }
 }
 

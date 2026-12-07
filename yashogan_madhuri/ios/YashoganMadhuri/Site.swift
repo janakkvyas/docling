@@ -31,8 +31,13 @@ enum Site {
     /// A WebKit content rule list that blocks every load from the network or the file system (a third line
     /// behind the page's Content-Security-Policy and the navigation policy). `blob:` and `data:` stay allowed:
     /// they hold data the page made itself, never leave the device, and the page's CSP allows them for pictures.
+    /// One rule per scheme: WebKit's rule regular expressions have no alternation (`a|b`), and a list that does
+    /// not compile is simply not applied.
     static let blockedLoadsRules = """
-    [{"trigger":{"url-filter":"^(https?|wss?|ftps?|file):"},"action":{"type":"block"}}]
+    [{"trigger":{"url-filter":"^https?:"},"action":{"type":"block"}},
+     {"trigger":{"url-filter":"^wss?:"},"action":{"type":"block"}},
+     {"trigger":{"url-filter":"^ftps?:"},"action":{"type":"block"}},
+     {"trigger":{"url-filter":"^file:"},"action":{"type":"block"}}]
     """
 
     /// True when a security origin reported by WebKit is the bundled site's origin.

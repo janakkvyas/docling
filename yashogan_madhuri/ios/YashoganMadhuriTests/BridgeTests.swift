@@ -95,6 +95,10 @@ final class BridgeTests: XCTestCase {
         let names = context.evaluateScript("Object.keys(AndroidBridge).sort().join(',')").toString()
         XCTAssertEqual(names, "appVersion,copyText,saveImage,setCanGoBack,setKeepScreenOn,setTheme,shareImage,shareText")
         XCTAssertEqual(context.evaluateScript("AndroidBridge.x = 1; AndroidBridge.x === undefined && Object.isFrozen(AndroidBridge)").toBool(), true)
+        XCTAssertEqual(context.evaluateScript("typeof window.__yashoganAnchorRect").toString(), "function")
+        XCTAssertEqual(context.evaluateScript("Object.keys(window).indexOf('__yashoganAnchorRect')").toInt32(), -1,
+                       "the anchor function is hidden from the page's enumeration")
+        XCTAssertTrue(context.evaluateScript(Bridge.anchorRectScript).isNull, "nothing tapped yet")
         context.evaluateScript("window.AndroidBridge = null")
         XCTAssertEqual(context.evaluateScript("typeof AndroidBridge.shareText").toString(), "function", "cannot be replaced")
 
@@ -135,6 +139,17 @@ final class BridgeTests: XCTestCase {
         context.evaluateScript("window.onAndroidResult = undefined;")
         XCTAssertNotNil(context.evaluateScript(Bridge.resultScript(action: "copyText", ok: true, message: "copied")))
         XCTAssertNil(context.exception)
+    }
+
+    func testAnchorRect() {
+        XCTAssertEqual(Bridge.rect(from: ["x": 10, "y": 20.5, "width": 48, "height": 44] as [String: Any]),
+                       CGRect(x: 10, y: 20.5, width: 48, height: 44))
+        XCTAssertNil(Bridge.rect(from: nil))
+        XCTAssertNil(Bridge.rect(from: NSNull()))
+        XCTAssertNil(Bridge.rect(from: ["x": 10, "y": 20, "width": 0, "height": 44] as [String: Any]), "an empty element")
+        XCTAssertNil(Bridge.rect(from: ["x": "10", "y": 20, "width": 48, "height": 44] as [String: Any]))
+        XCTAssertNil(Bridge.rect(from: ["x": true, "y": 20, "width": 48, "height": 44] as [String: Any]))
+        XCTAssertNil(Bridge.rect(from: ["x": Double.nan, "y": 20, "width": 48, "height": 44] as [String: Any]))
     }
 
     func testBackScript() throws {

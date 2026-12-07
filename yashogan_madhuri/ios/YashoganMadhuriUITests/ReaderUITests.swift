@@ -181,13 +181,16 @@ final class ReaderUITests: PageTestCase {
         waitUntil(20, "the card sheet") { lowestButton(L.save, exactly: true) != nil }
         sleep(2)
         lowestButton(L.save, exactly: true)?.tap()
+        // the page's message stays on screen for under 3 seconds: watch for it and for a permission alert together
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        if alert.waitForExistence(timeout: 5) {
+        let refused = text(["no permission"])
+        waitUntil(15, "a permission alert or the page's message") { alert.exists || refused.exists }
+        if alert.exists {
             let refuse = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
             XCTAssertTrue(refuse.exists, "a Don't Allow button in: \(alert.buttons.allElementsBoundByIndex.map { $0.label })")
             refuse.tap()
         }
-        XCTAssertTrue(text(["no permission"]).waitForExistence(timeout: 10), "the page says there is no permission")
+        XCTAssertTrue(refused.waitForExistence(timeout: 10), "the page says there is no permission")
         screenshot("photos refused")
         XCTAssertFalse(text(L.saved).exists)
         XCTAssertEqual(app.state, .runningForeground)

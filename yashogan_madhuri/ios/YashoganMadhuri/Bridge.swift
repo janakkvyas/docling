@@ -10,6 +10,23 @@ import Foundation
 /// that opened it. `appVersion()` answers synchronously from a constant written into the script.
 enum Bridge {
     static let handlerName = "yashoganBridge"
+    /// A hidden function of the injected script: the frame of the element the page was last tapped on.
+    static let anchorFunction = "__yashoganAnchorRect"
+    static let anchorRectScript = "(function(){var f=window.\(Bridge.anchorFunction);return typeof f==='function'?f():null;})();"
+
+    /// The rectangle `anchorRectScript` answered, if it is a usable one.
+    static func rect(from value: Any?) -> CGRect? {
+        guard let dict = value as? [String: Any] else { return nil }
+        var numbers: [CGFloat] = []
+        for key in ["x", "y", "width", "height"] {
+            guard let n = dict[key] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite else {
+                return nil
+            }
+            numbers.append(CGFloat(n.doubleValue))
+        }
+        guard numbers[2] > 0, numbers[3] > 0 else { return nil }
+        return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
+    }
 
     static let maxTextLength = 100_000
     /// About 30 MB of image: far above what a kirtan card needs.
@@ -24,10 +41,19 @@ enum Bridge {
           var handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.\(handlerName);
           if (!handler) return;
           var anchor = null;
+          var anchorElement = null;
           var remember = function (e) {
             var p = e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e;
             if (typeof p.clientX === 'number' && typeof p.clientY === 'number') anchor = { x: p.clientX, y: p.clientY };
+            var t = e.target;
+            anchorElement = t && t.closest ? (t.closest('button, a, [role="button"]') || t) : null;
           };
+          // where the element last tapped is now (after a rotation the share popover is pointed at it again)
+          Object.defineProperty(window, '\(anchorFunction)', { value: function () {
+            if (!anchorElement || !anchorElement.isConnected) return null;
+            var r = anchorElement.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
+          }, writable: false, configurable: false, enumerable: false });
           document.addEventListener('touchend', remember, true);
           document.addEventListener('click', remember, true);
           function text(v) { return v === undefined || v === null ? null : String(v); }

@@ -28,9 +28,8 @@ final class IPadUITests: PageTestCase {
         screenshot("share popover, text")
         let popover = app.popovers.firstMatch
         print("YM: popover exists \(popover.exists), frame \(popover.frame), window \(app.windows.firstMatch.frame)")
-        if popover.exists {
-            XCTAssertLessThan(popover.frame.width, app.windows.firstMatch.frame.width, "a popover, not a full-screen sheet")
-        }
+        XCTAssertTrue(popover.exists, "the share sheet is a popover")
+        XCTAssertLessThan(popover.frame.width, app.windows.firstMatch.frame.width / 2, "a popover, not a full-screen sheet")
         // a tap outside the popover closes it
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
         waitUntil(10, "the popover closes") { !systemShareSheet().exists }
@@ -54,6 +53,16 @@ final class IPadUITests: PageTestCase {
         let window = app.windows.firstMatch.frame
         print("YM: after turning, popover \(app.popovers.firstMatch.frame), share sheet item \(turned.frame), window \(window)")
         XCTAssertTrue(window.contains(CGPoint(x: turned.frame.midX, y: turned.frame.midY)), "the popover is on screen")
+        // the popover points at the card sheet's Share button where the turned page has put it
+        let shareButton = app.webViews.firstMatch.buttons.matching(predicate(L.share, exactly: true))
+            .allElementsBoundByIndex.max { $0.frame.midY < $1.frame.midY }
+        let popoverFrame = app.popovers.firstMatch.frame
+        print("YM: after turning, Share button \(String(describing: shareButton?.frame))")
+        if let button = shareButton?.frame {
+            XCTAssertLessThan(abs(popoverFrame.midX - button.midX), 60, "the popover is centred on the Share button")
+        } else {
+            XCTFail("the card sheet's Share button after turning")
+        }
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         screenshot("share popover, picture, portrait again")
