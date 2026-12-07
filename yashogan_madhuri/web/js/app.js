@@ -632,6 +632,17 @@
       try { bridge.setTheme(theme); } catch (e) { /* ignore */ }
     }
   }
+  // Safari reads the page's web app manifest, which gives the name it offers for the Home Screen, once per page
+  // load (js/boot.js): after the reader has chosen a reading language of another name, the page is loaded again
+  // (on the site in a browser on iOS only; the choice is saved and the address keeps the screen). Not while the
+  // phone is offline with no service worker in control: the page could not load again.
+  function reloadForSiteName() {
+    var s = window.YMSiteName;
+    if (!s || typeof s.stale !== 'function' || !s.stale(prefs.script)) return;
+    var sw = navigator.serviceWorker;
+    if (!(sw && sw.controller) && navigator.onLine === false) return;
+    setTimeout(function () { location.reload(); }, 0);
+  }
   // the phone switches between light and dark while the app is open: follow it unless the reader chose a theme
   function onSchemeChange() {
     if (!prefs.themeChosen && themeNow() !== lookTheme) {
@@ -1913,6 +1924,7 @@
     var w = afterWelcome;
     afterWelcome = [];
     w.forEach(function (f) { f(); });
+    if (changed) reloadForSiteName();
   }
   window.YM_TEST_WELCOME = { device: DEVICE_SCRIPT, state: welcome };
 
@@ -2776,6 +2788,7 @@
           applyLook();
           rerenderKeepingPlace();
           refreshSettingsSheet();
+          reloadForSiteName();
         }
         break;
       case 'set-second':

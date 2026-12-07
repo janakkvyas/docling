@@ -32,13 +32,17 @@
   if (meta) meta.setAttribute('content', bar);
 
   // The name Safari offers under the Home Screen icon, on an iPhone or iPad, in the reading language in force, so
-  // that a reader of English can read it (the native apps follow the device language the same way). Safari may read
-  // the title tags and the web app manifest early, so they are set here, before the first paint, and again by app.js
-  // (YMSiteName.set) whenever the reader chooses another language. Only on the published site (index.html there
-  // carries <meta name="ym-sw">; the other manifests exist only there), only in Safari or another browser on iOS
-  // and not from the Home Screen: Chrome and Android keep the Gujarati manifest.webmanifest untouched (Chrome
-  // re-reads the manifest of an installed web app and could offer a change of name), and nothing changes in the
-  // Android or iOS app or from a file.
+  // that a reader of English can read it (the native apps follow the device language the same way). Safari takes it
+  // from the page's web app manifest, which WebKit fetches once per page load, from the first manifest link of the
+  // head, as soon as that link is in the document (WebCore DocumentLoader::loadApplicationManifest; a later change
+  // of the link's href, or a new link element, is not read again: Safari 26 offered the Gujarati name after this
+  // script had pointed the link at the English manifest). So this script runs before index.html's own manifest
+  // link and puts a link to the manifest of the language in force in front of it; when the reader chooses another
+  // language, app.js reloads the page (YMSiteName.stale) so that Safari reads the new one. The title tags follow at
+  // once too. Only on the published site (index.html there carries <meta name="ym-sw">; the other manifests exist
+  // only there), only in Safari or another browser on iOS and not from the Home Screen: Chrome and Android keep
+  // the Gujarati manifest.webmanifest untouched (Chrome re-reads the manifest of an installed web app and could
+  // offer a change of name), and nothing changes in the Android or iOS app or from a file.
   var NAMES = {
     gu: ['યશોગાન માધુરી', 'શ્રી વલ્લભ યશોગાન માધુરી', 'manifest.webmanifest'],
     hi: ['यशोगान माधुरी', 'श्री वल्लभ यशोगान माधुरी', 'manifest-hi.webmanifest'],
@@ -50,15 +54,34 @@
   var ios = /\b(iPhone|iPod|iPad)\b/.test(ua) || (/\bMacintosh\b/.test(ua) && (+nav.maxTouchPoints || 0) > 1);
   var on = ios && nav.standalone !== true && !window.AndroidBridge && /^https?:$/.test(location.protocol) &&
     !!document.querySelector('meta[name="ym-sw"]');
+  // the manifest WebKit reads in this page load (set below, before index.html's own link is parsed)
+  var loaded = '';
+  function names(script) {
+    return NAMES[script === 'en' || script === 'ia' ? 'en' : (script === 'hi' ? 'hi' : 'gu')];
+  }
   function nameSet(script) {
     if (!on) return;
-    var n = NAMES[script === 'en' || script === 'ia' ? 'en' : (script === 'hi' ? 'hi' : 'gu')];
+    var n = names(script);
     var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
     var app = document.querySelector('meta[name="application-name"]');
-    var link = document.querySelector('link[rel="manifest"]');
     if (apple) apple.setAttribute('content', n[0]);
     if (app) app.setAttribute('content', n[0]);
-    if (link && link.getAttribute('href') !== n[2]) link.setAttribute('href', n[2]);
+    var link = document.querySelector('link[rel="manifest"]');
+    if (!loaded && document.head) {
+      // the first manifest link of the head, ahead of index.html's own (parsed after this script)
+      link = document.createElement('link');
+      link.rel = 'manifest';
+      link.setAttribute('href', n[2]);
+      document.head.insertBefore(link, document.head.querySelector('link[rel="manifest"]'));
+      loaded = n[2];
+    } else if (link && link.getAttribute('href') !== n[2]) {
+      link.setAttribute('href', n[2]);
+    }
+  }
+  // whether Safari would offer a name other than that of `script`: the manifest it read in this page load is
+  // another language's (app.js then reloads the page)
+  function stale(script) {
+    return on && !!loaded && loaded !== names(script)[2];
   }
   // the reading language in force, decided as app.js does: the saved choice; else, on a first visit (or with the
   // welcome sheet still open), the device's language (Gujarati or Hindi, otherwise English); else Gujarati, the
@@ -89,5 +112,5 @@
   } catch (e) {
     /* the static Gujarati names stay */
   }
-  window.YMSiteName = { on: on, set: nameSet, names: NAMES };
+  window.YMSiteName = { on: on, set: nameSet, stale: stale, names: NAMES };
 }());

@@ -1008,18 +1008,30 @@ async function homeScreenNames(c, browser, origin, built, srv, allLogs) {
     window.__early = null;
     var read = function () {
       var q = function (s, a) { var e = document.querySelector(s); return e ? e.getAttribute(a) : null; };
-      return [q('meta[name="apple-mobile-web-app-title"]', 'content'), q('meta[name="application-name"]', 'content'), q('link[rel="manifest"]', 'href')];
+      // the title tags, the first manifest link of the head (the one WebKit reads), every manifest link in order,
+      // and the first manifest link that came into the document (WebKit starts loading that one at once)
+      return [q('meta[name="apple-mobile-web-app-title"]', 'content'), q('meta[name="application-name"]', 'content'), q('link[rel="manifest"]', 'href'),
+        Array.prototype.map.call(document.querySelectorAll('link[rel="manifest"]'), function (l) { return l.getAttribute('href'); }).join(' '), window.__firstManifest];
     };
+    window.__firstManifest = null;
     // the first script of the body: the head (and js/boot.js in it) has run, the page has not been drawn from the data
     new MutationObserver(function (list, obs) {
+      list.forEach(function (r) {
+        Array.prototype.forEach.call(r.addedNodes, function (n) {
+          if (!window.__firstManifest && n.nodeName === 'LINK' && n.getAttribute('rel') === 'manifest') window.__firstManifest = n.getAttribute('href');
+        });
+      });
       if (document.querySelector('script[src="lib/translit.js"]') && !window.__early) { window.__early = read(); obs.disconnect(); }
     }).observe(document, { childList: true, subtree: true });
     window.__names = read;
   }());`;
   const langs = (list) => `Object.defineProperty(Navigator.prototype, 'languages', { configurable: true, get: function () { return ${JSON.stringify(list)}; } });`;
   const names = (page) => page.evaluate(() => window.__names());
-  // the head: apple-mobile-web-app-title and application-name carry the short name, the link the manifest
-  const same = (a, l) => JSON.stringify(a) === JSON.stringify([WANT[l][0], WANT[l][0], WANT[l][2]]);
+  // the head: apple-mobile-web-app-title and application-name carry the short name, the first manifest link (put in
+  // front of index.html's own by js/boot.js, and the first to come into the document) the manifest of the language
+  // in force at load. `atLoad`: the language whose manifest WebKit read in this load (once per load), if not `l`.
+  const same = (a, l, atLoad) => !!a && JSON.stringify(a.slice(0, 2)) === JSON.stringify([WANT[l][0], WANT[l][0]]) &&
+    a[2] === WANT[atLoad || l][2] && a[3] === WANT[atLoad || l][2] + ' manifest.webmanifest' && a[4] === WANT[atLoad || l][2];
   const iphone = Object.assign({}, devices['iPhone 15'], { userAgent: UA.safari26 });
   const firstVisit = [];
   for (const [list, l] of [[['en-GB'], 'ia'], [['gu-IN'], 'gu'], [['hi-IN'], 'hi'], [['fr-FR', 'en-US'], 'ia']]) {
@@ -1032,26 +1044,33 @@ async function homeScreenNames(c, browser, origin, built, srv, allLogs) {
     firstVisit.push(list[0] + ': ' + (e && e[0]));
     if (!same(e, l) || !same(now, l)) firstVisit.push('WRONG ' + JSON.stringify([e, now]));
     if (list[0] === 'en-GB') {
-      // English device: Hinglish in the welcome sheet, then Gujarati and Hindi in the settings, then a reload
+      // English device: Hinglish in the welcome sheet, then Gujarati, Hindi, English and Hinglish in the settings.
+      // The title tags follow at once; the manifest WebKit reads is that of the load, so a choice of another name
+      // loads the page again (js/app.js reloadForSiteName) and one of the same name (Hinglish after English) does not.
       const seen = [];
-      await P.page.click('.sheet [data-act="welcome"][data-v="en"]');
+      const change = async (sel, l, want) => {
+        const loaded = P.page.waitForEvent('load', { timeout: want ? 10000 : 2500 }).then(() => true, () => false);
+        await P.page.click(sel);
+        const again = await loaded;
+        if (again) await P.page.waitForSelector('#app .bar, #app .hero');
+        seen.push([l, again ? 'reloaded' : 'same load', again === want,
+          again ? await P.page.evaluate(() => window.__early) : null, await names(P.page)]);
+      };
+      await change('.sheet [data-act="welcome"][data-v="en"]', 'en', false);
       await P.page.waitForFunction(() => !document.querySelector('.sheet.welcome'), null, { timeout: 5000 }).catch(() => null);
-      seen.push(['en', await names(P.page)]);
+      for (const [l, want] of [['gu', true], ['hi', true], ['en', true], ['ia', false]]) {
+        await openSettings(P.page);
+        await change('.settings [data-act="set-script"][data-v="' + l + '"]', l, want);
+      }
+      const badSeen = seen.filter(([l, how, ok, early, now]) => !ok || !same(now, l) || (early && !same(early, l)));
+      check('[webkit iPhone names] after a choice in the welcome sheet (Hinglish) and each change in the settings (Gujarati, Hindi, English, Hinglish) the Home Screen name and manifest follow, the page loading again for another name (' +
+        seen.map(([l, how, , , now]) => l + ' ' + how + ' ' + (now && now[0])).join(', ') + ')', !badSeen.length, JSON.stringify(badSeen));
       await openSettings(P.page);
-      await P.page.click('.settings [data-act="set-script"][data-v="gu"]');
-      seen.push(['gu', await names(P.page)]);
-      await P.page.click('.settings [data-act="set-script"][data-v="hi"]');
-      seen.push(['hi', await names(P.page)]);
-      await P.page.click('.settings [data-act="set-script"][data-v="ia"]');
-      seen.push(['ia', await names(P.page)]);
-      await P.page.click('.settings [data-act="set-script"][data-v="hi"]');
-      await closeSheet(P.page);
+      await change('.settings [data-act="set-script"][data-v="hi"]', 'hi', true);
       await P.page.reload();
-      await P.page.waitForSelector('.hero');
-      seen.push(['hi', await P.page.evaluate(() => window.__early)]);
-      const badSeen = seen.filter(([k, v]) => !same(v, k));
-      check('[webkit iPhone names] after a choice in the welcome sheet (Hinglish) and each change in the settings (Gujarati, Hindi, English) the Home Screen name and manifest follow at once, and from the start of the next load (' +
-        seen.map(([k, v]) => k + ' ' + (v && v[0])).join(', ') + ')', !badSeen.length, JSON.stringify(badSeen));
+      await P.page.waitForSelector('#app .bar, #app .hero');
+      const early = await P.page.evaluate(() => window.__early);
+      check('[webkit iPhone names] a later load starts with the Hindi name and manifest (' + (early && early[0]) + ')', same(early, 'hi'), JSON.stringify(early));
       // the manifests come from the worker's cache without network
       srv.state.offline = true;
       const off = await P.page.evaluate(async (files) => {
@@ -1102,8 +1121,10 @@ async function homeScreenNames(c, browser, origin, built, srv, allLogs) {
       res.push([name, e, n]);
       await P.ctx.close();
     }
-    const bad = res.filter(([, e, n]) => !same(e, 'gu') || !same(n, 'gu'));
-    check('[webkit names] Android Chrome and the Home Screen app keep the Gujarati names and manifest.webmanifest on an English device', !bad.length, JSON.stringify(bad));
+    // index.html's own names and its one manifest link, untouched
+    const untouched = (a) => JSON.stringify(a) === JSON.stringify([WANT.gu[0], WANT.gu[0], WANT.gu[2], WANT.gu[2], WANT.gu[2]]);
+    const bad = res.filter(([, e, n]) => !untouched(e) || !untouched(n));
+    check('[webkit names] Android Chrome and the Home Screen app keep the Gujarati names and manifest.webmanifest (no other manifest link) on an English device', !bad.length, JSON.stringify(bad));
   }
 }
 
