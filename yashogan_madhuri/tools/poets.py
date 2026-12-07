@@ -203,7 +203,7 @@ def candidates(book: dict, rules: dict) -> str:
             words.update(m.group(0) for p in all_forms for m in [p.search(line)] if m)
         note = f" (doubtful: {r['doubtful'][0]})" if r["doubtful"] else ""
         if words:
-            out.append(f"NAME? {pad['id']}{note}: {', '.join(sorted(words))} | {' / '.join(l.strip() for l in lines)[-160:]}")
+            out.append(f"NAME? {pad['id']}{note}: {', '.join(sorted(words))} | {' / '.join(x.strip() for x in lines)[-160:]}")
     return "\n".join(out)
 
 
