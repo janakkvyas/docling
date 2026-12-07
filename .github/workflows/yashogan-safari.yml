@@ -48,6 +48,8 @@ jobs:
           xcrun simctl spawn "$IPHONE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
           SAFARI=$(xcrun simctl get_app_container "$IPHONE" com.apple.mobilesafari app 2>/dev/null) && \
             plutil -p "$SAFARI/Info.plist" | grep -E '"CFBundle(ShortVersionString|Version)"' || echo "Safari version not readable"
+          # the system apps that could host a Home Screen web app (test08 looks for the one in front)
+          xcrun simctl listapps "$IPHONE" | grep -E '^\s+"?com\.apple\.(webapp|WebSheet|mobilesafari|SafariViewService)' || true
           curl -sS -o /dev/null -w "site: HTTP %{http_code}, %{size_download} bytes\n" "$SITE"
 
       - name: Build the UI tests for the simulator (no signing)

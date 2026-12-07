@@ -2,32 +2,42 @@ import XCTest
 
 /// The published web site (https://yashogan-madhuri.pages.dev) in the simulator's real Safari, the way a reader on an
 /// iPhone uses it, including Add to Home Screen. Run only by .github/workflows/yashogan-safari.yml: it needs the
-/// network and the environment variable YM_SAFARI=1 (passed as TEST_RUNNER_YM_SAFARI=1 to xcodebuild); the
-/// yashogan-ios workflow skips this class.
+/// network and the environment variable YM_SAFARI=1 (passed as TEST_RUNNER_YM_SAFARI=1 to xcodebuild); without it
+/// every test here skips itself, so the yashogan-ios workflow does not run them.
 ///
 /// Each test is one step of that workflow, run by its own xcodebuild call after `xcrun simctl openurl` has opened the
-/// page in Safari, so a step that fails leaves the others' screenshots. The tests do not open the address
+/// page in Safari, so a step that fails leaves the others' screenshots. The tests do not type the address
 /// themselves: they bring Safari forward and work from what is on screen. Safari keeps the site's storage between
-/// steps (the welcome sheet is answered once, in test01).
+/// steps (the welcome sheet is answered in test01); a step that finds the page in another state (the welcome sheet
+/// still open, another rendering, another screen) puts it back first, so each step stands on its own.
+///
+/// When a step cannot find what it looks for it fails at once, and tearDown attaches a screenshot and the element
+/// tree of the app in front (read the tree before changing how a step finds an element).
 final class SafariUITests: XCTestCase {
     static let site = "yashogan-madhuri.pages.dev"
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var shotNumber = 0
-    /// The app whose element tree is attached when a step fails (Safari, or the Home Screen app in test07).
+    /// The app whose element tree is attached when a step fails (Safari, the Home Screen, or the Home Screen app).
     private var current: XCUIApplication?
 
-    // The page's texts (web/js/i18n.js) and the expected renderings, computed with lib/translit.js as described in
-    // EnglishReaderUITests.
+    // The page's texts (web/js/i18n.js) and the renderings, computed from the book's data with lib/translit.js as
+    // described in EnglishReaderUITests, and checked in a browser with web/index.html.
     static let titleEnglish = "Śrī Vallabha Yaśogāna Mādhurī"
     static let titleGujarati = "શ્રી વલ્લભ યશોગાન માધુરી"
     static let pada1FirstLine = "bhora bhayo bhāva so le śrī vallabha nāma"
     static let pada1SecondLine = "he rasanā tu ora vṛthā bake kyo nikāma"
+    static let pada1GujaratiFirst = "ભોર ભયો ભાવ સો લે"
     static let pada1GujaratiSecond = "હે રસના તુ ઓર"
+    /// The first example of the guide's first sound (lib/roman-guide.json, "Vowels").
+    static let guideFirstExample = "amṛta"
     static let settings = ["Reading settings", "વાંચન સેટિંગ", "पढ़ने की सेटिंग"]
     static let close = ["Close", "બંધ કરો", "बंद करें"]
     static let back = ["Back", "પાછા", "वापस"]
+    /// The home screen's search button starts with these words in each interface language.
     static let searchPlaceholder = ["Search padas", "પદ શોધો", "पद खोजें"]
+    /// The four choices of the welcome sheet in the order an English device shows them, by their aria-labels.
+    static let welcomeChoices = ["English", "Hinglish", "ગુજરાતી", "हिन्दी"]
 
     override func setUpWithError() throws {
         guard ProcessInfo.processInfo.environment["YM_SAFARI"] == "1" else {
@@ -40,42 +50,46 @@ final class SafariUITests: XCTestCase {
     override func tearDownWithError() throws {
         if let run = testRun, run.failureCount > 0 || run.unexpectedExceptionCount > 0 {
             screenshot("failure")
-            tree("at failure", of: current ?? safari)
+            if let app = current, app.state == .runningForeground || app.state == .runningBackground {
+                tree("at failure", of: app)
+            }
+            if current !== springboard { tree("Home Screen at failure", of: springboard) }
         }
     }
 
     // MARK: a. the page loads; English; Gujarati
 
-    /// First visit: the welcome sheet with its four choices (English highlighted, the simulator being in English),
-    /// English chosen, the home screen's title in IAST.
+    /// First visit: the welcome sheet with its four choices (English highlighted, the simulator being in English);
+    /// one tap on English closes it and the home screen's title is in IAST.
     func test01FirstVisitWelcomeEnglish() {
         bringSafariForward()
-        let choices = ["English", "Hinglish", "ગુજરાતી", "हिन्दी"].map { welcomeChoice($0) }
+        let choices = Self.welcomeChoices.map { welcomeChoice($0) }
         waitUntil(90, "the welcome sheet with four choices") { choices.allSatisfy { $0.exists } }
+        XCTAssertTrue(pageText("How would you like to read?").exists, "the welcome sheet's title")
         screenshot("welcome sheet")
+        // aria-pressed="true" marks the device's choice; WebKit gives it as the switch's value
         let values = choices.map { "\($0.label)=\(String(describing: $0.value))" }
         note("welcome choices", values.joined(separator: "\n"))
-        let english = choices[0]
-        if let value = english.value as? String, !value.isEmpty {
-            XCTAssertEqual(value, "1", "English is the highlighted choice: \(values)")
-        }
-        english.tap()
+        let on = choices.filter { ["1", "true", "on"].contains(String(describing: $0.value ?? "").lowercased()) }
+            .map { $0.label }
+        XCTAssertEqual(on, ["English"], "English is the one highlighted choice: \(values)")
+        choices[0].tap()
         XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 15), "the title in IAST")
-        sleep(2) // the bundled font is swapped in when it has loaded
-        screenshot("home in English (IAST title, serif)")
+        waitUntil(5, "the welcome sheet closes after one tap") { !welcomeChoice("Hinglish").exists }
+        sleep(2) // the bundled Latin font is swapped in when it has loaded
+        screenshot("home in English (IAST title, bundled serif)")
         tree("home in English", of: safari)
     }
 
     /// Gujarati from the reading settings: the title and pada 1 in the bundled Noto Serif Gujarati; then English again.
     func test02Gujarati() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        waitForHome()
+        englishHome()
         chooseScript("ગુજરાતી")
         XCTAssertTrue(pageText(Self.titleGujarati).waitForExistence(timeout: 10), "the title in Gujarati")
         sleep(1)
         screenshot("home in Gujarati")
-        search("bhor bhayo", opening: "ભોર ભયો ભાવ સો લે")
+        search("bhor bhayo", opening: Self.pada1GujaratiFirst)
         XCTAssertTrue(pageText(Self.pada1GujaratiSecond).waitForExistence(timeout: 10), "pada 1 in Gujarati")
         sleep(1)
         screenshot("pada 1 in Gujarati")
@@ -84,52 +98,51 @@ final class SafariUITests: XCTestCase {
         screenshot("pada 1 in English")
     }
 
-    // MARK: b. search, a pada, the guide, About
+    // MARK: b. search, a pada, the guide
 
     func test03SearchPadaGuide() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        waitForHome()
+        englishHome()
         search("bhor bhayo", opening: "bhora bhayo bhāva")
         XCTAssertTrue(pageText(Self.pada1FirstLine).waitForExistence(timeout: 10), "the first line of pada 1")
         XCTAssertTrue(pageText(Self.pada1SecondLine).exists, "the second line of pada 1")
         screenshot("pada 1")
         goBackHome()
+        // in an English interface the home screen links the guide with a card under the tiles
         let guide = web.links.matching(label(["How to read the English letters"])).firstMatch
         XCTAssertTrue(guide.waitForExistence(timeout: 10), "the guide link on the home screen")
+        for _ in 0..<4 where !guide.isHittable { web.swipeUp(); sleep(1) }
         guide.tap()
         XCTAssertTrue(pageText("Reading guide").waitForExistence(timeout: 10), "the guide's top bar")
         XCTAssertTrue(pageText("Vowels").waitForExistence(timeout: 5), "the guide's first group")
+        XCTAssertTrue(pageText(Self.guideFirstExample).waitForExistence(timeout: 5), "the first example of the guide")
         screenshot("guide")
         web.swipeUp()
         sleep(1)
         screenshot("guide, further down")
-        XCTAssertGreaterThan(web.tables.count, 0, "the guide's tables")
+        note("guide tables", "\(web.tables.count) tables in the element tree")
     }
 
-    /// The About page: whether the page says the book is saved for offline use.
+    /// The About page: whether the page says the book is saved for offline use in Safari.
     func test04AboutOffline() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        waitForHome()
+        englishHome()
         let about = web.links.matching(label(["About this edition"], exactly: true)).firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 10), "the About link")
         about.tap()
         let offline = pageText("Offline use")
         XCTAssertTrue(offline.waitForExistence(timeout: 10), "the Offline use section")
-        for _ in 0..<6 where !offline.isHittable { web.swipeUp(); sleep(1) }
+        for _ in 0..<8 where !offline.isHittable { web.swipeUp(); sleep(1) }
         sleep(2)
         screenshot("About, offline use")
-        let state = web.staticTexts.matching(label(["The book is saved on this device", "not saved for offline use"]))
-            .firstMatch
-        note("About, offline state", state.exists ? state.label : "no offline state shown")
+        note("About, offline state", offlineState(in: web))
     }
 
     // MARK: c. sharing through navigator.share
 
     func test05ShareAsText() {
         bringSafariForward()
-        answerWelcomeIfShown()
+        englishHome()
         openPada1()
         openPageShareSheet()
         screenshot("page share sheet")
@@ -148,24 +161,30 @@ final class SafariUITests: XCTestCase {
 
     func test06ShareCard() {
         bringSafariForward()
-        answerWelcomeIfShown()
+        englishHome()
         openPada1()
         openPageShareSheet()
         lowestButton(["As image"])?.tap()
-        waitUntil(20, "the card sheet") { lowestButton(["Save"], exactly: true) != nil }
+        // on an iPhone the card sheet offers "Save to Photos" (the share sheet) and "Share"
+        waitUntil(20, "the card sheet") { lowestButton(["Save to Photos"], exactly: true) != nil }
         sleep(3) // the card is drawn on a canvas once the sheet is open
         screenshot("card sheet")
-        let share = lowestButton(["Share"], exactly: true)
-        XCTAssertNotNil(share, "the card sheet's Share button")
-        share?.tap()
-        XCTAssertTrue(shareSheetShows(within: 20), "the iOS share sheet")
+        // a tap while the card is still being drawn only says "Preparing the card…": tap again then
+        for attempt in 0..<3 {
+            let share = lowestButton(["Share"], exactly: true)
+            XCTAssertNotNil(share, "the card sheet's Share button")
+            share?.tap()
+            if shareSheetShows(within: 10) { break }
+            note("card share, attempt \(attempt + 1)", "no share sheet yet; preparing shown: \(pageText("Preparing the card").exists)")
+        }
+        XCTAssertTrue(shareSheetShows(within: 10), "the iOS share sheet")
         sleep(2)
         screenshot("iOS share sheet, picture")
         tree("iOS share sheet, picture", of: safari)
-        let saveImage = safari.descendants(matching: .any).matching(label(["Save Image"], exactly: true)).firstMatch
+        let saveImage = outsidePage(["Save Image"]).first
         let png = safari.descendants(matching: .any).matching(label([".png", "PNG"])).firstMatch
-        note("share sheet, picture", "Save Image: \(saveImage.exists); PNG label: \(png.exists ? png.label : "none")")
-        XCTAssertTrue(saveImage.exists || png.exists, "the share sheet offers the picture as an image file")
+        note("share sheet, picture", "Save Image: \(saveImage != nil); PNG label: \(png.exists ? png.label : "none")")
+        XCTAssertTrue(saveImage != nil || png.exists, "the share sheet offers the picture as an image file")
         closeShareSheet()
     }
 
@@ -173,106 +192,106 @@ final class SafariUITests: XCTestCase {
 
     func test07InstallStepsAndSafariDialog() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        waitForHome()
-        // the page's invitation on the home screen, then its steps
+        englishHome()
+        // the page's invitation on the home screen (once the welcome is answered), then its steps
         let invite = web.buttons.matching(label(["It works offline once it is on your Home Screen"])).firstMatch
         XCTAssertTrue(invite.waitForExistence(timeout: 10), "the page's invitation to add it to the Home Screen")
         screenshot("home with the invitation")
         invite.tap()
-        let steps = web.staticTexts.matching(label(["Tap the", "Scroll down", "Make sure", "Share"]))
+        let steps = web.staticTexts.matching(label(["Tap the", "Scroll down", "Make sure", "The Home Screen app"]))
         waitUntil(10, "the page's install steps") { steps.count > 0 }
         sleep(1)
         screenshot("the page's install steps")
-        note("the page's install steps", web.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: "\n"))
-        web.buttons.matching(label(Self.close, exactly: true)).firstMatch.tap()
+        let sheet = web.otherElements.matching(label(["Add to Home Screen"], exactly: true)).firstMatch
+        let texts = (sheet.exists ? sheet : web).staticTexts.allElementsBoundByIndex.map { $0.label }
+        note("the page's install steps", texts.joined(separator: "\n"))
+        let close = web.buttons.matching(label(Self.close, exactly: true)).firstMatch
+        XCTAssertTrue(close.exists, "the install sheet's Close button")
+        close.tap()
         sleep(1)
 
         // Safari's own interface: the toolbar, its menu, the share sheet, the Add to Home Screen dialog
-        let dialog = openAddToHomeScreenDialog()
-        XCTAssertTrue(dialog, "Safari's Add to Home Screen dialog")
-        guard dialog else { return }
+        XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog")
         recordDialog()
-        let cancel = safari.buttons.matching(label(["Cancel"], exactly: true)).firstMatch
-        if cancel.exists { cancel.tap() }
+        let cancel = outsidePage(["Cancel"], type: .button).first
+        XCTAssertNotNil(cancel, "the dialog's Cancel button")
+        cancel?.tap()
+        sleep(1)
+        screenshot("after Cancel")
     }
 
     // MARK: e. Add to Home Screen, and the Home Screen app
 
     func test08AddToHomeScreenAndOpen() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        waitForHome()
+        englishHome()
         XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog")
         let name = recordDialog()
-        let add = safari.buttons.matching(label(["Add"], exactly: true)).firstMatch
-        XCTAssertTrue(add.exists, "the dialog's Add button")
-        add.tap()
+        let add = outsidePage(["Add"], type: .button).first
+        XCTAssertNotNil(add, "the dialog's Add button")
+        add?.tap()
         sleep(3)
         screenshot("after Add")
 
         XCUIDevice.shared.press(.home)
         sleep(2)
         current = springboard
-        let icon = springboard.icons.matching(label([name.isEmpty ? "Yaśogāna" : name], exactly: !name.isEmpty)).firstMatch
-        XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(name)' on the Home Screen")
-        for _ in 0..<5 where !icon.isHittable {
-            springboard.swipeLeft()
-            sleep(1)
+        let icon = springboard.icons.matching(name.isEmpty ? label(["gāna", "gaan", "યશોગાન"]) : label([name], exactly: true))
+            .firstMatch
+        if !icon.waitForExistence(timeout: 5) {
+            // a new icon goes to the first free place, possibly on a later page
+            for _ in 0..<4 where !icon.exists { springboard.swipeLeft(); sleep(1) }
         }
+        XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(name)' on the Home Screen")
+        for _ in 0..<5 where !icon.isHittable { springboard.swipeLeft(); sleep(1) }
         screenshot("Home Screen with the icon")
         note("Home Screen icon", "label '\(icon.label)', hittable \(icon.isHittable)")
         icon.tap()
-        sleep(5)
+        sleep(6)
         screenshot("the Home Screen app opened")
 
-        // the Home Screen app is its own process; find the one in front
-        let candidates = ["com.apple.webapp", "com.apple.WebSheet", "com.apple.mobilesafari"]
-            .map { XCUIApplication(bundleIdentifier: $0) }
-        let front = candidates.first { $0.state == .runningForeground }
-        note("Home Screen app process", candidates.map { "\($0.debugDescription.prefix(80)) state \($0.state.rawValue)" }
-            .joined(separator: "\n") + "\nin front: \(front.map { "\($0)" } ?? "none")")
-        guard let webApp = front else {
-            tree("springboard after opening the icon", of: springboard)
-            XCTFail("no Home Screen app process in front")
+        // The Home Screen app runs in its own process, not in Safari. Look for it among the hosts iOS uses.
+        let hosts = ["com.apple.webapp", "com.apple.WebSheet", "com.apple.mobilesafari"]
+        let states = hosts.map { id -> String in "\(id): state \(XCUIApplication(bundleIdentifier: id).state.rawValue)" }
+        note("Home Screen app host", states.joined(separator: "\n") + "\n(4 = in front, 3 = background, 1 = not running)")
+        guard let host = hosts.first(where: { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }) else {
+            XCTFail("no known host of Home Screen apps is in front; see the screenshot of the opened app")
             return
         }
+        let webApp = XCUIApplication(bundleIdentifier: host)
         current = webApp
-        tree("the Home Screen app", of: webApp)
+        tree("the Home Screen app (\(host))", of: webApp)
         let page = webApp.webViews.firstMatch
         let english = page.descendants(matching: .any).matching(label(["English"], exactly: true)).firstMatch
-        XCTAssertTrue(english.waitForExistence(timeout: 30), "the welcome sheet again (separate storage)")
+        XCTAssertTrue(english.waitForExistence(timeout: 30), "the welcome sheet again (the Home Screen app has its own storage)")
         screenshot("Home Screen app, welcome sheet")
-        let address = webApp.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier CONTAINS[c] 'URL' OR label ==[c] 'Address'")).firstMatch
-        XCTAssertFalse(address.exists, "an address bar in the Home Screen app")
+        // standalone: no address field of Safari's above or below the page
+        let address = webApp.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier CONTAINS[c] 'URL' OR label ==[c] 'Address' OR label CONTAINS[c] %@", Self.site)).firstMatch
+        XCTAssertFalse(address.exists, "an address bar in the Home Screen app: \(address.exists ? address.label : "")")
         english.tap()
         XCTAssertTrue(page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", Self.titleEnglish))
             .firstMatch.waitForExistence(timeout: 15), "the title in the Home Screen app")
         sleep(1)
         screenshot("Home Screen app, home in English")
         let about = page.links.matching(label(["About this edition"], exactly: true)).firstMatch
-        if about.waitForExistence(timeout: 5) {
-            about.tap()
-            let offline = page.descendants(matching: .any).matching(label(["Offline use"], exactly: true)).firstMatch
-            if offline.waitForExistence(timeout: 10) {
-                for _ in 0..<6 where !offline.isHittable { page.swipeUp(); sleep(1) }
-            }
-            sleep(5) // the service worker saves the book in the background
-            screenshot("Home Screen app, About, offline use")
-            let state = page.staticTexts.matching(label(["The book is saved on this device", "not saved for offline use"]))
-                .firstMatch
-            note("Home Screen app, offline state", state.exists ? state.label : "no offline state shown")
-        }
+        XCTAssertTrue(about.waitForExistence(timeout: 5), "the About link in the Home Screen app")
+        about.tap()
+        let offline = page.descendants(matching: .any).matching(label(["Offline use"], exactly: true)).firstMatch
+        XCTAssertTrue(offline.waitForExistence(timeout: 10), "the Offline use section in the Home Screen app")
+        for _ in 0..<8 where !offline.isHittable { page.swipeUp(); sleep(1) }
+        sleep(8) // the service worker of the Home Screen app saves the book in the background
+        screenshot("Home Screen app, About, offline use")
+        note("Home Screen app, offline state", offlineState(in: page))
     }
 
     // MARK: f. dark appearance (the workflow has switched the simulator to dark)
 
     func test09DarkAppearance() {
         bringSafariForward()
-        answerWelcomeIfShown()
-        sleep(2)
-        screenshot("dark, the page as opened")
+        englishHome()
+        sleep(1)
+        screenshot("dark, home")
         openPada1()
         sleep(1)
         screenshot("dark, pada 1")
@@ -284,12 +303,11 @@ final class SafariUITests: XCTestCase {
     /// photographed and every element tree attached: iOS 26 changed Safari's toolbar.
     func openAddToHomeScreenDialog() -> Bool {
         tree("Safari with the page", of: safari)
-        // the share sheet can be reached from "More" (•••, iOS 26), "Page Menu" (27), or a Share button in the bar
-        let chrome = ["More", "Page Menu", "Share", "More options", "Page menu"]
-        let direct = safariButton(["Share"])
-        let menu = safariButton(chrome)
         note("Safari toolbar buttons", safari.buttons.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
             .map { "'\($0.label)' id '\($0.identifier)' \($0.frame)" }.joined(separator: "\n"))
+        // the share sheet is reached from "More" (•••) in Safari 26, "Page Menu" in 27, or a Share button in the bar
+        let direct = safariButton(["Share"])
+        let menu = safariButton(["More", "Page Menu", "More options", "Page menu"])
         guard let first = direct ?? menu else {
             XCTFail("no More, Page Menu or Share button in Safari's toolbar")
             return false
@@ -301,9 +319,7 @@ final class SafariUITests: XCTestCase {
         if direct == nil {
             screenshot("Safari menu")
             tree("Safari menu", of: safari)
-            let share = safari.descendants(matching: .any).matching(label(["Share"], exactly: true)).allElementsBoundByIndex
-                .filter { $0.exists && $0.isHittable && !isInPage($0) }.first
-            guard let share = share else {
+            guard let share = outsidePage(["Share"]).first(where: { $0.isHittable }) else {
                 XCTFail("no Share in Safari's menu")
                 return false
             }
@@ -315,24 +331,21 @@ final class SafariUITests: XCTestCase {
         tree("Safari share sheet", of: safari)
         var add: XCUIElement?
         for attempt in 0..<5 {
-            add = safari.descendants(matching: .any).matching(label(["Add to Home Screen"], exactly: true))
-                .allElementsBoundByIndex.filter { $0.exists && $0.isHittable && !isInPage($0) }.first
+            add = outsidePage(["Add to Home Screen"]).first { $0.isHittable }
             if add != nil { break }
-            // the actions list is below the apps: scroll the sheet
-            let sheet = safari.collectionViews.firstMatch.exists ? safari.collectionViews.firstMatch : safari
-            sheet.swipeUp()
+            // the actions are listed below the apps: scroll the sheet
+            let list = safari.collectionViews.firstMatch.exists ? safari.collectionViews.firstMatch : safari
+            list.swipeUp()
             sleep(1)
             screenshot("Safari share sheet, scrolled \(attempt + 1)")
         }
         guard let addButton = add else {
-            tree("Safari share sheet without Add to Home Screen", of: safari)
             XCTFail("no Add to Home Screen in Safari's share sheet")
             return false
         }
         screenshot("Safari share sheet, Add to Home Screen")
         addButton.tap()
-        let dialogAdd = safari.buttons.matching(label(["Add"], exactly: true)).firstMatch
-        let ok = dialogAdd.waitForExistence(timeout: 10)
+        let ok = safari.buttons.matching(label(["Add"], exactly: true)).firstMatch.waitForExistence(timeout: 10)
         sleep(1)
         screenshot("Safari Add to Home Screen dialog")
         tree("Safari Add to Home Screen dialog", of: safari)
@@ -350,7 +363,6 @@ final class SafariUITests: XCTestCase {
             "\nother texts: " + safari.staticTexts.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
             .map { $0.label }.joined(separator: " | ")
         note("Add to Home Screen dialog", text)
-        print("YM: Add to Home Screen name '\(name)'")
         return name
     }
 
@@ -362,15 +374,15 @@ final class SafariUITests: XCTestCase {
     func bringSafariForward() {
         safari.activate()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Safari in front")
-        let pageReady = { self.welcomeChoice("English").exists || self.web.buttons.matching(self.label(Self.searchPlaceholder)).firstMatch.exists
-            || self.pageText(Self.titleEnglish).exists || self.pageText("bhora bhayo").exists }
+        let pageReady = {
+            self.welcomeChoice("English").exists || self.web.buttons.matching(self.label(Self.searchPlaceholder)).firstMatch.exists
+                || self.web.buttons.matching(self.label(Self.back, exactly: true)).firstMatch.exists
+        }
         let firstRun = ["Continue", "Not Now", "OK", "Done", "Dismiss", "Later", "Close", "Got It"]
         let end = Date().addingTimeInterval(60)
         var tapped: [String] = []
         while Date() < end && !pageReady() {
-            let button = safari.buttons.matching(label(firstRun, exactly: true)).allElementsBoundByIndex
-                .first { $0.exists && $0.isHittable && !isInPage($0) }
-            if let button = button, tapped.count < 6 {
+            if let button = outsidePage(firstRun, type: .button).first(where: { $0.isHittable }), tapped.count < 6 {
                 screenshot("Safari first-run screen")
                 tree("Safari first-run screen", of: safari)
                 tapped.append(button.label)
@@ -381,7 +393,6 @@ final class SafariUITests: XCTestCase {
             }
         }
         if !tapped.isEmpty { note("Safari screens closed", tapped.joined(separator: ", ")) }
-        if !pageReady() { tree("page not ready", of: safari) }
         XCTAssertTrue(pageReady(), "the page in Safari")
     }
 
@@ -392,30 +403,32 @@ final class SafariUITests: XCTestCase {
             NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, label([name], exactly: true)])).firstMatch
     }
 
-    func answerWelcomeIfShown() {
+    /// The home screen in English (IAST), whatever state an earlier step left: the welcome sheet answered, back to
+    /// home, English chosen.
+    func englishHome() {
         let english = welcomeChoice("English")
         if english.waitForExistence(timeout: 2) {
-            screenshot("welcome sheet (answered English)")
+            note("welcome sheet", "still open at the start of this step: answered English")
             english.tap()
             sleep(1)
         }
-    }
-
-    func waitForHome() {
-        let home = web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
-        if !home.waitForExistence(timeout: 5) { goBackHome() }
-        XCTAssertTrue(home.waitForExistence(timeout: 20), "the home screen")
+        goBackHome()
+        if !pageText(Self.titleEnglish).exists {
+            note("rendering", "not English at the start of this step: English chosen in the settings")
+            chooseScript("English")
+        }
+        XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 10), "the home screen in English")
     }
 
     func goBackHome() {
         let home = web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
-        for _ in 0..<4 {
+        for _ in 0..<5 {
             if home.exists && home.isHittable { return }
             let back = web.buttons.matching(label(Self.back, exactly: true)).firstMatch
             if back.exists && back.isHittable { back.tap() } else { break }
             _ = home.waitForExistence(timeout: 3)
         }
-        XCTAssertTrue(home.waitForExistence(timeout: 5), "back on the home screen")
+        XCTAssertTrue(home.waitForExistence(timeout: 10), "the home screen")
     }
 
     /// Types `query` into the page's search and opens the result that contains `opening`.
@@ -430,8 +443,7 @@ final class SafariUITests: XCTestCase {
         }
         XCTAssertTrue(field.exists, "the search field")
         field.tap()
-        let tip = safari.buttons.matching(label(["Continue"], exactly: true)).firstMatch
-        if tip.waitForExistence(timeout: 2) && tip.isHittable && !isInPage(tip) { tip.tap() }
+        if let tip = outsidePage(["Continue"], type: .button).first(where: { $0.isHittable }) { tip.tap() }
         field.typeText(query)
         let result = web.links.matching(NSPredicate(format: "label CONTAINS %@", opening)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "a result with '\(opening)'")
@@ -440,7 +452,7 @@ final class SafariUITests: XCTestCase {
     }
 
     func openPada1() {
-        waitForHome()
+        goBackHome()
         search("bhor bhayo", opening: "bhora bhayo bhāva")
         XCTAssertTrue(pageText(Self.pada1SecondLine).waitForExistence(timeout: 10), "pada 1")
     }
@@ -473,6 +485,13 @@ final class SafariUITests: XCTestCase {
         sleep(1)
     }
 
+    /// The sentence of About's "Offline use" that says whether this device holds the offline copy.
+    func offlineState(in page: XCUIElement) -> String {
+        let state = page.descendants(matching: .any)
+            .matching(label(["The book is saved on this device", "not saved for offline use"])).firstMatch
+        return state.exists ? state.label : "no offline state shown"
+    }
+
     func pageText(_ text: String) -> XCUIElement {
         web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
@@ -492,31 +511,33 @@ final class SafariUITests: XCTestCase {
     func shareSheetShows(within timeout: TimeInterval) -> Bool {
         let end = Date().addingTimeInterval(timeout)
         repeat {
-            let shown = safari.descendants(matching: .any).matching(label(Self.shareSheetLabels, exactly: true))
-                .allElementsBoundByIndex.contains { $0.exists && !isInPage($0) }
-            if shown { return true }
+            if !outsidePage(Self.shareSheetLabels).isEmpty { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         } while Date() < end
         return false
     }
 
     func closeShareSheet() {
-        let close = safari.buttons.matching(label(["Close", "Cancel"], exactly: true)).allElementsBoundByIndex
-            .first { $0.exists && $0.isHittable && !isInPage($0) }
-        if let close = close {
+        if let close = outsidePage(["Close", "Cancel"], type: .button).first(where: { $0.isHittable }) {
             close.tap()
         } else {
             safari.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
         }
         sleep(2)
-        if safari.descendants(matching: .any).matching(label(["Copy", "AirDrop"], exactly: true)).allElementsBoundByIndex
-            .contains(where: { $0.exists && $0.isHittable && !isInPage($0) }) {
+        if !outsidePage(["Copy", "AirDrop"]).filter({ $0.isHittable }).isEmpty {
             safari.swipeDown(velocity: .fast)
             sleep(1)
         }
+        XCTAssertTrue(outsidePage(["Copy", "AirDrop"]).filter { $0.isHittable }.isEmpty, "the share sheet closed")
     }
 
     // MARK: Finding things
+
+    /// Safari's own elements (not the page's) with one of `labels`.
+    func outsidePage(_ labels: [String], type: XCUIElement.ElementType = .any) -> [XCUIElement] {
+        safari.descendants(matching: type).matching(label(labels, exactly: true)).allElementsBoundByIndex
+            .filter { $0.exists && !isInPage($0) }
+    }
 
     func safariButton(_ labels: [String]) -> XCUIElement? {
         for name in labels {
@@ -527,8 +548,8 @@ final class SafariUITests: XCTestCase {
         return nil
     }
 
-    /// Whether an element belongs to the page rather than to Safari: the page's elements lie inside the web view,
-    /// whose frame Safari's toolbar and sheets overlap only at its edges, so compare with the page's own elements.
+    /// Whether an element belongs to the page rather than to Safari: the page's own element of that type and label
+    /// has the same frame.
     func isInPage(_ element: XCUIElement) -> Bool {
         guard web.exists else { return false }
         let frame = element.frame
@@ -554,29 +575,30 @@ final class SafariUITests: XCTestCase {
 
     // MARK: Evidence
 
+    private var testName: String {
+        name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
+    }
+
     func screenshot(_ title: String) {
         shotNumber += 1
-        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = String(format: "%@ %02d %@", test, shotNumber, title)
+        attachment.name = String(format: "%@ %02d %@", testName, shotNumber, title)
         attachment.lifetime = .keepAlways
         add(attachment)
     }
 
-    /// An application's element tree, attached as text (read it before changing how a step finds its element).
+    /// An application's element tree, attached as text.
     func tree(_ title: String, of application: XCUIApplication) {
-        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
         let attachment = XCTAttachment(string: application.debugDescription)
-        attachment.name = "\(test) tree \(title)"
+        attachment.name = "\(testName) tree \(title)"
         attachment.lifetime = .keepAlways
         add(attachment)
     }
 
     func note(_ title: String, _ text: String) {
-        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
         print("YM: \(title): \(text)")
         let attachment = XCTAttachment(string: text)
-        attachment.name = "\(test) note \(title)"
+        attachment.name = "\(testName) note \(title)"
         attachment.lifetime = .keepAlways
         add(attachment)
     }
