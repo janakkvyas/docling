@@ -1,5 +1,7 @@
 # Builds and tests the iOS host of yashogan_madhuri (the kirtan reader) on a macOS runner.
 # It has nothing to do with the Docling package; it runs only when its own files change.
+# Artifacts: ios-screenshots (every UI test's screenshots), ios-test-results (summaries and logs),
+# ios-device-archive (an unsigned Release archive for a real device).
 name: yashogan-ios
 
 on:
@@ -17,29 +19,109 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe:
+  ios:
     runs-on: macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: yashogan_madhuri/ios
+    env:
+      PROJECT: YashoganMadhuri.xcodeproj
+      SCHEME: YashoganMadhuri
+      RUNTIME: "26.5"
     steps:
-      - name: Toolchain on this runner
+      - uses: actions/checkout@v4
+
+      - name: Toolchain and simulators
         run: |
-          sw_vers
+          sw_vers -productVersion
           xcodebuild -version
-          ls /Applications | grep -i xcode || true
-          xcrun simctl list devices available | head -40
-          xcodebuild -showsdks | head -30
-      - name: Simulator screenshot
+          DEVS=$(xcrun simctl list devices available | awk -v rt="-- iOS ${RUNTIME} --" '$0==rt{f=1;next} /^-- /{f=0} f')
+          echo "$DEVS"
+          pick() { echo "$DEVS" | grep -m1 -F "    $1 (" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/'; }
+          IPHONE=$(pick "iPhone 17")
+          IPAD=$(pick "iPad (A16)")
+          [ -n "$IPAD" ] || IPAD=$(pick "iPad Air 11-inch (M4)")
+          echo "iPhone 17: $IPHONE   iPad: $IPAD"
+          test -n "$IPHONE" && test -n "$IPAD"
+          echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"
+          echo "IPAD=$IPAD" >> "$GITHUB_ENV"
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl boot "$IPAD" || true
+
+      - name: Build app and tests for the simulator (no signing)
         run: |
-          set -x
-          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone 17 (" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
-          mkdir -p out
-          xcrun simctl openurl "$UDID" "https://example.com"
-          sleep 8
-          xcrun simctl io "$UDID" screenshot out/safari.png
-          ls -l out
+          ci/xcb.sh build-for-testing build-for-testing -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$IPHONE" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
+
+      - name: What is in the app
+        run: |
+          APP=build/dd/Build/Products/Debug-iphonesimulator/YashoganMadhuri.app
+          plutil -p "$APP/Info.plist" | grep -E "CFBundle(Identifier|ShortVersionString|Version|DisplayName|Localizations)|MinimumOSVersion|ITSApp|NSPhotoLibraryAdd|UILaunchScreen" -A4 | head -40
+          for l in en gu hi; do echo "== $l.lproj"; plutil -p "$APP/$l.lproj/InfoPlist.strings" || echo "MISSING"; done
+          ls "$APP"
+          echo "== www: $(find "$APP/www" -type f | wc -l) files"; (cd "$APP/www" && find . -type f | sort)
+          test -f "$APP/www/index.html" && test -f "$APP/PrivacyInfo.xcprivacy" && test -f "$APP/Assets.car"
+          ! find "$APP/www" -type l | grep .
+
+      - name: Unit tests and UI tests on iPhone 17 (iOS 26.5)
+        run: |
+          xcrun simctl bootstatus "$IPHONE" -b > /dev/null
+          ci/xcb.sh test-iphone test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath out/iphone.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: UI test on iPad (share popover)
+        if: success() || failure()
+        run: |
+          xcrun simctl bootstatus "$IPAD" -b > /dev/null
+          ci/xcb.sh test-ipad test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$IPAD" -derivedDataPath build/dd -resultBundlePath out/ipad.xcresult \
+            -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
+
+      - name: Test summaries and screenshots
+        if: always()
+        run: |
+          mkdir -p out/screenshots out/summary
+          for r in iphone ipad; do
+            [ -d "out/$r.xcresult" ] || continue
+            xcrun xcresulttool get test-results summary --path "out/$r.xcresult" > "out/summary/$r-summary.json" || true
+            xcrun xcresulttool get test-results tests --path "out/$r.xcresult" > "out/summary/$r-tests.json" || true
+            xcrun xcresulttool export attachments --path "out/$r.xcresult" --output-path "out/screenshots/$r" || true
+            echo "== $r"; python3 ci/summary.py "out/summary/$r-summary.json" "out/summary/$r-tests.json" "out/screenshots/$r" || true
+          done
+
+      - name: Unsigned Release archive for a real device
+        if: success() || failure()
+        run: |
+          ci/xcb.sh archive archive -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
+            -destination "generic/platform=iOS" -archivePath out/YashoganMadhuri.xcarchive -derivedDataPath build/dd-device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          APP=out/YashoganMadhuri.xcarchive/Products/Applications/YashoganMadhuri.app
+          lipo -info "$APP/YashoganMadhuri"
+          plutil -p "$APP/Info.plist" | grep -E "DTPlatformName|MinimumOSVersion|CFBundleShortVersionString|UIDeviceFamily" -A2
+          du -sh "$APP" "$APP/www"
+          ditto -c -k --keepParent out/YashoganMadhuri.xcarchive out/YashoganMadhuri-unsigned.xcarchive.zip
+
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: probe
-          path: out
+          name: ios-screenshots
+          path: yashogan_madhuri/ios/out/screenshots
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test-results
+          path: |
+            yashogan_madhuri/ios/out/summary
+            yashogan_madhuri/ios/out/logs
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-device-archive
+          path: yashogan_madhuri/ios/out/YashoganMadhuri-unsigned.xcarchive.zip
+          if-no-files-found: warn

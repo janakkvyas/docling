@@ -1,0 +1,4 @@
+/* Name under the icon on the home screen: short enough not to be cut off. */
+"CFBundleDisplayName" = "યશોગાન";
+/* Shown once, when the reader first saves a picture card to Photos. */
+"NSPhotoLibraryAddUsageDescription" = "તમે સાચવવા પસંદ કરો તે પદનાં ચિત્ર-કાર્ડ Photosમાં સાચવવા માટે.";

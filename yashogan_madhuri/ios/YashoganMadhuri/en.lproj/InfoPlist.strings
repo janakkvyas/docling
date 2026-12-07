@@ -1,0 +1,4 @@
+/* Name under the icon on the home screen: short enough not to be cut off. */
+"CFBundleDisplayName" = "Yashogan";
+/* Shown once, when the reader first saves a picture card to Photos. */
+"NSPhotoLibraryAddUsageDescription" = "To save the picture cards of padas that you choose to save.";
