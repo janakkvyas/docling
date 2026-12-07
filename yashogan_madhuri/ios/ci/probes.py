@@ -153,25 +153,46 @@ def page(n: int) -> str:
         head.append(f'<link rel="manifest" href="m{n}-gu.webmanifest">')
     if not script_first:
         head.append(script)
-    body = (f'<h1 style="font:600 28px system-ui;margin:24px">Probe p{n}</h1>\n'
-            f'<p id="state" style="font:15px system-ui;margin:24px"></p>')
-    return ('<!DOCTYPE html>\n<html lang="en" data-probe="p' + str(n) + '">\n<head>\n' + '\n'.join(head) +
-            '\n</head>\n<body style="font:20px system-ui;margin:24px">\n' + body + '\n</body>\n</html>\n')
+    body = (
+        f'<h1 style="font:600 28px system-ui;margin:24px">Probe p{n}</h1>\n'
+        f'<p id="state" style="font:15px system-ui;margin:24px"></p>'
+    )
+    return (
+        '<!DOCTYPE html>\n<html lang="en" data-probe="p'
+        + str(n)
+        + '">\n<head>\n'
+        + "\n".join(head)
+        + '\n</head>\n<body style="font:20px system-ui;margin:24px">\n'
+        + body
+        + "\n</body>\n</html>\n"
+    )
 
 
 def manifest(n: int, lang: str) -> str:
-    return json.dumps({
-        "name": f"NAME{n}-{lang}",
-        "short_name": f"SHORT{n}-{lang}",
-        "lang": lang,
-        "id": f"./p{n}.html",
-        "start_url": f"./p{n}.html",
-        "scope": "./",
-        "display": "standalone",
-        "background_color": "#6c1826",
-        "theme_color": "#6c1826",
-        "icons": [{"src": "../icons/icon-192.png", "sizes": "192x192", "type": "image/png"}],
-    }, indent=2) + "\n"
+    return (
+        json.dumps(
+            {
+                "name": f"NAME{n}-{lang}",
+                "short_name": f"SHORT{n}-{lang}",
+                "lang": lang,
+                "id": f"./p{n}.html",
+                "start_url": f"./p{n}.html",
+                "scope": "./",
+                "display": "standalone",
+                "background_color": "#6c1826",
+                "theme_color": "#6c1826",
+                "icons": [
+                    {
+                        "src": "../icons/icon-192.png",
+                        "sizes": "192x192",
+                        "type": "image/png",
+                    }
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
+    )
 
 
 def main() -> int:
@@ -184,7 +205,9 @@ def main() -> int:
     for n in PAGES:
         (out / f"p{n}.html").write_text(page(n), encoding="utf-8")
         for lang in ("gu", "en"):
-            (out / f"m{n}-{lang}.webmanifest").write_text(manifest(n, lang), encoding="utf-8")
+            (out / f"m{n}-{lang}.webmanifest").write_text(
+                manifest(n, lang), encoding="utf-8"
+            )
     print(f"probe pages p0..p{max(PAGES)} written to {out}")
     return 0
 
