@@ -192,7 +192,7 @@ takes a name changed after the page has loaded is checked by the iOS agent in th
 
 **Installing.** Safari offers no install prompt, so the page explains it (DESIGN.md contract 4, research §1):
 
-- Safari on iPhone or iPad, not from the Home Screen: a quiet invitation under the search field on the home screen
+- Safari on iPhone or iPad, not from the Home Screen: a quiet invitation under the number box on the home screen
   ("It works offline once it is on your Home Screen"), dismissible (remembered), which opens a sheet with the
   steps, Safari's buttons drawn as inline SVG. The steps follow Safari's `Version/NN` (never the iOS number, which
   Safari 26 freezes at 18_6): 27 and later "Page Menu, then Share", 26 "More (•••), then Share", earlier "the Share
@@ -206,7 +206,7 @@ takes a name changed after the page has loaded is checked by the iOS agent in th
 - A browser that fires `beforeinstallprompt` (Chrome, Edge): the invitation is an Install button.
 - From the Home Screen (`navigator.standalone`, or display-mode standalone or fullscreen), in the apps, from a file:
   nothing.
-- The same sheet is reachable from the settings sheet and from About ("Offline use").
+- The same sheet is reachable from the Settings page and from About ("Offline use").
 
 An iPad in its default desktop mode sends a Mac user agent; it is told by `navigator.maxTouchPoints > 1`.
 
@@ -303,34 +303,65 @@ side in large type, captioned, the Gujarati letters at the right, the sound unde
 small columns (IAST, Hinglish, Gujarati; a long word widens its column rather than break); the cautions ("Easy to get
 wrong"); the word list. With Hinglish chosen the Hinglish column leads, otherwise IAST leads. The title follows the
 interface language (from the JSON); the body is English in every language, and a Gujarati or Hindi interface says so
-under the title. Linked from the home screen in an English interface (a card under the tiles, and the footer), from
-the settings sheet under the script switch (every language), and from About under "Gujarati, Hindi, Hinglish and
+under the title. Linked from the home screen in an English interface (a card under the browse rows), from
+the Settings page under the script switch (every language), and from About under "Gujarati, Hindi, Hinglish and
 English" (every language). Back returns where the reader came from; opened directly, back goes home.
 
-- `#/` home: the invocation printed at the head of the book (`meta.invocation[0]`, in the chosen script), title,
-  search, sections · rāgas · first lines · favourites, continue reading, recently read, preface, about. A section's
-  subtitle (`sections[].sub`) is shown under its title in the sections list and at the head of the section screen. `#/sections`, `#/section/N`, `#/ragas` (by `ragaGroup`, alphabetical in the chosen script, "no rāga" last),
-  `#/raga/NAME`, `#/first` (first lines sorted in the chosen script, letter index), `#/favs`, `#/recent`,
-  `#/about`, `#/front/N` (preface).
-- `#/search?q=…`: as you type (70 ms debounce), Gujarati, Devanagari or Roman (Hinglish, or IAST with its marks or
-  without them: śrī, sri and shri find the same lines); one row per pada, ranked: pada
-  number; first line starts with the query; query at word starts; words in order; all words in the pada; inside a
-  word; then the loose pass ("similar spellings"). Whole aksharas highlighted (`Translit.matchRanges`). A number
-  (any digits) offers that pada. Rāga names matching the query are offered as chips. 50 rows, more on scroll. A long
-  pasted query (a whole verse) is matched on its first 12 words (`YMSearch.MAX_WORDS`), so typing stays responsive.
+**The redesign of December 2026** (DESIGN.md "Redesign": elderly readers, a bottom bar, search that is easy to read).
+Every screen ends in the **bottom bar** (`nav.tabbar`, fixed, `env(safe-area-inset-bottom)` under it): Home,
+Search, Favourites, Settings, each an icon and a word in the interface language (`tabHome` … `tabSettings`), the
+tab of the screen marked (`aria-current="page"`, colour, a bar above it); a pada keeps the tab it was opened from
+(Search or Favourites, else Home). While a field is typed into on a touch screen the bar steps aside
+(`html[data-typing]`), so that on Android it does not ride on the keyboard. In landscape it is 52 px, the icon beside
+the word. The top bar is light, with a labelled Back button (`.ib.back`, the word "Back" beside the arrow); the strip
+under the status bar (the safe-area inset only) keeps the dark colour the hosts expect there. The four tab screens
+have no Back button: the bar is their way out. Every control is at least 48×48 px; no icon stands without its word.
+
+- `#/` Home: the lotus, the invocation printed at the head of the book (`meta.invocation[0]`), the title; **Go to pada
+  number** (`#goto`, `inputmode="numeric"`: Enter or Open opens the pada at once; Gujarati and Devanagari digits and
+  a/b are read; a number not in the book says which numbers there are); the install invitation (web); Continue
+  reading; three recent padas and See all; **Browse**: Sections, Ragas, Poets, First lines (with their counts); the
+  guide in an English interface; Preface and About as plain links at the foot. A section's subtitle
+  (`sections[].sub`) is shown under its title in the sections list and at the head of the section screen.
+  `#/sections`, `#/section/N`, `#/ragas` (by `ragaGroup`, alphabetical in the chosen script, "no rāga" last),
+  `#/raga/NAME`, `#/poets` (alphabetical in the chosen letters, "Poet not named" last), `#/poet/NAME`, `#/first`
+  (first lines sorted in the chosen script, letter index), `#/favs`, `#/recent`, `#/settings`, `#/about`, `#/front/N`
+  (preface).
+- List rows (`padRow`): the pada number in a fixed column (`.no`), the first line as the title (`.fl`), one small line
+  (`.mt`) with section · raga · poet, leaving out what the list itself is (a raga's page has no raga in it, a poet's no
+  poet); nothing for a poet the book does not name.
+- `#/search?q=…[&by=POET]`: the Search tab focuses the field inside the tap (the phone's keyboard opens); Back to the
+  results keeps it closed. As you type (70 ms debounce), Gujarati, Devanagari or Roman (Hinglish, or IAST with its
+  marks or without them: śrī, sri and shri find the same lines); the engine ranks as before: pada number; first line
+  starts with the query; query at word starts; words in order; all words in the pada; inside a word; then the loose
+  pass. What is shown: before typing, the **recent searches** (`ym.searches.v1`, eight, kept when a result is opened,
+  Enter is pressed or a recent one is tapped; a button clears them) and examples; then a **Poet** group (poets whose
+  name starts with the query, "N padas", and two chips: All padas · Only padas by NAME, which narrows the results,
+  `by=`), a **Raga** group, the count, and the rows under plain headings: **Pada number**, **In the first line**,
+  **Inside the pada**, **Similar spellings** (in that order, the engine's order within each). Each row is one pada:
+  its number, its first line as the title (the match marked, shown whole when the match is in it), the small line, and
+  only when the match is not in the first line one matched line (`.ex`, the match marked, two lines at most). A
+  number with no pada says which numbers there are; no results says so with the query, three things to try, the
+  first lines, and examples. 50 rows, more on scroll; Back from a pada draws as many rows again (`history.state.n`)
+  and returns to the same place. A long pasted query (a whole verse) is matched on its first 12 words
+  (`YMSearch.MAX_WORDS`).
 - `#/pad/ID`: the reader. A pada id that occurs twice in the data gets `~2` on its second occurrence
   (`#/pad/229~2`); favourites and recents use the same key. Heading, label and title as printed, converted to the
-  chosen script; section and printed page; stanzas with indented continuation lines and a hanging indent for wrapped
-  lines; daṇḍa and verse number never separated from the word before them; optional second script under each line;
-  six text sizes, 17–30 px (Hinglish and IAST 0.93 of that); light / sepia / night themes; favourite; previous / next (buttons, horizontal swipe, arrow keys;
-  these replace the history entry, so back returns to the list); keep-screen-on; share; report a mistake. Opened
-  from search (`?hl=`), the matches are highlighted and the first is scrolled into view.
+  chosen script; one small line: section · raga · poet (each a link to its list) · printed page; under it three
+  labelled buttons, **Favourite** (`aria-pressed`), **Share**, **Text size** (a sheet with the size control and a way
+  to all settings); stanzas with indented continuation lines and a hanging indent for wrapped lines; daṇḍa and verse
+  number never separated from the word before them; optional second script under each line; six text sizes,
+  19–34 px (24 px by default; Hinglish and IAST 0.93 of that); light / sepia / night themes; previous / next (large
+  buttons at the end, horizontal swipe, arrow keys; these replace the history entry, so back returns to the list);
+  keep-screen-on; share as text or image; report a mistake. Opened from search (`?hl=`), the matches are highlighted
+  and the first is scrolled into view.
+- `#/settings` (a page of the bottom bar, not a sheet): Read in (the four renderings, the line under it, the guide),
+  Text size (Smaller / Larger with their words, six dots, a sample line at the reading size), Colours, Also show under
+  each line, Keep screen on, the offline copy on the web, Preface and About.
 - Text size scales the whole interface, not only the reader: every interface font size is `calc(N px * var(--ui))`,
-  with `--ui` = size ÷ 21 px (1 at the default step, which looks exactly as before; 1.43 at the largest; never below
-  0.9). The Android host pins the WebView's text zoom to 100 %, so this is the only way to get larger text in the
-  app. On a phone narrower than 440 px the share actions (sizes above the default) and the home tiles (the two
-  largest sizes) go to one column; under 375 px the bar title and the script switches grow to 1.2× at most, so the
-  pada number and "Hinglish" stay whole beside 44 px buttons.
+  with `--ui` = size ÷ 24 px (1 at the default step; 1.42 at the largest; never below 0.9). The Android host pins the
+  WebView's text zoom to 100 %, so this is the only way to get larger text in the app. Tab words, the pada's three
+  buttons and the Back button grow less (to 1.05–1.25×) so that they stay whole at 320 px.
 - Theme: until the reader picks one, the app follows the phone's dark mode (`prefers-color-scheme`, also when it
   changes while the app is open) and tells the host through `setTheme`; `js/boot.js` decides before the first paint,
   so there is no light frame. A pick in the settings (`themeChosen` in the prefs) wins from then on. Prefs saved by
@@ -572,8 +603,8 @@ First contentful paint (the splash) 56–64 ms, first screen rendered from the d
 
 ## Known limits
 
-- The clear button in the search field and the suggestion chips are now 44 px at every size (they were 40 px at
-  the default size and below).
+- Every control is 48 px or more at every size since the redesign (the clear button in the search field 52 px, the
+  chips 48 px).
 - "Android 13 or later" is read from the WebView's user agent (`Android NN`); a host that rewrites the user agent
   would get the page's own "Copied" message as well.
 - Nothing has run on a real Android WebView here: the tests use desktop Chromium (with touch emulation). The CSS

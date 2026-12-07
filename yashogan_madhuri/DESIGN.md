@@ -78,6 +78,9 @@ All text is Gujarati script exactly as printed. UTF-8, NFC.
       "ragaGroup": "ભૈરવ",             // the name under which the rāga is listed for browsing (variant spellings
                                       // and tāla suffixes of one rāga share a group); "" when there is no rāga
       "title": "",                    // heading text that is not a rāga (e.g. "માહાત્મ્ય વધાઈ", "વિનંતી"); usually ""
+      "poet": "રસિકદાસ",              // the poet as the pada's own signature (chhāp) or printed credit names them, in
+                                      // Gujarati; "" when the book names no one or the reading is doubtful
+                                      // (data/poets.json, tools/poets.py; see "Poets" below)
       "page": 3,                      // printed page on which the pada begins
       "first": "શ્રી વલ્લભ નામ રટુ રસના નિત્ય રહો સૂરત જીય આઠો યામ",   // first verse line without its closing daṇḍa
       "body": [                       // blocks in reading order
@@ -457,3 +460,43 @@ makes the text larger.
    script, colours, keep the screen on, the offline copy; About and Preface. Text size stays one tap away on the pada
    screen (“Text size” opens a small sheet with the same control).
 7. **Poets** (a later request of the owner): see “Poets” below.
+
+### Poets
+
+The owner asked that a reader can find kirtans by whose creation they are: the poet, recognised by the signature
+(chhāp, છાપ) in the last stanza. Nothing in the book's data named poets before (the printed index gives first lines,
+numbers and pages only), so the attribution was made from the text itself, by these rules:
+
+- **Only the book.** A poet is the name in the pada's own signature, or in a credit printed with it ("રચયિતા …",
+  "(… કૃત)", "આ પદ … કૃત છે"). No outside knowledge: a pada signed only "દાસ" (a servant), or not signed, has no
+  poet, whoever tradition says wrote it, and a signature is not turned into the person tradition gives it to
+  (“રસિક” is listed as રસિકદાસ, not as anyone else).
+- **Certain or nothing.** A name that is also an ordinary word or a name of the Lord (રસિક, ગોવિંદ, માધવ, પદ્મનાભ,
+  પરમાનંદ, દ્વારકેશ, ગિરિધર, દાસી, દયા) is taken only where the book prints it in quotes or in a signature formula it
+  also prints quoted; otherwise the pada is listed as doubtful and gets no poet in the app.
+- **Forms merged only on the book's own evidence**: spelling variants of one name (સગુણદાસ/સગુનદાસ,
+  દ્વારકેશ/દ્વારકેસ, છીતસ્વામી/છિતસ્વામિ, માનિકચંદ/માનેકચંદ, માધોદાસ/માધૌદાસ/માધવદાસ, હરજીવન/હરિજીવન), and the forms
+  with દાસ or જન where the book itself shows them as one signature (it prints one pada twice, once signed દાસરસિક,
+  once રસિકદાસ; it splits ‘ગોવિંદ’ દાસ in the run of padas signed ‘ગોવિંદ’). Not merged where it does not: રસિક is
+  not joined to anyone else, સૂર stays apart from સૂરદાસ, ગોપાલ from ગોપાલદાસ, માધવ from માધોદાસ, દયા from દયારામ.
+- **A name is a signature**, not an identified person: two padas with one name may be by two people of that name.
+- **The text is not touched.** `data/poets.json` holds the rules (the forms of each signature as regular expressions
+  over the closing lines, the credits, the vetoes and the doubtful cases with their reasons); `tools/poets.py` applies
+  them and `tools/build_data.py` writes the result into `pads[].poet`. A test (`node web/test/run.js`) checks that
+  every poet's page lists exactly the padas with that poet, that search finds a poet by name in Gujarati, Hindi and
+  English letters, and that a pada without a poet shows no empty label; the build checks that no letter of the
+  text changed.
+- **Checked twice.** The closing stanza of every pada was read once to write the rules; `python3 tools/poets.py
+  --candidates` is the second, separate pass (every quoted word, every word ending in દાસ and every known name in
+  another place in the closing lines of the padas left without a poet; every evidence line checked to be a closing
+  line holding the name), and `--review FILE` writes the review for the owner: every poet with the number of padas,
+  examples and the evidence line of every pada, the doubtful cases with the reason, and the padas with no poet.
+
+Result (2026-12-07): 49 poets; 466 padas with a poet, 258 without, 82 of them doubtful. The word in the interface is
+**કવિ / कवि / Poets**, not રચયિતા: a Pushtimarg reader speaks of the *aṣṭachāpa kavi* (અષ્ટછાપ કવિ), the poets whose
+*chāp* closes the kirtans, so કવિ is the word that goes with the signature; રચયિતા (author, composer) is the book's
+own word only in its printed credit lines. In the app: a Poets row on Home beside Sections, Ragas and First lines;
+`#/poets` (alphabetical in the chosen letters, with the count, "Poet not named" last) and `#/poet/NAME`; the poet in
+the small heading line of a pada (section · raga · poet) and in the small line of every list and search row; search
+offers a poet whose name matches the query first ("Poet · N padas") and a chip that narrows the results to that
+poet (`#/search?q=…&by=NAME`).

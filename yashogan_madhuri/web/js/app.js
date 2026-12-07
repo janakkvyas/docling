@@ -478,6 +478,10 @@
 
   function go(hash, opts) {
     opts = opts || {};
+    if (!opts.replace && !firstRender && !sheet) {
+      clearTimeout(scrollTimer);
+      saveScroll();
+    }
     if (opts.replace) {
       replacing = true;
       location.replace(hash);
@@ -575,16 +579,22 @@
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveScroll(); });
 
+  // The late scrolls (after the fonts, 120 ms) apply only while the same screen is shown: a screen left meanwhile
+  // (Back to a list, then at once a pada) must not be pulled back to the list's place.
+  var restoreSeq = 0;
   function restoreScroll(y) {
     window.scrollTo(0, y);
     var userMoved = false;
+    var seq = ++restoreSeq;
+    var hash = location.hash;
     var mark = function () { userMoved = true; };
+    var still = function () { return !userMoved && seq === restoreSeq && location.hash === hash; };
     window.addEventListener('touchstart', mark, { once: true, passive: true });
     window.addEventListener('wheel', mark, { once: true, passive: true });
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function () { if (!userMoved) window.scrollTo(0, y); });
+      document.fonts.ready.then(function () { if (still()) window.scrollTo(0, y); });
     }
-    setTimeout(function () { if (!userMoved && Math.abs(window.pageYOffset - y) > 2) window.scrollTo(0, y); }, 120);
+    setTimeout(function () { if (still() && Math.abs(window.pageYOffset - y) > 2) window.scrollTo(0, y); }, 120);
   }
 
   /* ---- theme, script, size ------------------------------------------------------------------------------ */
@@ -1479,7 +1489,8 @@
         if (row.li === fi && hitLn) first = markedLine(hitLn, true);
         else if (hitLn) ex = markedLine(hitLn, false);
       }
-      out += padRow(row.pi, { html: first, hl: q.number === null ? q.text : '', section: true, ex: ex });
+      // a first line that holds the match is shown whole, so that the marked words are never cut off
+      out += padRow(row.pi, { html: first, hl: q.number === null ? q.text : '', section: true, ex: ex, noClamp: row.li === fi && q.number === null });
     }
     return out;
   }
@@ -1643,6 +1654,7 @@
   var keepAnchor = null;
   function render() {
     clearTimeout(searchTimer);
+    restoreSeq++;
     placeAnchor = null;
     route = parseRoute();
     renderedHash = location.hash;
@@ -1669,7 +1681,8 @@
     }
     if (r.name !== 'pad') setKeepOn(false);
     var tab = tabOf(r);
-    if (r.name !== 'pad') lastTab = tab;
+    // a pada keeps the tab it was opened from: Search or Favourites, else Home
+    if (r.name !== 'pad') lastTab = tab === 'settings' ? 'home' : tab;
     app.innerHTML = v.html + tabbar(tab);
     document.title = v.title;
     var handled = v.after ? v.after() : false;
@@ -2584,6 +2597,15 @@
     toast(on ? t('favAdded') : t('favRemoved'));
   }
 
+  // Leaving a screen by a link keeps its place now, not 300 ms later (the scroll handler's pace), so that Back finds
+  // the same row (a reader who scrolls and taps at once)
+  document.addEventListener('click', function (e) {
+    var link = e.target && e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (link && !sheet) {
+      clearTimeout(scrollTimer);
+      saveScroll();
+    }
+  }, true);
   document.addEventListener('click', function (e) {
     // a search result opened: keep the query among the recent searches
     var res = e.target && e.target.closest ? e.target.closest('#results a.row') : null;

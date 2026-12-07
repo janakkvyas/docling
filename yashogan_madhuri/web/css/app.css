@@ -209,7 +209,8 @@ html:not([data-kb]) :focus { outline: none; }
    the bar would sit on the keyboard over the results */
 html[data-typing] .tabbar { display: none; }
 @media (max-width: 359px) {
-  .tab span { font-size: calc(13.5px * min(var(--ui, 1), 1.05)); }
+  .tab { padding-left: 0; padding-right: 0; }
+  .tab span { font-size: 13px; letter-spacing: -0.2px; }
 }
 /* a phone turned on its side: a lower bar, the icon beside the word (Apple HIG, tab bars) */
 @media (orientation: landscape) and (max-height: 520px) {
@@ -368,7 +369,7 @@ html[data-typing] .tabbar { display: none; }
 /* Favourite, Share, Text size: three labelled buttons under the heading */
 .tools { display: flex; justify-content: center; margin: 14px -5px 0; }
 .tl { flex: 1 1 0; min-width: 0; max-width: 150px; margin: 0 5px; min-height: 64px; padding: 6px 4px; border-radius: 16px; border: 1px solid var(--rule-2); background: var(--card); color: var(--maroon); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(15.5px * min(var(--ui, 1), 1.2)); font-weight: 700; line-height: 1.25; text-align: center; }
-.tl > span:last-child { display: block; max-width: 100%; margin-top: 4px; overflow-wrap: break-word; word-wrap: break-word; }
+.tl > span:last-child { display: block; max-width: 100%; margin-top: 4px; }
 .tl:active { background: var(--press); }
 .tl[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: var(--on-accent); }
 .tl[aria-pressed="true"] .ico { fill: currentColor; }
@@ -563,12 +564,17 @@ textarea.note { width: 100%; min-height: 96px; margin-top: 10px; padding: 12px; 
   .row { padding-left: 10px; padding-right: 10px; }
   .row .no { margin-right: 10px; }
   .goto .btn { min-width: 84px; padding: 0 14px; }
+  .tools { margin-left: -3px; margin-right: -3px; }
+  .tl { margin: 0 3px; font-size: 14.5px; }
 }
 /* larger sizes on a narrow phone: the share actions (from the first step above the default, html.ui-m) in one
    column; the pada's three buttons a little closer */
 @media (max-width: 439px) {
   .ui-m .actions { grid-template-columns: minmax(0, 1fr); }
-  .ui-l .tl { font-size: calc(15px * min(var(--ui, 1), 1.1)); }
+  .ui-l .tl { font-size: calc(15px * min(var(--ui, 1), 1.05)); }
+}
+@media (max-width: 359px) {
+  .ui-m .tl, .ui-l .tl { font-size: 14px; letter-spacing: -0.1px; }
 }
 /* the two largest sizes on a small phone (under 375 px): the bar keeps room for the pada number beside the Back
    button, and a segment label such as "Hinglish" (one word) stays inside half of the page */

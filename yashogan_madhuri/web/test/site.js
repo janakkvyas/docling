@@ -443,7 +443,7 @@ async function siteTests(c) {
         await page.waitForTimeout(3000);
         const s4 = await state();
         const v3 = await page.evaluate(() => !!window.__V3);
-        await page.click('[data-act="open-search"]');
+        await page.click('.tab[data-v="search"]');
         await page.fill('#q', 'shri vallabh');
         const found = await page.waitForSelector('#rlist .row', { timeout: 10000 }).then(() => true, () => false);
         check('[webkit update] a half-deployed version (a file missing) is refused: the version in use stays whole, no notice, search works',
@@ -514,7 +514,7 @@ async function siteTests(c) {
       await page.click('.bar [data-act="back"]');
       await page.waitForSelector('.hero');
       check('[webkit iPhone] sections → section → pada and back with the bar\'s own button to home', /#\/pad\//.test(onPad));
-      await page.click('[data-act="open-search"]');
+      await page.click('.tab[data-v="search"]');
       const focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
       await page.fill('#q', 'shri vallabh');
       await page.waitForSelector('#rlist .row');
@@ -523,12 +523,12 @@ async function siteTests(c) {
       await page.click('#rlist .row >> nth=0');
       await page.waitForSelector('#reader mark');
       check('[webkit iPhone] a result opens the pada with the match highlighted', true);
-      await page.click('.bar [data-act="fav"]');
-      await page.click('.bar [data-act="share"]');
+      await page.click('.tools [data-act="fav"]');
+      await page.click('.tools [data-act="share"]');
       await page.click('.sheet [data-act="share-text"]');
       const s1 = await page.evaluate(() => window.__shares[0]);
       check('[webkit iPhone] share as text: navigator.share with the pada text, inside the tap', !!s1 && /યશોગાન/.test(s1.text) && s1.active !== false && !s1.files.length, s1 && JSON.stringify({ active: s1.active, len: s1.text.length }));
-      await page.click('.bar [data-act="share"]');
+      await page.click('.tools [data-act="share"]');
       await page.click('.sheet [data-act="copy"]');
       await page.waitForSelector('.toast');
       const c1 = await page.evaluate(() => window.__clip[0]);
@@ -563,7 +563,7 @@ async function siteTests(c) {
         early.shares === 3 && early.downloads === 0 && /…$/.test(early.toast), JSON.stringify(early));
       await page.evaluate(() => window.onAndroidBack());
       // theme-color follows the theme
-      await page.click('.bar [data-act="settings"]');
+      await openSettings(page);
       await page.click('[data-act="set-theme"][data-v="dark"]');
       const tc = await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
       await page.click('[data-act="set-theme"][data-v="sepia"]');
@@ -595,8 +595,8 @@ async function siteTests(c) {
       const { page } = P;
       await open(page, base);
       const inv = await page.locator('#invite').count();
-      await page.click('.hero [data-act="settings"]');
-      const inSettings = await page.locator('.sheet [data-act="install"]').count();
+      await openSettings(page);
+      const inSettings = await page.locator('.settings [data-act="install"]').count();
       await page.evaluate(() => window.onAndroidBack());
       await page.goto(base + '#/about');
       await page.waitForSelector('.prose');
@@ -606,7 +606,9 @@ async function siteTests(c) {
       for (const h of ['#/sections', '#/section/' + encodeURIComponent(D.sectionIds[1] || D.sectionIds[0]), '#/ragas', '#/raga/' + encodeURIComponent(D.ragaNames[1] || D.ragaNames[0]), '#/first', '#/favs', '#/recent', '#/about', '#/front/0', '#/search', '#/pad/' + encodeURIComponent(D.uids[3]), '#/pad/nosuch']) {
         await page.goto(base + h);
         await page.waitForSelector('#app .bar');
-        if (!(await page.locator('.bar [data-act="back"]').count())) noBack.push(h);
+        // the tab screens (Favourites, Search) are left by the bottom bar, every other screen by its own Back button
+        const tabRoot = (h === '#/favs' || h === '#/search') && (await page.locator('#app .tabbar .tab').count()) === 4;
+        if (!tabRoot && !(await page.locator('.bar [data-act="back"]').count())) noBack.push(h);
       }
       // opened straight on a pada (no history): back goes up to its section, then to the sections, then home
       await page.goto('about:blank');
@@ -618,7 +620,7 @@ async function siteTests(c) {
         await page.waitForTimeout(60);
         ups.push(await page.evaluate(() => location.hash));
       }
-      check('[webkit standalone] every screen has its own back button; up from a pada reaches home', !noBack.length && /^#\/section\//.test(ups[0]) && ups[1] === '#/sections' && ups[2] === '#/',
+      check('[webkit standalone] every screen has its own Back button (the tab screens the bottom bar); up from a pada reaches home', !noBack.length && /^#\/section\//.test(ups[0]) && ups[1] === '#/sections' && ups[2] === '#/',
         noBack.join(' ') + ' ' + ups.join(' > '));
       await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
       await page.click('.r-actions [data-act="share-image"]');
@@ -677,8 +679,8 @@ async function siteTests(c) {
         }
         await page.evaluate(() => window.onAndroidBack());
         // the same instruction from the settings sheet and About
-        await page.click('.hero [data-act="settings"]');
-        if (!(await page.locator('.sheet [data-act="install"]').count())) bad.push(name + ': not in settings');
+        await openSettings(page);
+        if (!(await page.locator('.settings [data-act="install"]').count())) bad.push(name + ': not in settings');
         await page.evaluate(() => window.onAndroidBack());
         await page.goto(base + '#/about');
         await page.waitForSelector('.prose');
@@ -724,13 +726,13 @@ async function siteTests(c) {
             await page.waitForTimeout(240);
             faults.push(...(await layoutFaults(page, lab + 'install sheet')));
             await page.evaluate(() => window.onAndroidBack());
-            await page.click('.hero [data-act="settings"]');
+            await openSettings(page);
             await page.waitForTimeout(240);
             faults.push(...(await layoutFaults(page, lab + 'settings sheet')));
             await page.evaluate(() => window.onAndroidBack());
             screens += 2;
             // the search field: 16 px or more, and focusing it does not zoom the page
-            await page.click('[data-act="open-search"]');
+            await page.click('.tab[data-v="search"]');
             await page.waitForSelector('#q');
             const z = await page.evaluate(() => ({ fs: parseFloat(getComputedStyle(document.getElementById('q')).fontSize), scale: window.visualViewport ? window.visualViewport.scale : 1, focus: document.activeElement.id }));
             if (z.fs < 16 || Math.abs(z.scale - 1) > 0.001 || z.focus !== 'q') zoom.push(lab + JSON.stringify(z));
@@ -745,7 +747,7 @@ async function siteTests(c) {
       await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
       await page.waitForSelector('#reader');
       const f2 = [];
-      await page.click('.bar [data-act="share"]');
+      await page.click('.tools [data-act="share"]');
       await page.waitForTimeout(240);
       f2.push(...(await layoutFaults(page, '320 share sheet')));
       await page.click('.sheet [data-act="share-image"]');
@@ -803,11 +805,11 @@ async function siteTests(c) {
       await page.click('.r-actions [data-act="share-image"]');
       await page.waitForSelector('#cardimg', { timeout: 30000 });
       await shotPage(page, SCREENS, 'ios-image-sheet-en-' + theme);
-      await page.click('.sheet [data-act="close-sheet"] >> nth=0');
-      await page.click('.bar [data-act="share"]');
+      await closeSheet(page);
+      await page.click('.tools [data-act="share"]');
       await shotPage(page, SCREENS, 'ios-share-sheet-en-' + theme);
       await page.evaluate(() => window.onAndroidBack());
-      await page.click('.hero [data-act="settings"]').catch(() => null);
+      await openSettings(page).catch(() => null);
       await P.ctx.close();
     }
   } catch (e) {
@@ -1034,15 +1036,15 @@ async function homeScreenNames(c, browser, origin, built, srv, allLogs) {
       await P.page.click('.sheet [data-act="welcome"][data-v="en"]');
       await P.page.waitForFunction(() => !document.querySelector('.sheet.welcome'), null, { timeout: 5000 }).catch(() => null);
       seen.push(['en', await names(P.page)]);
-      await P.page.click('[data-act="settings"]');
-      await P.page.click('.sheet [data-act="set-script"][data-v="gu"]');
+      await openSettings(P.page);
+      await P.page.click('.settings [data-act="set-script"][data-v="gu"]');
       seen.push(['gu', await names(P.page)]);
-      await P.page.click('.sheet [data-act="set-script"][data-v="hi"]');
+      await P.page.click('.settings [data-act="set-script"][data-v="hi"]');
       seen.push(['hi', await names(P.page)]);
-      await P.page.click('.sheet [data-act="set-script"][data-v="ia"]');
+      await P.page.click('.settings [data-act="set-script"][data-v="ia"]');
       seen.push(['ia', await names(P.page)]);
-      await P.page.click('.sheet [data-act="set-script"][data-v="hi"]');
-      await P.page.click('.sheet [data-act="close-sheet"]');
+      await P.page.click('.settings [data-act="set-script"][data-v="hi"]');
+      await closeSheet(P.page);
       await P.page.reload();
       await P.page.waitForSelector('.hero');
       seen.push(['hi', await P.page.evaluate(() => window.__early)]);
@@ -1135,6 +1137,28 @@ async function workerRoutes(c, dir) {
     !bad.length, JSON.stringify(bad));
 }
 
+// Settings are a page of the bottom bar since the redesign (DESIGN.md "Redesign"), no longer a sheet behind "Aa":
+// these open it from wherever a test is and come back, so a test reads as before.
+async function openSettings(page) {
+  if (await page.locator('.sheet').count()) await page.evaluate(() => window.onAndroidBack());
+  if (!(await page.locator('.page.settings').count())) {
+    await page.click('.tab[data-v="settings"]');
+    await page.waitForSelector('.page.settings [data-act="set-script"]');
+  }
+}
+// A sheet's close button, or back from the settings page to the screen it was opened from
+async function closeSheet(page) {
+  if (await page.locator('.sheet').count()) return page.click('.sheet [data-act="close-sheet"] >> nth=0');
+  if (await page.locator('.page.settings').count()) {
+    await page.evaluate(() => new Promise((res) => {
+      window.addEventListener('hashchange', function f() { window.removeEventListener('hashchange', f); setTimeout(res, 0); });
+      history.back();
+    }));
+    await page.waitForSelector('#app .bar, #app .hero');
+  }
+  return null;
+}
+
 async function newSitePage(browser, ctxOpts, origin, opts) {
   const ctx = await browser.newContext(Object.assign({}, ctxOpts));
   // a reader who has used the app before (saved settings, '{}' when none are saved; see RETURNING in run.js):
@@ -1187,4 +1211,4 @@ async function shotPage(page, dir, name) {
   log.shooting = false;
 }
 
-module.exports = { serveSite, fetchRaw, parseHeaders, envUnit, siteTests, sameVersionTest, homeScreenNames, workerRoutes, newSitePage, UA, MIME };
+module.exports = { openSettings, closeSheet, serveSite, fetchRaw, parseHeaders, envUnit, siteTests, sameVersionTest, homeScreenNames, workerRoutes, newSitePage, UA, MIME };

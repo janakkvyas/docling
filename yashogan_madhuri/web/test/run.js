@@ -23,6 +23,7 @@ const http = require('http');
 const zlib = require('zlib');
 const { chromium, webkit, devices } = require('playwright');
 const Site = require('./site.js');
+const { openSettings, closeSheet } = Site;
 
 const WEB = path.resolve(__dirname, '..');
 const ROOT = path.resolve(WEB, '..');
@@ -33,6 +34,8 @@ const SITE_ONLY = process.argv.includes('--site-only');
 const ENGLISH_ONLY = process.argv.includes('--english-only');
 const WELCOME_ONLY = process.argv.includes('--welcome-only');
 const MESSAGES_ONLY = process.argv.includes('--messages-only');
+const REDESIGN_ONLY = process.argv.includes('--redesign-only');
+const FLOWS_ONLY = process.argv.includes('--flows-only');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
 
@@ -311,10 +314,10 @@ async function flows(browser, mode, base, origin) {
   // script switching in the reader
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[0]));
   if (shots) await shot(page, 'phone-pad-gu-light');
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   if (shots) await shot(page, 'phone-sheet-settings-gu-light');
   await page.click('[data-act="set-script"][data-v="hi"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
   const hiFirst = clean(await page.locator('#reader .pad-body [data-li]').first().innerText());
   check(tag + 'script switch to Hindi converts the text', hiFirst === clean(T.toDevanagari(bodyLines[0][0].t)), hiFirst);
   check(tag + 'interface follows the script (Hindi)', (await page.locator('.bar .ttl span').innerText()).startsWith('पद'));
@@ -324,9 +327,9 @@ async function flows(browser, mode, base, origin) {
     check(tag + 'every pada renders in Hindi', !swHi.fails.length, swHi.fails.slice(0, 5).join('; '));
   }
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[0]));
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-script"][data-v="en"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
   const enFirst = clean(await page.locator('#reader .pad-body [data-li]').first().innerText());
   check(tag + 'script switch to Hinglish converts the text', enFirst === clean(T.toRoman(bodyLines[0][0].t)), enFirst);
   check(tag + 'interface follows the script (English)', (await page.locator('.bar .ttl span').innerText()).startsWith('Pada'));
@@ -336,9 +339,9 @@ async function flows(browser, mode, base, origin) {
     check(tag + 'every pada renders in Hinglish', !swEn.fails.length, swEn.fails.slice(0, 5).join('; '));
   }
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[0]));
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-script"][data-v="ia"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
   const iaFirst = clean(await page.locator('#reader .pad-body [data-li]').first().innerText());
   check(tag + 'script switch to English (IAST) converts the text, unchanged and lower case', iaFirst === clean(T.toIAST(bodyLines[0][0].t)), iaFirst);
   check(tag + 'interface follows the script (English for IAST)', (await page.locator('.bar .ttl span').innerText()).startsWith('Pada'));
@@ -350,16 +353,16 @@ async function flows(browser, mode, base, origin) {
 
   // second script under each line
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[mid]));
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-second"][data-v="gu"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
   const n2 = await page.locator('#reader .ln2').count();
   check(tag + 'second script shown under each line', n2 === bodyLines[mid].length, n2 + ' / ' + bodyLines[mid].length);
   if (shots) await shot(page, 'phone-pad-en-second-gu-light');
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-second"][data-v=""]');
   await page.click('[data-act="set-script"][data-v="gu"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
 
   // search in three scripts, spelling variants, numbers, highlights
   const target = 0;
@@ -374,7 +377,7 @@ async function flows(browser, mode, base, origin) {
   const lat = [];
   for (const [sc, q] of searchCases) {
     await hashTo(page, '#/');
-    await page.click('[data-act="open-search"]');
+    await page.click('.tab[data-v="search"]');
     const focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
     if (sc === 'gu') check(tag + 'search field is focused when opened', focused === 'q');
     await page.fill('#q', '');
@@ -434,15 +437,15 @@ async function flows(browser, mode, base, origin) {
   // favourites and settings persist across reload
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[mid]));
   await page.click('[data-act="fav"]');
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-theme"][data-v="sepia"]');
   await page.click('[data-act="size"][data-v="1"]');
   await page.click('[data-act="keep-on"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
   await page.reload();
   await page.waitForSelector('#reader');
   const st = await page.evaluate(() => ({ cls: document.documentElement.className, rs: document.documentElement.style.getPropertyValue('--rs'), fav: document.querySelector('[data-act="fav"]').getAttribute('aria-pressed') }));
-  check(tag + 'theme, size and favourite survive a reload', /(^| )t-sepia( |$)/.test(st.cls) && st.rs === '23.5px' && st.fav === 'true', st);
+  check(tag + 'theme, size and favourite survive a reload', /(^| )t-sepia( |$)/.test(st.cls) && st.rs === '27px' && st.fav === 'true', st);
   const calls = await page.evaluate(() => window.__calls.map((c) => c.fn + ':' + JSON.stringify(c.args)));
   check(tag + 'AndroidBridge.setTheme and setKeepScreenOn called', calls.includes('setTheme:["sepia"]') && calls.includes('setKeepScreenOn:[true]'), calls.filter((c) => !c.startsWith('setCanGoBack')).slice(-4).join(' '));
   await hashTo(page, '#/favs');
@@ -453,11 +456,11 @@ async function flows(browser, mode, base, origin) {
   await hashTo(page, '#/recent');
   check(tag + 'recently read lists opened padas', (await page.locator('.list .row').count()) >= 2);
   if (shots) await shot(page, 'phone-recent-sepia');
-  await page.click('[data-act="settings"]');
+  await openSettings(page);
   await page.click('[data-act="set-theme"][data-v="light"]');
   await page.click('[data-act="size"][data-v="-1"]');
   await page.click('[data-act="keep-on"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
 
   // reader scroll position survives a reload at the same route
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[longest]));
@@ -634,12 +637,12 @@ async function runQuery(page, q) {
 async function setScript(page, sc) {
   const cur = await page.evaluate(() => document.body.className);
   if (cur === 's-' + sc) return;
-  await page.click('[data-act="settings"]').catch(async () => {
+  await openSettings(page).catch(async () => {
     await hashTo(page, '#/');
-    await page.click('[data-act="settings"]');
+    await openSettings(page);
   });
   await page.click('[data-act="set-script"][data-v="' + sc + '"]');
-  await page.click('.sheet [data-act="close-sheet"]');
+  await closeSheet(page);
 }
 
 /* ---- themes × scripts screenshots, desktop, robustness ------------------------------------------------ */
@@ -664,7 +667,7 @@ async function gallery(browser, base, origin) {
     }
     await setPrefs(page, base, { script: 'gu', theme, size: 2 });
     await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
-    await page.click('[data-act="settings"]');
+    await openSettings(page);
     await shot(page, 'theme-' + theme + '-settings-gu');
   }
   for (const s of [0, SIZE_MAX]) {
@@ -798,7 +801,7 @@ async function regressions(browser, mode, base, origin) {
 
   // 3. typing and going back within the search debounce rewrote the home entry into a search address
   await hashTo(page, '#/');
-  await page.tap('.search-cta');
+  await page.tap('.tab[data-v="search"]');
   await page.waitForSelector('#q');
   await page.evaluate(() => { const i = document.getElementById('q'); i.value = 'val'; i.dispatchEvent(new Event('input')); window.onAndroidBack(); });
   await page.waitForTimeout(300);
@@ -825,7 +828,7 @@ async function regressions(browser, mode, base, origin) {
   check(tag + 'rotation keeps the line at the top of the reader', before === land && land === back, [before, land, back].join(' → '));
 
   // 5. focus rings: none on a tapped control, visible after keyboard navigation (WebView < 86 lacks :focus-visible)
-  await page.tap('.bar [data-act="settings"]');
+  await page.tap('[data-act="textsize"]');
   await page.tap('.sheet [data-act="size"][data-v="1"]');
   const tapRing = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
   await page.keyboard.press('Tab');
@@ -841,8 +844,8 @@ async function regressions(browser, mode, base, origin) {
     const gate = new Promise((r) => { release = r; });
     await c2.page.route('**/data/keys.js', async (route) => { await gate; await route.continue(); });
     await c2.page.goto(base + '#/', { waitUntil: 'domcontentloaded' });
-    await c2.page.waitForSelector('.search-cta');
-    await c2.page.tap('.search-cta');
+    await c2.page.waitForSelector('.tab[data-v="search"]');
+    await c2.page.tap('.tab[data-v="search"]');
     await c2.page.fill('#q', 'shri vallabh');
     await c2.page.waitForSelector('#searchwait', { timeout: 3000 }).catch(() => null);
     const waiting = await c2.page.locator('#searchwait').count();
@@ -905,7 +908,7 @@ async function regressions(browser, mode, base, origin) {
 const SIZE_MAX = 5; // the sixth reading step (js/app.js SIZE_STEPS)
 
 // Layout faults on the screen shown: text cut off inside its box, boxes of one row / bar / grid overlapping, touch
-// targets under 44 px, horizontal scrolling. Ellipsis on purpose (bar subtitles, two-line clamps) is not a fault;
+// targets under 48 px, horizontal scrolling. Ellipsis on purpose (bar subtitles, two-line clamps) is not a fault;
 // the bar's main title on a pada screen (the pada number) must be whole.
 async function layoutFaults(page, label) {
   return page.evaluate((lab) => {
@@ -913,7 +916,7 @@ async function layoutFaults(page, label) {
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
     const name = (e) => (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : e.tagName.toLowerCase()) + ' "' + (e.textContent || '').trim().slice(0, 16) + '"';
     if (document.documentElement.scrollWidth > window.innerWidth || document.body.scrollWidth > window.innerWidth) out.push(lab + ': horizontal scroll');
-    const textBoxes = '.tile b, .tile small, .seg button, .act, .btn, .letters a, .row .no, .row .ct, .row .sn, .chip, .themes button, .r-actions button, .tog, .sheet .sh h2, .hero .inv, .hero h1, .sec-sub, .row .sub, .grp, .sizes .ib, #reader .pad-head h1';
+    const textBoxes = '.tile b, .tile small, .seg button, .act, .btn, .letters a, .row .no, .row .ct, .row .sn, .chip, .themes button, .r-actions button, .tog, .sheet .sh h2, .hero .inv, .hero h1, .sec-sub, .row .sub, .grp, .szb, .szb .sl, #reader .pad-head h1, .tab span, .tl, .ib.back, .gh, .empty h2, .goto h2, .cont .no';
     document.querySelectorAll(textBoxes).forEach((e) => {
       if (vis(e) && e.scrollWidth > e.clientWidth + 1) out.push(lab + ': text cut off in ' + name(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
     });
@@ -925,16 +928,17 @@ async function layoutFaults(page, label) {
     }
     const overlap = (a, b) => { const x = a.getBoundingClientRect(); const y = b.getBoundingClientRect(); return x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1; };
     const groups = [];
-    document.querySelectorAll('.bar, .row, .tiles, .actions, .seg, .themes, .sizes, .btnrow, .pn, .hero .top').forEach((g) => groups.push([...g.children].filter(vis)));
-    document.querySelectorAll('.tile').forEach((t) => groups.push([t.querySelector('.ti'), t.querySelector('b'), t.querySelector('small')].filter(Boolean)));
+    document.querySelectorAll('.bar, .row, .tiles, .actions, .seg, .themes, .sizes, .btnrow, .pn, .tabbar, .tools, .gotorow, .cont').forEach((g) => groups.push([...g.children].filter(vis)));
+    document.querySelectorAll('.tile').forEach((t) => groups.push([t.querySelector('.ti'), t.querySelector('.tt'), t.querySelector('.chev')].filter(Boolean)));
     groups.forEach((kids) => {
       for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (overlap(kids[i], kids[j])) out.push(lab + ': ' + name(kids[i]) + ' overlaps ' + name(kids[j]));
     });
-    const targets = '.bar button, .bar a, .bar input, .hero .ib, .search-cta, .tile, .list .row, .letters a, .sheet button, .r-actions button, .pn a, .foot .links a, .sect-h a, .chip, .more';
+    // 48 px since the redesign (DESIGN.md "Redesign" 2; Android's 48 dp)
+    const targets = '.bar button, .bar a, .bar input, .tile, .list .row, .letters a, .sheet button, .r-actions button, .pn a, .foot .links a, .sect-h a, .chip, .more, .tab, .tl, #goto, .goto .btn, .cont, .szb, .seg button, .themes button, .tog';
     document.querySelectorAll(targets).forEach((e) => {
       if (!vis(e)) return;
       const r = e.getBoundingClientRect();
-      if (r.height < 44 - 0.5 || r.width < 44 - 0.5) out.push(lab + ': touch target ' + name(e) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
+      if (r.height < 48 - 0.5 || r.width < 48 - 0.5) out.push(lab + ': touch target ' + name(e) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
     });
     return out;
   }, label);
@@ -951,8 +955,9 @@ async function lastPass(browser, mode, base, origin) {
 
   // 1. text size scales the whole interface; the default looks as before; a sixth, larger step for the reader
   {
-    const probes = [['#/sections', '.list .row .fl', 17], ['#/sections', '.bar .ttl', 18], ['#/sections', '.row .mt', 13.5], ['#/', '.tile b', 17],
-      ['#/', '.search-cta', 16], ['#/', '.hero h1', 27], ['#/first', '.letters a', 17], ['#/search?q=radha', '.bar .sf input', 17]];
+    // the redesign's sizes (css/app.css; DESIGN.md "Redesign" 3): larger than before at the default step
+    const probes = [['#/sections', '.list .row .fl', 19], ['#/sections', '.bar .ttl', 20], ['#/sections', '.row .mt', 15.5], ['#/', '.tile b', 20],
+      ['#/', '#goto', 26], ['#/', '.hero h1', 28], ['#/first', '.letters a', 19], ['#/search?q=radha', '.bar .sf input', 20]];
     const atDefault = [];
     const atMax = [];
     for (const [size, list] of [[2, atDefault], [SIZE_MAX, atMax]]) {
@@ -964,18 +969,18 @@ async function lastPass(browser, mode, base, origin) {
       }
     }
     const offDefault = atDefault.filter((x) => Math.abs(x.got - x.px) > 0.01);
-    check(tag + 'default size: interface font sizes as before (' + probes.length + ' probes)', !offDefault.length, offDefault.map((x) => x.sel + ' ' + x.got).join('; '));
-    const k = 30 / 21;
+    check(tag + 'default size: interface font sizes as designed (' + probes.length + ' probes)', !offDefault.length, offDefault.map((x) => x.sel + ' ' + x.got).join('; '));
+    const k = 34 / 24;
     const offMax = atMax.filter((x) => Math.abs(x.got - x.px * k) > 0.05);
-    check(tag + 'largest size: lists, index, search, tiles, bar scale by 30/21', !offMax.length, offMax.map((x) => x.sel + ' ' + x.got + ' ≠ ' + (x.px * k).toFixed(2)).join('; '));
+    check(tag + 'largest size: lists, index, search, tiles, bar scale by 34/24', !offMax.length, offMax.map((x) => x.sel + ' ' + x.got + ' ≠ ' + (x.px * k).toFixed(2)).join('; '));
     await setPrefs(page, base, { script: 'en', theme: 'light', size: SIZE_MAX });
     await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
     const rs = await page.evaluate(() => ({ gu: getComputedStyle(document.documentElement).getPropertyValue('--rs').trim(), en: parseFloat(getComputedStyle(document.getElementById('reader')).fontSize) }));
-    await page.click('[data-act="settings"]');
-    const dots = await page.locator('.sheet .sizes .dots i').count();
-    const maxed = await page.locator('.sheet [data-act="size"][data-v="1"]').isDisabled();
-    await page.evaluate(() => window.onAndroidBack());
-    check(tag + 'sixth reading size: 30 px (Hinglish ' + rs.en.toFixed(1) + ' px), six steps, "larger" disabled at the last', rs.gu === '30px' && Math.abs(rs.en - 27.9) < 0.05 && dots === 6 && maxed, JSON.stringify({ rs, dots, maxed }));
+    await openSettings(page);
+    const dots = await page.locator('.settings .sizes .dots i').count();
+    const maxed = await page.locator('.settings [data-act="size"][data-v="1"]').isDisabled();
+    await closeSheet(page);
+    check(tag + 'sixth reading size: 34 px (Hinglish ' + rs.en.toFixed(1) + ' px), six steps, "larger" disabled at the last', rs.gu === '34px' && Math.abs(rs.en - 31.62) < 0.05 && dots === 6 && maxed, JSON.stringify({ rs, dots, maxed }));
 
     // every screen and sheet at 320 px and at 412 px, at the two largest sizes, in three scripts
     const c2 = await newPage(browser, { ctx: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, bridge: true, origin });
@@ -993,14 +998,15 @@ async function lastPass(browser, mode, base, origin) {
           await goto(c2.page, base, '#/', true);
           const lab = width + ' ' + sc + ' size ' + size + ' ';
           for (const h of ['#/', '#/sections', '#/section/' + encodeURIComponent(secWithSub.id), '#/ragas', '#/first', '#/favs', '#/recent', '#/about',
-            '#/search?q=' + encodeURIComponent('shri vallabh'), '#/search', '#/search?q=qqqqxxxzzz', '#/pad/' + encodeURIComponent(uids[mid]), '#/pad/' + encodeURIComponent(uids[longest]), '#/front/0']) {
+            '#/search?q=' + encodeURIComponent('shri vallabh'), '#/search', '#/search?q=qqqqxxxzzz', '#/pad/' + encodeURIComponent(uids[mid]), '#/pad/' + encodeURIComponent(uids[longest]), '#/front/0',
+            '#/settings', '#/poets', '#/search?q=' + encodeURIComponent('surdas')]) {
             await hashTo(c2.page, h);
             await c2.page.waitForTimeout(20);
             faults.push(...(await layoutFaults(c2.page, lab + h)));
             screens++;
           }
           await hashTo(c2.page, '#/pad/' + encodeURIComponent(uids[withLabel >= 0 ? withLabel : mid]));
-          for (const [open, name] of [['.bar [data-act="settings"]', 'settings'], ['.bar [data-act="share"]', 'share'], ['.r-actions [data-act="share-image"]', 'image'], ['.r-actions [data-act="report"]', 'report']]) {
+          for (const [open, name] of [['.tools [data-act="textsize"]', 'text size'], ['.tools [data-act="share"]', 'share'], ['.r-actions [data-act="share-image"]', 'image'], ['.r-actions [data-act="report"]', 'report']]) {
             await c2.page.click(open);
             if (name === 'image') await c2.page.waitForSelector('#cardimg', { timeout: 20000 });
             await c2.page.waitForTimeout(260);
@@ -1019,11 +1025,11 @@ async function lastPass(browser, mode, base, origin) {
           await goto(c2.page, base, h, true);
           await shot(c2.page, 'size-5-320-' + n + '-' + sc);
         }
-        await c2.page.click('.bar [data-act="settings"]');
+        await openSettings(c2.page);
         await shot(c2.page, 'size-5-320-settings-' + sc);
       }
     }
-    check(tag + 'two largest sizes, 320 and 412 px, 4 scripts (' + screens + ' screens and sheets): no horizontal scroll, cut-off text, overlap or target under 44 px', !faults.length, faults.slice(0, 4).join('; '));
+    check(tag + 'two largest sizes, 320 and 412 px, 4 scripts (' + screens + ' screens and sheets): no horizontal scroll, cut-off text, overlap or target under 48 px', !faults.length, faults.slice(0, 4).join('; '));
     check(tag + 'no errors at the large sizes', !c2.log.errors.length, c2.log.errors.slice(0, 3).join('; '));
     await c2.ctx.close();
   }
@@ -1041,9 +1047,9 @@ async function lastPass(browser, mode, base, origin) {
     const first = await c3.page.evaluate(() => ({ cls: window.__cls.slice(), calls: window.__calls.filter((c) => c.fn === 'setTheme').map((c) => c.args[0]) }));
     check(tag + 'never chose a theme + phone in dark mode: dark from the first frame, never light; host told "dark"',
       first.cls.length && first.cls.every((c) => /\bt-dark\b/.test(c)) && first.calls.length && first.calls.every((c) => c === 'dark'), JSON.stringify(first));
-    await c3.page.click('[data-act="settings"]');
-    const pressed = await c3.page.locator('.sheet [data-act="set-theme"][aria-pressed="true"]').getAttribute('data-v');
-    await c3.page.click('.sheet [data-act="set-theme"][data-v="light"]');
+    await openSettings(c3.page);
+    const pressed = await c3.page.locator('.settings [data-act="set-theme"][aria-pressed="true"]').getAttribute('data-v');
+    await c3.page.click('.settings [data-act="set-theme"][data-v="light"]');
     await c3.page.reload();
     await c3.page.waitForSelector('.hero');
     const after = await c3.page.evaluate(() => ({ cls: window.__cls.slice(), calls: window.__calls.filter((c) => c.fn === 'setTheme').map((c) => c.args[0]) }));
@@ -1665,12 +1671,12 @@ async function english(browserType, label, base, origin, opts) {
       for (const size of sizes) {
         await open({ script: 'gu', size }, '#/pad/' + encodeURIComponent(uids[mid]));
         for (const sc of ['gu', 'hi', 'en', 'ia']) {
-          if (!(await page.locator('.sheet').count())) await page.click('.bar [data-act="settings"]');
-          await page.click('.sheet [data-act="set-script"][data-v="' + sc + '"]');
+          if (!(await page.locator('.page.settings').count())) await openSettings(page);
+          await page.click('.settings [data-act="set-script"][data-v="' + sc + '"]');
           await page.waitForTimeout(30);
           const lab = w + ' px size ' + size + ' ' + sc + ' ';
           faults.push(...(await layoutFaults(page, lab + 'settings')));
-          const geo = await page.evaluate(() => [...document.querySelectorAll('.sheet .seg.s4')].map((g) => {
+          const geo = await page.evaluate(() => [...document.querySelectorAll('.settings .seg.s4')].map((g) => {
             const bs = [...g.children].map((b) => b.getBoundingClientRect());
             const tops = [...new Set(bs.map((b) => Math.round(b.top)))];
             const cut = [...g.children].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent);
@@ -1692,7 +1698,7 @@ async function english(browserType, label, base, origin, opts) {
     // the line under the second-script switch, in Gujarati and Hindi
     for (const [sc, sec, key] of [['gu', 'ia', 'scriptNoteIa'], ['gu', 'en', 'scriptNoteEn'], ['hi', 'ia', 'scriptNoteIa'], ['hi', 'en', 'scriptNoteEn']]) {
       await open({ script: sc, second: sec, size: 2 }, '#/pad/' + encodeURIComponent(uids[mid]));
-      await page.click('.bar [data-act="settings"]');
+      await openSettings(page);
       const note = await page.evaluate(() => { const e = document.getElementById('secondnote'); return e ? e.textContent : ''; });
       if (note !== I18N_STRINGS[sc][key]) notes.push(sc + ' + ' + sec + ': second note "' + note + '"');
       await page.evaluate(() => window.onAndroidBack());
@@ -1865,7 +1871,7 @@ async function welcome(browserType, label, base, origin, opts) {
       const consumed = await page.evaluate(() => window.onAndroidBack());
       backOk = canBack === true && consumed === true;
     } else {
-      await page.click('.sheet [data-act="close-sheet"]');
+      await closeSheet(page);
     }
     await page.waitForFunction(() => !document.querySelector('.sheet'));
     const st = await welcomeState(page);
@@ -2094,22 +2100,22 @@ async function guide(browserType, label, base, origin, opts) {
       await open({ script: sc, size: 2 }, '#/');
       const home = await page.locator('main .glink[href="#/guide"]').count();
       if (home !== (UI_LANG[sc] === 'en' ? 1 : 0)) bad.push(sc + ': ' + home + ' links on home');
-      await page.click('.hero [data-act="settings"]');
+      await openSettings(page);
       const placed = await page.evaluate(() => {
-        const l = document.querySelector('.sheet .glink[href="#/guide"]');
-        const seg = document.querySelector('.sheet .seg[role="group"]');
+        const l = document.querySelector('.settings .glink[href="#/guide"]');
+        const seg = document.querySelector('.settings .seg[role="group"]');
         return !!l && !!seg && seg.parentNode === l.parentNode && !!(seg.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) &&
           l.parentNode.querySelectorAll('.seg').length === 1;
       });
       if (!placed) bad.push(sc + ': no link under the script switch');
       if (sc === 'hi') {
-        await page.click('.sheet .glink');
+        await page.click('.settings .glink');
         await page.waitForSelector('.guide');
         if (await page.locator('.sheet').count()) bad.push('the sheet stays open over the guide');
         await page.click('.bar [data-act="back"]');
         await page.waitForSelector('.hero');
       } else {
-        await page.click('.sheet [data-act="close-sheet"]');
+        await closeSheet(page);
       }
       await hashTo(page, '#/about');
       await page.waitForSelector('.prose');
@@ -2181,7 +2187,7 @@ async function guide(browserType, label, base, origin, opts) {
   if (wk && !QUICK) {
     await open({ script: 'ia', size: 2, theme: 'light', themeChosen: true }, '#/');
     await shot(page, name('home-ia-guide-link'));
-    await page.click('.hero [data-act="settings"]');
+    await openSettings(page);
     await shot(page, name('settings-ia-guide-link'));
   }
   const errs = log.errors.filter((x) => !/^console: Refused to apply a stylesheet/.test(x));
@@ -2310,7 +2316,7 @@ async function messages(browserType, label, base, origin, opts) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.evaluate(() => window.onAndroidResult('copyText', true, ''));
     await page.waitForSelector('.toast');
-    await page.click('#app .bar [data-act="share"]');
+    await page.click('#app .tools [data-act="share"]');
     await page.waitForSelector('.sheet');
     const opened = await measure('gu share sheet opened under a message');
     if (opened.faults.length) wrong.push('a sheet opened: ' + opened.faults.join(', '));
@@ -2393,6 +2399,329 @@ function padHeadingOf(pi, sc) {
   return conv('પદ-' + (p.no || p.id) + (p.raga ? ' રાગ ' + p.raga : ''), sc);
 }
 
+/* ---- the redesign: bottom bar, targets, number entry, search, poets, contrast, sizes (DESIGN.md "Redesign") ---- */
+
+// WCAG relative luminance contrast of two CSS colours (rgb()/rgba() over the colour behind)
+function contrastOf(fg, bg) {
+  const rgb = (s) => (s.match(/[\d.]+/g) || []).map(Number);
+  const [r1, g1, b1, a1] = rgb(fg);
+  const [r2, g2, b2] = rgb(bg);
+  const a = a1 === undefined ? 1 : a1;
+  const mix = [r1 * a + r2 * (1 - a), g1 * a + g2 * (1 - a), b1 * a + b2 * (1 - a)];
+  const lum = (c) => { const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const L1 = lum(mix);
+  const L2 = lum([r2, g2, b2]);
+  return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+}
+// the text colour of the first element a selector finds and the colour of the first opaque box behind it
+async function colours(page, sel) {
+  return page.evaluate((q) => {
+    const e = document.querySelector(q);
+    if (!e) return null;
+    let b = e;
+    let bg = 'rgba(0, 0, 0, 0)';
+    while (b) {
+      const c = getComputedStyle(b).backgroundColor;
+      if (c && !/rgba\(.*, 0\)$/.test(c) && c !== 'transparent') { bg = c; break; }
+      b = b.parentElement;
+    }
+    if (!b) bg = getComputedStyle(document.documentElement).backgroundColor;
+    return { fg: getComputedStyle(e).color, bg };
+  }, sel);
+}
+// every control on screen at least 48×48 CSS px (inline text links in running text are WCAG 2.5.8's exception)
+async function smallTargets(page) {
+  return page.evaluate(() => {
+    const out = [];
+    document.querySelectorAll('button, a[href], input, textarea, [role="button"]').forEach((e) => {
+      const r = e.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(e).visibility === 'hidden') return;
+      if (e.closest('.prose p, .prose dd, .pad-head .meta, .privacy, .vh, .sheet')) return;
+      if (e.classList.contains('vh')) return;
+      if (r.width < 47.5 || r.height < 47.5) out.push((e.className || e.tagName) + ' "' + (e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 18) + '" ' + Math.round(r.width) + '×' + Math.round(r.height));
+    });
+    return out;
+  });
+}
+
+async function redesign(browserType, label, base, origin, opts) {
+  const tag = '[' + label + ' redesign] ';
+  const W = opts.width || 390;
+  const H = opts.height || 844;
+  const ctxOpts = opts.webkit ? Object.assign({}, devices['iPhone 15'], { deviceScaleFactor: 1 }) : { viewport: { width: W, height: H }, hasTouch: true, isMobile: true };
+  const { ctx, page, log } = await newPage(browserType, { ctx: ctxOpts, bridge: !opts.webkit, origin });
+  await goto(page, base, '');
+  await useBookOf(page);
+  await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 8000 });
+  const S = I18N_STRINGS;
+  const poetOf = (i) => String(pads[i].poet || '');
+  const poetNames = [...new Set(pads.map((p) => String(p.poet || '')).filter(Boolean))];
+
+  // 1. the bottom bar on every main screen, in four renderings: four tabs, their words, the screen marked
+  const screens = [['#/', 'home'], ['#/search', 'search'], ['#/favs', 'favs'], ['#/settings', 'settings'], ['#/sections', 'home'], ['#/ragas', 'home'],
+    ['#/poets', 'home'], ['#/first', 'home'], ['#/about', 'home'], ['#/pad/' + encodeURIComponent(uids[mid]), 'home']];
+  const barFaults = [];
+  for (const sc of ['gu', 'hi', 'en', 'ia']) {
+    await setPrefs(page, base, { script: sc, theme: 'light', size: 2 });
+    await goto(page, base, '#/', true);
+    const L = S[UI_LANG[sc]];
+    const want = [L.tabHome, L.tabSearch, L.tabFavs, L.tabSettings];
+    for (const [h, tab] of screens) {
+      await hashTo(page, h);
+      const bar = await page.evaluate(() => {
+        const nav = document.querySelector('#app .tabbar');
+        if (!nav) return null;
+        const r = nav.getBoundingClientRect();
+        return { words: [...nav.querySelectorAll('.tab span')].map((s) => s.textContent), current: [...nav.querySelectorAll('.tab[aria-current="page"]')].map((a) => a.getAttribute('data-v')),
+          bottom: Math.round(r.bottom), vh: window.innerHeight, fixed: getComputedStyle(nav).position, cut: [...nav.querySelectorAll('.tab span')].some((s) => s.scrollWidth > s.clientWidth + 1),
+          icons: nav.querySelectorAll('.tab svg').length };
+      });
+      if (!bar || JSON.stringify(bar.words) !== JSON.stringify(want) || bar.current.join() !== tab || bar.bottom !== bar.vh || bar.fixed !== 'fixed' || bar.cut || bar.icons !== 4) {
+        barFaults.push(sc + ' ' + h + ' ' + JSON.stringify(bar));
+      }
+    }
+  }
+  check(tag + 'bottom bar on ' + screens.length + ' screens × 4 renderings: Home, Search, Favourites, Settings in the reading language, icon and word, fixed at the foot, the screen marked', !barFaults.length, barFaults.slice(0, 3).join(' | '));
+
+  // 2. targets: every control on the main screens at least 48×48 px, at the default and the largest size
+  await setPrefs(page, base, { script: 'gu', theme: 'light', size: 2 });
+  const tFaults = [];
+  for (const size of [2, SIZE_MAX]) {
+    await setPrefs(page, base, { script: size === 2 ? 'gu' : 'ia', theme: 'light', size });
+    await goto(page, base, '#/', true);
+    for (const h of ['#/', '#/search?q=' + encodeURIComponent('shri vallabh'), '#/favs', '#/settings', '#/sections', '#/poets', '#/first', '#/pad/' + encodeURIComponent(uids[mid])]) {
+      await hashTo(page, h);
+      await page.waitForTimeout(30);
+      (await smallTargets(page)).forEach((x) => tFaults.push(size + ' ' + h + ': ' + x));
+    }
+  }
+  check(tag + 'every control on 8 screens at least 48×48 px (default and largest size)', !tFaults.length, tFaults.slice(0, 4).join(' | '));
+
+  // 3. Go to pada number: the number pad, Enter opens the pada at once, any digits, a number not in the book says so
+  await setPrefs(page, base, { script: 'gu', theme: 'light', size: 2 });
+  await goto(page, base, '#/', true);
+  const im = await page.getAttribute('#goto', 'inputmode');
+  check(tag + 'number box asks the phone for its number pad (inputmode=numeric)', im === 'numeric', im);
+  await page.fill('#goto', pads[mid].id);
+  await page.press('#goto', 'Enter');
+  await page.waitForFunction((u) => location.hash === '#/pad/' + encodeURIComponent(u), uids[mid]);
+  check(tag + 'typing ' + pads[mid].id + ' and Enter opens pada ' + uids[mid], true);
+  await hashTo(page, '#/');
+  await page.fill('#goto', gd(pads[mid].id));
+  await page.click('[data-act="goto"]');
+  await page.waitForFunction((u) => location.hash === '#/pad/' + encodeURIComponent(u), uids[mid]);
+  check(tag + 'Gujarati digits and the Open button open the same pada', true);
+  await page.evaluate(() => window.onAndroidBack());
+  await page.waitForSelector('#goto');
+  await page.fill('#goto', '9999');
+  await page.click('[data-act="goto"]');
+  await page.waitForTimeout(100);
+  const msg = await page.locator('#gotomsg').innerText();
+  check(tag + 'a number not in the book stays on Home and says which padas there are', (await page.evaluate(() => location.hash)) === '#/' && msg.includes(gd(pads.length)) === false && msg.length > 10, msg);
+  if (opts.shots) {
+    await page.fill('#goto', '');
+    await page.focus('#goto');
+    await page.type('#goto', '123');
+    await shot(page, 'redesign-goto-' + label.replace(/\W+/g, '-'));
+  }
+
+  // 4. search: rows, groups, number first, recent searches, no results, back restores the same place
+  await hashTo(page, '#/');
+  await page.click('.tab[data-v="search"]');
+  check(tag + 'the Search tab focuses the search field (inside the tap)', await page.evaluate(() => document.activeElement && document.activeElement.id === 'q'));
+  const words = firstLine(0).split(/\s+/).slice(0, 2).join(' ');
+  await runQuery(page, words);
+  const shape = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#rlist .row')];
+    const heads = [...document.querySelectorAll('#rlist .gh')].map((h) => h.textContent);
+    return { heads, n: rows.length, count: (document.getElementById('rcount') || {}).textContent || '',
+      bad: rows.filter((r) => !r.querySelector('.no') || !r.querySelector('.fl') || r.querySelectorAll('.ex').length > 1).length,
+      exInFirst: rows.filter((r) => r.querySelector('.fl mark') && r.querySelector('.ex')).length,
+      noMeta: rows.filter((r) => !r.querySelector('.mt')).length };
+  });
+  const gL = S[UI_LANG.gu];
+  check(tag + 'results under plain headings, first-line matches first, a count', shape.heads[0] === gL.grpFirst && shape.heads.every((h) => [gL.grpNumber, gL.grpFirst, gL.grpInside, gL.grpLoose].includes(h)) && /[૦-૯]/.test(shape.count), JSON.stringify(shape.heads) + ' ' + shape.count);
+  check(tag + 'each result one row: number, first line, one small line, at most one matched line, none when the first line matched', shape.n > 10 && !shape.bad && !shape.exInFirst && !shape.noMeta, JSON.stringify(shape));
+  const inside = await page.evaluate(() => [...document.querySelectorAll('#rlist .row')].filter((r) => r.querySelector('.ex')).map((r) => ({ ex: !!r.querySelector('.ex mark'), fl: !!r.querySelector('.fl mark') })));
+  check(tag + 'a match inside the pada: the first line as title, the matched line under it with the match marked', inside.length > 0 && inside.every((x) => x.ex && !x.fl), inside.length);
+  if (opts.shots) await shot(page, 'redesign-search-gu-' + label.replace(/\W+/g, '-'));
+  // a number: that pada first, under "Pada number"
+  const rn = await runQuery(page, pads[mid].id);
+  const nh = await page.locator('#rlist .gh').first().innerText();
+  check(tag + 'a number offers that pada first, under "' + gL.grpNumber + '"', rn[0] === '#/pad/' + encodeURIComponent(uids[mid]) && nh === gL.grpNumber, rn[0] + ' ' + nh);
+  // no results
+  await runQuery(page, 'qqzzxxkk');
+  const none = await page.evaluate(() => ({ h: (document.querySelector('#results .empty.none h2') || {}).textContent, tries: document.querySelectorAll('#results .tries li').length, links: document.querySelectorAll('#results .empty a[href="#/first"]').length, chips: document.querySelectorAll('#results .empty .chip').length }));
+  check(tag + 'no results: says so with the query, three things to try, a way to the first lines, examples', none.h && none.h.includes('qqzzxxkk') && none.tries === 3 && none.links === 1 && none.chips >= 3, JSON.stringify(none));
+  // back restores the results and the place
+  await runQuery(page, 'shri vallabh');
+  const total = await page.evaluate(() => document.querySelectorAll('#rlist .row').length);
+  await page.evaluate(() => { const r = document.querySelectorAll('#rlist .row'); r[Math.min(r.length - 1, 30)].scrollIntoView(); window.scrollBy(0, -120); });
+  await page.waitForTimeout(50);
+  const yBefore = await page.evaluate(() => Math.round(window.pageYOffset));
+  const hrefBefore = await page.evaluate(() => { const r = document.querySelectorAll('#rlist .row'); return r[Math.min(r.length - 1, 30)].getAttribute('href'); });
+  await page.locator('#rlist .row').nth(30).click();
+  await page.waitForSelector('#reader');
+  await page.evaluate(() => window.onAndroidBack());
+  await page.waitForSelector('#rlist');
+  await page.waitForTimeout(200);
+  const after = await page.evaluate(() => ({ y: Math.round(window.pageYOffset), q: document.getElementById('q').value, n: document.querySelectorAll('#rlist .row').length, focus: document.activeElement && document.activeElement.id }));
+  check(tag + 'Back from a result: the same query, the same rows, the same place, keyboard closed', after.q === 'shri vallabh' && after.n === total && Math.abs(after.y - yBefore) <= 4 && after.focus !== 'q', JSON.stringify({ yBefore, after, hrefBefore }));
+  // further: past the first 50 rows, back draws as many again
+  await page.evaluate(() => { const b = document.getElementById('more'); if (b) b.click(); });
+  await page.waitForFunction(() => document.querySelectorAll('#rlist .row').length > 50);
+  await page.evaluate(() => { const r = document.querySelectorAll('#rlist .row'); r[70].scrollIntoView(); });
+  await page.waitForTimeout(50);
+  const y2 = await page.evaluate(() => Math.round(window.pageYOffset));
+  await page.locator('#rlist .row').nth(70).click();
+  await page.waitForSelector('#reader');
+  await page.evaluate(() => window.onAndroidBack());
+  await page.waitForSelector('#rlist');
+  await page.waitForTimeout(200);
+  const y3 = await page.evaluate(() => ({ y: Math.round(window.pageYOffset), n: document.querySelectorAll('#rlist .row').length }));
+  check(tag + 'Back to a row past the first fifty: drawn again, same place', y3.n > 70 && Math.abs(y3.y - y2) <= 4, JSON.stringify({ y2, y3 }));
+  // recent searches before typing
+  await page.click('[data-act="clear-q"]');
+  const recent = await page.locator('#results .rq .fl').allInnerTexts();
+  check(tag + 'recent searches shown before typing (the opened query first)', recent[0] === 'shri vallabh', recent.slice(0, 3).join(' | '));
+  if (opts.shots) await shot(page, 'redesign-search-recent-' + label.replace(/\W+/g, '-'));
+  await page.locator('#results .rq').first().click();
+  await page.waitForFunction(() => window.YM_PERF.lastSearch && window.YM_PERF.lastSearch.q === 'shri vallabh');
+  check(tag + 'a recent search runs again when tapped', (await page.locator('#q').inputValue()) === 'shri vallabh');
+  await page.click('[data-act="clear-q"]');
+  await page.click('[data-act="clear-searches"]');
+  check(tag + 'recent searches can be cleared', (await page.locator('#results .rq').count()) === 0);
+
+  // 5. poets: the list, each poet's page, the heading line of a pada, search by name in three scripts, narrowing
+  await hashTo(page, '#/poets');
+  const poetRows = await page.locator('.list .row').count();
+  const hasNoPoet = pads.some((p) => !p.poet);
+  check(tag + 'Poets: one row per poet (' + poetNames.length + ') and one for "not named"', poetRows === poetNames.length + (hasNoPoet ? 1 : 0), poetRows);
+  const pageFaults = [];
+  for (const name of poetNames) {
+    await hashTo(page, '#/poet/' + encodeURIComponent(name));
+    const n = await page.locator('.list .row').count();
+    const want = pads.filter((p) => p.poet === name).length;
+    if (n !== want) pageFaults.push(name + ' ' + n + '/' + want);
+  }
+  check(tag + 'every poet\'s page lists exactly the padas with that poet', !pageFaults.length, pageFaults.slice(0, 4).join('; '));
+  const withP = pads.findIndex((p) => p.poet);
+  const withoutP = pads.findIndex((p) => !p.poet);
+  await hashTo(page, '#/pad/' + encodeURIComponent(uids[withP]));
+  const metaP = await page.locator('.pad-head .meta .po').innerText();
+  check(tag + 'a pada with a poet names them in its heading line (section · raga · poet)', metaP === pads[withP].poet, metaP);
+  await hashTo(page, '#/pad/' + encodeURIComponent(uids[withoutP]));
+  const metaN = await page.evaluate(() => ({ po: document.querySelectorAll('.pad-head .meta .po').length, text: document.querySelector('.pad-head .meta').textContent }));
+  check(tag + 'a pada without a poet shows no poet label and no empty place for one', metaN.po === 0 && !/·\s*·|·\s*$/.test(metaN.text.trim()), JSON.stringify(metaN));
+  await hashTo(page, '#/section/' + encodeURIComponent(String(pads[withoutP].section)));
+  const emptyPo = await page.evaluate(() => [...document.querySelectorAll('.row .mt')].filter((m) => /·\s*·|·\s*$|^\s*·/.test(m.textContent)).length + document.querySelectorAll('.row .mt .po:empty').length);
+  check(tag + 'list rows of padas without a poet show no empty label', emptyPo === 0, emptyPo);
+  const topPoet = poetNames.map((n) => [n, pads.filter((p) => p.poet === n).length]).sort((a, b) => b[1] - a[1]);
+  const surName = poetNames.find((n) => /^સ[ૂુ]રદાસ$/.test(n)) || topPoet[0][0];
+  for (const q of [surName, T.toDevanagari(surName), T.toRoman(surName, { capitalize: false })]) {
+    await runQuery(page, q);
+    const first = await page.evaluate(() => { const a = document.querySelector('#results .sgrp .row'); return a ? { href: a.getAttribute('href'), text: a.textContent } : null; });
+    check(tag + 'search "' + q + '" offers the poet first ("' + surName + '")', first && first.href === '#/poet/' + encodeURIComponent(surName), JSON.stringify(first));
+  }
+  await page.click('[data-act="by"][data-v="' + surName + '"]');
+  await page.waitForFunction(() => /by=/.test(location.hash));
+  const narrowed = await page.evaluate(() => [...document.querySelectorAll('#rlist .row')].map((a) => decodeURIComponent(a.getAttribute('href').split('?')[0].replace('#/pad/', ''))));
+  const uidPoet = {};
+  pads.forEach((p, i) => { uidPoet[uids[i]] = p.poet; });
+  check(tag + 'the results narrowed to the poet: only their padas', narrowed.length > 0 && narrowed.every((u) => uidPoet[u] === surName), narrowed.length);
+  const rowPoet = await page.locator('#rlist .row .mt .po').first().innerText();
+  check(tag + 'result rows name the poet in the small line', rowPoet === surName, rowPoet);
+  if (opts.shots) await shot(page, 'redesign-search-poet-' + label.replace(/\W+/g, '-'));
+
+  // 6. contrast: text against what is behind it, light, sepia and dark
+  const cFaults = [];
+  for (const theme of ['light', 'sepia', 'dark']) {
+    await setPrefs(page, base, { script: 'gu', theme, size: 2 });
+    await goto(page, base, '#/search?q=' + encodeURIComponent(words), true);
+    await page.waitForSelector('#rlist .row');
+    const pairs = [['#rlist .row .fl', 4.5], ['#rlist .row .mt', 4.5], ['#rlist .row .no', 4.5], ['#rlist .gh', 4.5], ['#rlist mark', 4.5], ['.tab:not(.on) span', 4.5], ['.tab.on span', 4.5], ['.sf input', 4.5]];
+    for (const [sel, min] of pairs) {
+      const c = await colours(page, sel);
+      const r = c ? contrastOf(c.fg, c.bg) : 0;
+      if (r < min) cFaults.push(theme + ' ' + sel + ' ' + r.toFixed(2));
+    }
+    await hashTo(page, '#/pad/' + encodeURIComponent(uids[mid]));
+    for (const [sel, min] of [['#reader .pad-body .ln', 7], ['#reader .pad-head h1', 4.5], ['#reader .pad-head .meta', 4.5], ['.tl', 4.5], ['.bar .ttl span', 4.5], ['.pn .k', 4.5]]) {
+      const c = await colours(page, sel);
+      const r = c ? contrastOf(c.fg, c.bg) : 0;
+      if (r < min) cFaults.push(theme + ' ' + sel + ' ' + r.toFixed(2));
+    }
+    await hashTo(page, '#/');
+    for (const [sel, min] of [['.hero h1', 4.5], ['.hero .sub', 4.5], ['.goto h2', 4.5], ['.goto .btn', 4.5], ['.tile b', 4.5], ['.tile small', 4.5], ['.foot .links a', 4.5]]) {
+      const c = await colours(page, sel);
+      const r = c ? contrastOf(c.fg, c.bg) : 0;
+      if (r < min) cFaults.push(theme + ' ' + sel + ' ' + r.toFixed(2));
+    }
+  }
+  check(tag + 'contrast in three themes: pada text 7:1 or more (AAA), every other text 4.5:1 or more (AA)', !cFaults.length, cFaults.join('; '));
+
+  // 7. the largest text size on a 320 px phone: nothing cut off, nothing overlapping, no sideways scroll
+  if (!opts.webkit) {
+    const small = await newPage(browserType, { ctx: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, bridge: true, origin });
+    await goto(small.page, base, '');
+    await small.page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 8000 });
+    const lf = [];
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
+      await setPrefs(small.page, base, { script: sc, theme: 'light', size: SIZE_MAX });
+      await goto(small.page, base, '#/', true);
+      for (const h of ['#/', '#/search?q=' + encodeURIComponent(conv(words, sc, true)), '#/search?q=' + encodeURIComponent(surName), '#/favs', '#/settings', '#/poets', '#/sections', '#/pad/' + encodeURIComponent(uids[longest])]) {
+        await hashTo(small.page, h);
+        await small.page.waitForTimeout(30);
+        (await layoutFaults(small.page, sc + ' ' + h)).forEach((x) => lf.push(x));
+      }
+      await hashTo(small.page, '#/pad/' + encodeURIComponent(uids[mid]));
+      await small.page.click('[data-act="textsize"]');
+      (await layoutFaults(small.page, sc + ' text size sheet')).forEach((x) => lf.push(x));
+      await closeSheet(small.page);
+    }
+    check(tag + 'largest size at 320 px, 4 renderings, 9 screens: nothing cut off or overlapping, no sideways scroll', !lf.length, lf.slice(0, 4).join(' | '));
+    await small.ctx.close();
+  }
+
+  // 8. dark appearance from the phone; the safe-area insets in the style sheet; the bar stays clear of the toolbar
+  {
+    const dk = await newPage(browserType, { ctx: Object.assign({}, ctxOpts, { colorScheme: 'dark' }), bridge: !opts.webkit, origin });
+    await goto(dk.page, base, '');
+    const d = await dk.page.evaluate(() => ({ cls: document.documentElement.className, bg: getComputedStyle(document.body).backgroundColor, tab: getComputedStyle(document.querySelector('.tabbar')).backgroundColor }));
+    check(tag + 'dark appearance followed from the phone: dark page and dark bottom bar', /t-dark/.test(d.cls) && contrastOf('rgb(255,255,255)', d.bg) > 12 && contrastOf('rgb(255,255,255)', d.tab) > 12, JSON.stringify(d));
+    if (opts.shots) {
+      await shot(dk.page, 'redesign-dark-home-' + label.replace(/\W+/g, '-'));
+    }
+    await dk.ctx.close();
+    const css = fs.readFileSync(path.join(WEB, 'css', 'app.css'), 'utf8');
+    const rule = (sel) => { const m = css.match(new RegExp('\\n' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\{([^}]*)\\}')); return m ? m[1] : ''; };
+    const safe = ['.tabbar', '.bar', '.hero', '.sheet', '.notice'].filter((sel) => !/safe-area-inset/.test(rule(sel)));
+    const pageBottom = /var\(--tabh\)[^;]*safe-area-inset-bottom/.test(rule('.page, .reader, .prose'));
+    check(tag + 'safe areas: the bottom bar, top bar, home header, sheets and notice keep clear of the notch and the home indicator; pages end above the bar', !safe.length && pageBottom, safe.join(' ') + ' ' + pageBottom);
+  }
+  // the last row of a long list can be scrolled clear of the bottom bar
+  await setPrefs(page, base, { script: 'gu', theme: 'light', size: 2 });
+  await goto(page, base, '#/first', true);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(80);
+  const clear = await page.evaluate(() => { const rows = document.querySelectorAll('.list .row'); const last = rows[rows.length - 1].getBoundingClientRect(); const bar = document.querySelector('.tabbar').getBoundingClientRect(); return { last: Math.round(last.bottom), bar: Math.round(bar.top) }; });
+  check(tag + 'the last row of a list scrolls clear of the bottom bar', clear.last <= clear.bar, JSON.stringify(clear));
+  // the reader: labelled Favourite, Share and Text size, and Text size changes the reading size
+  await hashTo(page, '#/pad/' + encodeURIComponent(uids[mid]));
+  const tools = await page.locator('.tools .tl').allInnerTexts();
+  const L = S.gu;
+  check(tag + 'pada screen: Favourite, Share and Text size, each with its word', tools.map((x) => x.trim()).join('|') === [L.favShort, L.share, 'Aa\n' + L.textSizeBtn].join('|') || tools.length === 3 && tools[0].includes(L.favShort) && tools[1].includes(L.share) && tools[2].includes(L.textSizeBtn), tools.join(' | '));
+  const rs0 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--rs').trim());
+  await page.click('[data-act="textsize"]');
+  await page.click('.sheet [data-act="size"][data-v="1"]');
+  const rs1 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--rs').trim());
+  await closeSheet(page);
+  check(tag + 'Text size on the pada screen makes the text larger (' + rs0 + ' → ' + rs1 + ')', rs0 === '24px' && rs1 === '27px', rs0 + ' ' + rs1);
+  const errs = log.errors;
+  check(tag + 'no console errors, page errors or requests leaving the page', !errs.length && !log.offsite.length, errs.concat(log.offsite).slice(0, 3).join('; '));
+  await ctx.close();
+}
+
 /* ---- ES2017 ------------------------------------------------------------------------------------------- */
 
 function es2017() {
@@ -2447,6 +2776,16 @@ function es2017() {
       try { await messages(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true }); } finally { await wkb.close(); }
       throw new Error('messages only');
     }
+    if (FLOWS_ONLY) {
+      await flows(browser, 'file', fileBase, null);
+      throw new Error('flows only');
+    }
+    if (REDESIGN_ONLY) {
+      await redesign(browser, 'chromium', httpBase, origin, { shots: true });
+      const wkb = await webkit.launch();
+      try { await redesign(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true }); } finally { await wkb.close(); }
+      throw new Error('redesign only');
+    }
     if (ENGLISH_ONLY) {
       await english(browser, 'chromium', httpBase, origin, {});
       const wkb = await webkit.launch();
@@ -2459,6 +2798,8 @@ function es2017() {
     await regressions(browser, 'http', httpBase, origin);
     await lastPass(browser, 'file', fileBase, null);
     await lastPass(browser, 'http', httpBase, origin);
+    await redesign(browser, 'chromium', httpBase, origin, { shots: !QUICK });
+    await redesign(browser, 'chromium file', fileBase, null, {});
     await english(browser, 'chromium', httpBase, origin, {});
     await welcome(browser, 'chromium', httpBase, origin, {});
     await welcome(browser, 'chromium file', fileBase, null, {});
@@ -2466,6 +2807,7 @@ function es2017() {
     {
       const wkb = await webkit.launch();
       try {
+        await redesign(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
         await english(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
         await welcome(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
         await guide(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
@@ -2480,13 +2822,13 @@ function es2017() {
     await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
-    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only') && !(MESSAGES_ONLY && e.message === 'messages only')) check('test run completed', false, e.stack);
+    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only') && !(MESSAGES_ONLY && e.message === 'messages only') && !(REDESIGN_ONLY && e.message === 'redesign only') && !(FLOWS_ONLY && e.message === 'flows only')) check('test run completed', false, e.stack);
   } finally {
     await browser.close();
     srv.close();
   }
   // the published site: built into test/out/site, served like Cloudflare Pages, in WebKit (iPhone, iPad) and Chromium
-  if (!ENGLISH_ONLY && !WELCOME_ONLY && !MESSAGES_ONLY) await Site.siteTests({
+  if (!ENGLISH_ONLY && !WELCOME_ONLY && !MESSAGES_ONLY && !REDESIGN_ONLY && !FLOWS_ONLY) await Site.siteTests({
     check, QUICK, layoutFaults, SCREENS, OUT, WEB, webkit, chromium, devices,
     buildSite: (dir) => require(path.join(WEB, 'build.js')).buildSite(dir),
     I18N: (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })(),
