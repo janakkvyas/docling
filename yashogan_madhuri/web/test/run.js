@@ -2547,6 +2547,14 @@ async function redesign(browserType, label, base, origin, opts) {
   check(tag + 'while a field is typed into on a touch screen the bottom bar steps aside, and comes back after', typingHides.coarse ? typingHides.hidden && typingHides.back : !typingHides.hidden, JSON.stringify(typingHides));
   await page.click('.tab[data-v="search"]');
   check(tag + 'the Search tab focuses the search field (inside the tap)', await page.evaluate(() => document.activeElement && document.activeElement.id === 'q'));
+  // Back from the Search screen while its field has the keyboard (the edge swipe on an iPhone, the system back on
+  // Android): WebKit sends no focusout when the field goes away with its screen, and the bar stayed hidden on Home
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => document.getElementById('goto'));
+  const barBack = await page.evaluate(() => ({ typing: document.documentElement.hasAttribute('data-typing'),
+    shown: getComputedStyle(document.querySelector('.tabbar')).display !== 'none' }));
+  check(tag + 'Back from Search while its field is focused: the bottom bar is back on Home', !barBack.typing && barBack.shown, JSON.stringify(barBack));
+  await page.click('.tab[data-v="search"]');
   const words = firstLine(0).split(/\s+/).slice(0, 2).join(' ');
   await runQuery(page, words);
   const shape = await page.evaluate(() => {

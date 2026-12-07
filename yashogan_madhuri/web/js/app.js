@@ -1686,6 +1686,10 @@
     app.innerHTML = v.html + tabbar(tab);
     document.title = v.title;
     var handled = v.after ? v.after() : false;
+    // the field that had the keyboard may have gone with the old screen (Back from Search while typing): WebKit
+    // sends no focusout then, and the bottom bar would stay hidden (html[data-typing], css/app.css)
+    var focused = document.activeElement;
+    typing(!!focused && (focused.tagName === 'INPUT' || focused.tagName === 'TEXTAREA'));
     slideDir = '';
     var st = history.state;
     if (keepAnchor) {
