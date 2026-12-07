@@ -127,19 +127,19 @@ final class BridgeTests: XCTestCase {
     }
 
     /// iPad: "As text" in the page's own share sheet closes that sheet before it shares, so the tapped button is
-    /// gone when the popover opens. The popover then points at the top bar's Share button, and a button still on
-    /// screen (the picture card's Share) is pointed at itself.
-    func testPopoverAnchorFallsBackToTheTopBarShareButton() throws {
+    /// gone when the popover opens. The popover then points at the pada's Share button (under its title), and a
+    /// button still on screen (the picture card's Share) is pointed at itself.
+    func testPopoverAnchorFallsBackToThePadaShareButton() throws {
         let context = try XCTUnwrap(JSContext())
         var errors: [String] = []
         context.exceptionHandler = { _, value in errors.append(value?.toString() ?? "?") }
         context.evaluateScript("""
             var window = this; var posted = []; var listeners = {};
             window.innerWidth = 820; window.innerHeight = 1180;
-            var topShare = { isConnected: true, getBoundingClientRect: function () {
+            var padaShare = { isConnected: true, getBoundingClientRect: function () {
               return { left: 700, top: 10, right: 744, bottom: 54, width: 44, height: 44 }; } };
             var document = { addEventListener: function (type, f) { listeners[type] = f; },
-              querySelector: function (q) { return q === '.bar [data-act="share"]' ? topShare : null; } };
+              querySelector: function (q) { return q === '.tools [data-act="share"]' ? padaShare : null; } };
             window.webkit = { messageHandlers: { yashoganBridge: { postMessage: function (m) { posted.push(m); } } } };
             """)
         context.evaluateScript(Bridge.script(version: "1.0.0"))

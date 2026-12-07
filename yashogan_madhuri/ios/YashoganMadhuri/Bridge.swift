@@ -7,8 +7,9 @@ import Foundation
 /// Android's JavaScript interface does (null and undefined are "not given", strings are strings, flags are
 /// booleans) and post `{method, args, anchor}` to the script message handler `yashoganBridge`. `anchor` is a point
 /// in web view points for the share popover on iPad: the middle of the element last tapped if it is still on
-/// screen, else the middle of the top bar's Share button (the page's own share sheet closes before it shares), else
-/// the position of the last tap. `appVersion()` answers synchronously from a constant written into the script.
+/// screen, else the middle of the pada's Share button under its title (the page's own share sheet closes before it
+/// shares), else the position of the last tap. `appVersion()` answers synchronously from a constant written into
+/// the script.
 enum Bridge {
     static let handlerName = "yashoganBridge"
     /// A hidden function of the injected script: the frame of the element the page was last tapped on.
@@ -59,10 +60,11 @@ enum Bridge {
             return { x: r.left, y: r.top, width: r.width, height: r.height };
           }
           // What the share popover (iPad) points at: the element last tapped, where it is now; if it has gone (a
-          // button of the page's own share sheet, which closes before the share starts), the top bar's Share button.
+          // button of the page's own share sheet, which closes before the share starts), the pada's Share button
+          // (.tools under the pada's title since the redesign of December 2026; before it, the top bar's).
           function anchorFrame() {
             return frameOf(anchorElement) ||
-              frameOf(typeof document.querySelector === 'function' ? document.querySelector('.bar [data-act="share"]') : null);
+              frameOf(typeof document.querySelector === 'function' ? document.querySelector('.tools [data-act="share"]') : null);
           }
           Object.defineProperty(window, '\(anchorFunction)', { value: anchorFrame,
             writable: false, configurable: false, enumerable: false });
