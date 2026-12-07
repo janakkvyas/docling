@@ -38,7 +38,23 @@ META = {
     "editor": "શ્રી વલ્લભ પાદ પદ્મ મિલિન્દ",
     "publisher": "શ્રી વલ્લભી મંડળ",
     "edition": "આવૃત્તિ ત્રીજી · વિ.સં. ૨૦૬૮ · ઈ.સ. ૨૦૧૨",
+    # the same facts in Hindi and English, for the editions and screens written in those languages
+    "edition_hi": "तृतीय संस्करण · वि.सं. २०६८ · ई.स. २०१२",
+    "edition_en": "Third edition · V.S. 2068 · 2012 CE",
+    # facts about this digital text that a reader of any edition should be told
+    "editionNotes": [
+        {"gu": "છાપેલા પુસ્તકમાં પદ ૪૩૮ અને ૪૩૯ દેવનાગરી લિપિમાં છપાયાં છે; બાકીનું પુસ્તક ગુજરાતી લિપિમાં છે.",
+         "hi": "छपी पुस्तक में पद ४३८ और ४३९ देवनागरी लिपि में छपे हैं; शेष पुस्तक गुजराती लिपि में है।",
+         "en": "In the printed book padas 438 and 439 are set in Devanagari; the rest of the book is in Gujarati script."},
+        {"gu": "પદ ૨૩૯ અને ૬૫૯ના મથાળે છાપેલા પુસ્તકમાં ૨૨૯ અને ૫૬૯ છપાયા છે; અહીં ક્રમ અને અનુક્રમણિકા પ્રમાણેના ક્રમાંક "
+               "આપ્યા છે અને પદની નીચે નોંધ મૂકી છે.",
+         "hi": "पद २३९ और ६५९ के शीर्षक पर छपी पुस्तक में २२९ और ५६९ छपे हैं; यहाँ क्रम और अनुक्रमणिका के अनुसार "
+               "क्रमांक दिए गए हैं और पद के नीचे टिप्पणी रखी गई है।",
+         "en": "The printed book heads padas 239 and 659 with the numbers 229 and 569; here they carry the numbers "
+               "that the sequence and the index give them, with a note under each."},
+    ],
 }
+DEVA_DIGITS = "०१२३४५६७८९"
 
 
 def to_int(digits: str) -> int:
@@ -299,7 +315,9 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
     builder = Builder()
     current: Pad | None = None
     pending_label = ""
-    pending_note = ""
+    pending_note: dict | None = None
+    loose: list[str] = []  # display lines printed outside any pada: the invocation, a section's subtitle
+    invocation: list[str] = []
     last_section = 1
     last_number = 0
     used: set[str] = set()
@@ -309,8 +327,8 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         if current is not None:
             current.body = split_unbroken(builder.blocks)
             if pending_note:
-                current.body.append({"k": "n", "t": pending_note})
-                pending_note = ""
+                current.body.append(pending_note)
+                pending_note = None
             # the opening verse block, after any centred lines printed under the heading
             at = next((n for n, block in enumerate(current.body) if block["k"] != "c"), len(current.body))
             opening = current.body[at] if at < len(current.body) and current.body[at]["k"] == "v" else None
@@ -385,15 +403,22 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                 elif rest == "રાગ":
                     title = ""  # the word રાગ printed with no name after it
                 pad_id = f"{to_int(number)}{SUB.get(sub, '')}"
-                note = ""
+                note = None
                 if not sub and pad_id in used and str(last_number + 1) not in used:
                     wanted = last_number + 1
                     as_printed = number
                     number = "".join(GUJ_DIGITS[int(d)] for d in str(wanted))
                     heading = heading.replace(as_printed, number, 1)
                     pad_id = str(wanted)
-                    note = (f"નોંધ: છાપેલા પુસ્તકમાં આ પદના મથાળે ક્રમાંક {as_printed} છપાયો છે; ક્રમ અને અનુક્રમણિકા "
-                            f"પ્રમાણે તે {number} છે.")
+                    was, now = to_int(as_printed), wanted
+                    deva = lambda n: "".join(DEVA_DIGITS[int(d)] for d in str(n))  # noqa: E731
+                    note = {"k": "n",
+                            "t": (f"નોંધ: છાપેલા પુસ્તકમાં આ પદના મથાળે ક્રમાંક {as_printed} છપાયો છે; ક્રમ અને અનુક્રમણિકા "
+                                  f"પ્રમાણે તે {number} છે."),
+                            "hi": (f"टिप्पणी: छपी पुस्तक में इस पद के शीर्षक पर क्रमांक {deva(was)} छपा है; क्रम और "
+                                   f"अनुक्रमणिका के अनुसार यह {deva(now)} है।"),
+                            "en": (f"Note: the printed book heads this pada with the number {was}; by the sequence and "
+                                   f"by the index it is {now}.")}
                     warnings.append(f"p-{page:03d}: heading number {as_printed} repeats an earlier pada; taken as {number}")
                 used.add(pad_id)
                 if not sub:
@@ -407,6 +432,14 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                     if pad_id not in section_of:
                         warnings.append(f"p-{page:03d}: pada {pad_id} is not in the index; kept in section {section_id}")
                 last_section = section_id
+                if loose:
+                    held = sections[section_id - 1]
+                    if not pads:
+                        invocation.extend(loose)  # above the first section: the book's invocation and title
+                    elif not held["pads"] and difflib.SequenceMatcher(
+                            a=letters_only(" ".join(loose)), b=letters_only(held["title"])).ratio() < 0.55:
+                        held["sub"] = " ".join(loose)  # a subtitle under the section heading that the index lacks
+                    loose.clear()
                 current = Pad(id=pad_id, no=number + (f" ({sub})" if sub else ""), section=section_id, heading=heading,
                               raga=raga, page=printed, label=pending_label, title=title)
                 pending_label = ""
@@ -414,7 +447,9 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                 builder.where = f"pada {current.id}"
                 sections[section_id - 1]["pads"].append(current.id)
             elif current is None:
-                if line and not line.startswith("= "):
+                if line.startswith("= "):
+                    loose.append(re.sub(r"\s+", " ", line[2:].replace(UNCERTAIN, "")).strip())
+                elif line:
                     warnings.append(f"p-{page:03d}: text outside any pada: {line[:50]}")
             else:
                 builder.feed(line, printed)
@@ -442,8 +477,9 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         front.append({"title": title or "પ્રાક્કથન", "body": fb.blocks})
         builder.uncertain.extend(fb.uncertain)
 
-    book = {"meta": {**META, "padCount": len(pads)},
-            "sections": [{"id": s["id"], "title": s["title"], "pads": s["pads"]} for s in sections],
+    book = {"meta": {**META, "invocation": invocation, "padCount": len(pads)},
+            "sections": [{"id": s["id"], "title": s["title"], "sub": s.get("sub", ""), "pads": s["pads"]}
+                         for s in sections],
             "pads": [pad.as_dict(groups) for pad in pads], "front": front}
     return book, builder.uncertain, warnings
 

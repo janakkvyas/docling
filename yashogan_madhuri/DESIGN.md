@@ -46,10 +46,16 @@ All text is Gujarati script exactly as printed. UTF-8, NFC.
     "editor": "શ્રી વલ્લભ પાદ પદ્મ મિલિન્દ",
     "publisher": "શ્રી વલ્લભી મંડળ",
     "edition": "આવૃત્તિ ત્રીજી · વિ.સં. ૨૦૬૮ · ઈ.સ. ૨૦૧૨",
+    "edition_hi": "…", "edition_en": "…",       // the same edition line written in Hindi and in English
+    "invocation": ["શ્રી વિરહાનલ ચરણ કમલરેણુભ્યો નમઃ", "॥ શ્રી વલ્લભ યશોગાન માધુરી ॥"],
+                                      // the display lines printed at the head of the body, above the first section
+    "editionNotes": [ { "gu": "…", "hi": "…", "en": "…" } ],
+                                      // facts about this digital text for the page about the edition, in three languages
     "padCount": 724
   },
   "sections": [                       // in book order
-    { "id": 1, "title": "પ્રાતઃ સ્મરણના પદો", "pads": ["1", "2", "3"] }
+    { "id": 1, "title": "પ્રાતઃ સ્મરણના પદો", "sub": "", "pads": ["1", "2", "3"] }
+                                      // sub: a subtitle printed under the section heading in the body; usually ""
   ],
   "pads": [                           // in book order
     {
@@ -76,7 +82,9 @@ All text is Gujarati script exactly as printed. UTF-8, NFC.
 }
 ```
 
-Other block kinds: `{"k": "n", "t": "…"}` is a footnote. About a quarter of the padas have no rāga; some headings
+Other block kinds: `{"k": "n", "t": "…"}` is a footnote. An editorial note of this edition (there are two, under
+the padas whose printed number is a slip) is an `n` block that also carries `"hi"` and `"en"`: its wording in
+Hindi and in English, to be shown as written instead of a script conversion of the Gujarati. About a quarter of the padas have no rāga; some headings
 carry a title instead; two long sākhīs run over several pages; pada 721 is prose.
 
 A `v` block is one stanza; each line is `[text, indent]` where indent 1 means the line is printed indented as the
