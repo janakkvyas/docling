@@ -356,3 +356,104 @@ of the build, for all four editions: every source line (NFC) is found in `pdftot
 text with all whitespace removed from both sides; PDFium search finds the first three words of every pada;
 `pdffonts` shows every font embedded, subset and with ToUnicode; the MuPDF exact-match count is reported but does
 not gate. Failures are written by pada and line to `dist/pdf-text-check.txt`.
+
+## Redesign (December 2026): elders first, a bottom bar, search that is easy to read
+
+The owner's brief: the readers are the family, many of them elderly, on iPhones and Android phones. Look **clean and
+simple** (light, very large text, few colours, big buttons); navigation by **a bottom bar always in view** (Home,
+Search, Favourites, Settings); the complaint about search is that **results are confusing** (too much text, hard to
+see which kirtan a result is and why it matched); and all three priorities at once: easy for elders, beautiful and
+devotional, fast for regular singers in satsang (pada number, recent, favourites up front).
+
+### What the research says (read on 2026-12-07)
+
+Older adults on phones.
+- [Gomez-Hernandez, Ferre, Moral, Villalba-Mora: *Design Guidelines of Mobile Apps for Older Adults: Systematic Review
+  and Thematic Analysis*, JMIR mHealth uHealth 2023;11:e43186](https://mhealth.jmir.org/2023/1/e43186) (full text read
+  through [Europe PMC, PMC10557006](https://europepmc.org/article/PMC/PMC10557006); the JMIR page itself returned
+  nothing to the fetcher). 25 guidelines drawn only from usability tests with people over 60. The ones that decide
+  this design: *simplify the navigation, reduce alternative paths*; *provide a safe exit in any screen*; *maintain
+  focus on the current action, do not display secondary functions*; *avoid controls close to the edge of the screen*;
+  *reduce the number of elements*; *add labels to icons*; *use concrete, familiar icons*; *large font sizes*; *clearly
+  show which elements are touchable*; *high contrast*; *simple, familiar, unambiguous language*; *do not assume
+  familiarity with conventional symbols* (a “?” or an arrow); *short messages*; *favour tapping over gestures*; *avoid
+  complex gestures*; *minimise the keyboard*. On size the studies disagree (one asks for 30 pt for critical text and
+  20 pt for secondary text), and the authors give no single number.
+- [Amouzadeh, Dianat, Faradmal, Babamiri: *Optimizing mobile app design for older adults: systematic review of
+  age-friendly design*, Aging Clin Exp Res 2025;37:248](https://pmc.ncbi.nlm.nih.gov/articles/PMC12350549/): the same
+  findings from a wider set of studies: enlarged and adjustable text, larger touch targets, simple linear paths with a
+  clear hierarchy, descriptive labels, high contrast, simple gestures only, error-tolerant screens. No numbers either.
+- [Apple Human Interface Guidelines, Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility):
+  default text 17 pt, minimum 11 pt; let people enlarge text by at least 200 %; controls 44×44 pt by default, about
+  12 pt between bezelled controls; contrast at least 4.5:1 (3:1 at 18 pt or bold), checked in light and dark;
+  *offer alternatives to gestures*; *prefer dismissing views with an explicit action* (no time-boxed elements).
+- [Apple HIG, Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars): a tab bar is for
+  navigation, not actions; keep it visible while people move between sections; few tabs; *include tab labels*, single
+  words where possible; do not hide or disable tabs; an empty section explains why it is empty; a Search tab may sit
+  at the trailing end.
+- [Android, Make apps more accessible](https://developer.android.com/guide/topics/ui/accessibility/apps): touch targets
+  at least 48×48 dp, “larger is even better”; text contrast 4.5:1 under 18 sp (14 sp bold), 3:1 above; every control
+  described by its purpose. (Material 3's own pages need JavaScript and could not be read by the fetcher.)
+- WCAG 2.2: [2.5.8 Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) 24×24
+  CSS px (AA) and 2.5.5 Enhanced 44×44 (AAA); [1.4.6 Contrast (Enhanced)](https://www.w3.org/WAI/WCAG21/Understanding/contrast-enhanced)
+  7:1 for text (4.5:1 for large text), the level a reader with 20/80 vision needs.
+
+Hymnals and song books. The hymnal apps in Apple's store that publish their features (for example
+[Lift Up Your Hearts](https://apps.apple.com/us/app/-/id876555771), [Glory to God](https://apps.apple.com/us/app/-/id796668542),
+[The United Methodist Hymnal](https://apps.apple.com/us/app/-/id1047720885), [Hymns Mobile](https://apps.apple.com/us/app/hymns-mobile/id1510007574))
+put the same three things first: *jump immediately to a hymn by number*, one search box over first lines (and author,
+topic), and favourites a tap away; text size is adjustable. Nothing comparable was found published for bhajan or
+kirtan apps (the store pages found did not describe their navigation), so none is cited.
+
+Search results.
+- [NN/g, *Search No Results*](https://www.nngroup.com/articles/search-no-results-serp/): make it obvious there are no
+  results; offer a path forward (the query kept in the box, similar queries or spellings, how to change it); never mock
+  the user.
+- [Baymard, *No Results page*](https://baymard.com/blog/no-results-page): a no-results page is a dead end only when it
+  offers no way on; about half of sites fail at it; offer related categories and alternative searches, recently viewed
+  items, popular content; search tips alone are not enough.
+- [NN/g, *Site Search Suggestions*](https://www.nngroup.com/articles/site-search-suggestions/): style the part of a
+  suggestion that differs from what was typed; on mobile keep suggestions simple.
+- [U.S. ODPHP Health Literacy Online, *Display search results clearly*](https://odphp.health.gov/healthliteracyonline/simplify-navigation-and-search/display-search-results-clearly)
+  (written for readers with limited literacy): most relevant first; a clear title for each result and a short plain
+  description; generous space between results; large type; highlight the search terms.
+- Baymard's guidance on recent searches is behind its paid tier and was not read; NN/g's on search history was not
+  found. Showing recent searches before typing is therefore this project's decision, made for the satsang case (the
+  same few padas looked up again and again), not a cited finding.
+
+Gujarati and Devanagari on screen. [W3C, Gujarati Script Resources](https://www.w3.org/TR/2024/DNOTE-gujr-lreq-20240730)
+and its gap analysis leave line height and size “to be confirmed”; notes such as
+[Thottingal, *Web Typography*](https://docs.thottingal.in/web-typography) group Gujarati and Devanagari with the
+scripts that need larger type and more line height than Latin (that page was seen only as a search engine's summary:
+it redirects to a sign-in and could not be read). Nobody gives a number, so the app keeps what its own
+measurements already chose (line height 1.78 for verse, a hanging indent, a daṇḍa never separated from its word) and
+makes the text larger.
+
+### What follows for this app
+
+1. **A bottom bar on every main screen**: Home, Search, Favourites, Settings, each an icon *and* a word in the reading
+   language, at least 64 px tall, the screen in use marked by colour, a bar above the word and `aria-current`. It
+   stays on the pada screen too (HIG: keep it visible), and the safe-area inset at the foot keeps it clear of the
+   iPhone's home indicator. In landscape it lies flat (icon beside the word) to leave room for the text.
+2. **Every control a big, labelled button**: 48×48 px at the least, usually 56 px tall, with space between; no
+   icon-only button anywhere (the back arrow says “Back”, the pada's buttons say “Favourite”, “Share”, “Text size”);
+   nothing reachable only by a gesture (swipe still turns the pada, but Previous and Next are large buttons).
+3. **Larger text, one accent, strong contrast**: interface text from 18 px, pada text 24 px by default (six steps,
+   19–34 px), white-cream paper, near-black ink (pada text above 7:1, AAA), one maroon accent used for the active tab,
+   headings and buttons; gold only on the lotus. The muted grey-brown of secondary lines is dark enough for 4.5:1 at
+   least. Dark appearance keeps the same rules. The one devotional touch is the lotus and the invocation line at the
+   head of Home.
+4. **Home is for singers**: a large “Go to pada number” box with the number pad first, then Continue and the recent
+   padas, then four ways to browse (Sections, Ragas, Poets, First lines), the guide to the English letters for an
+   English reader, and Preface and About as plain links at the foot.
+5. **Search is one question and one answer per row**: a large box, focused when the Search tab is opened (inside the
+   tap, so the phone's keyboard opens); recent searches before typing; a number offers that pada first; results under
+   plain headings (Pada number, Poet, Raga, In the first line, Inside the pada, Similar spellings) with the count; each
+   row the pada number in a fixed column, the first line as its title, one small line “section · raga · poet”, and a
+   matched line only when the match is not in the first line; a no-results screen that says so plainly and offers the
+   number box, a shorter spelling, and the browse lists. The cross-script engine (`js/search.js`, `lib/translit.js`)
+   is unchanged.
+6. **Settings is a page**, not a sheet behind “Aa”: reading language, text size with a sample line, the second
+   script, colours, keep the screen on, the offline copy; About and Preface. Text size stays one tap away on the pada
+   screen (“Text size” opens a small sheet with the same control).
+7. **Poets** (a later request of the owner): see “Poets” below.

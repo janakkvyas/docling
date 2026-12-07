@@ -4,8 +4,9 @@
  *   Translit (lib/translit.js), YMLines (js/lines.js), YMI18n (js/i18n.js), YMSearch (js/search.js),
  *   YMCard (js/card.js), BOOK (data/book.js). data/keys.js (BOOK_KEYS) is loaded after the first paint.
  *
- * Routes (hash, real history entries): #/ · #/sections · #/section/N · #/ragas · #/raga/NAME · #/first · #/favs ·
- * #/recent · #/search?q=… · #/pad/ID[?hl=query] · #/about · #/front/N · #/guide (how to read the English letters).  A pada id that occurs twice in the data
+ * Routes (hash, real history entries): #/ · #/sections · #/section/N · #/ragas · #/raga/NAME · #/poets · #/poet/NAME ·
+ * #/first · #/favs · #/recent · #/settings · #/search?q=…[&by=POET] · #/pad/ID[?hl=query] · #/about · #/front/N ·
+ * #/guide (how to read the English letters). Home, Search, Favourites and Settings are the four tabs of the bottom bar.  A pada id that occurs twice in the data
  * gets "~2" for its second occurrence (#/pad/229~2), so every pada has an address.
  */
 (function () {
@@ -78,8 +79,9 @@
   }());
 
   // Reading sizes in px (Gujarati and Hindi; Hinglish is drawn at 0.93 of these, css/app.css). The interface scales
-  // with the chosen size in proportion to the default step (uiScale), never below 0.9 of its default.
-  var SIZE_STEPS = [17, 19, 21, 23.5, 26, 30];
+  // with the chosen size in proportion to the default step (uiScale), never below 0.9 of its default. The redesign
+  // for elderly readers (DESIGN.md "Redesign") made every step larger: the default was 21 px, it is 24 px.
+  var SIZE_STEPS = [19, 21, 24, 27, 30, 34];
   var SIZE_DEFAULT = 2;
   // The four renderings (DESIGN.md contract 4, "The English reader"): the print, Devanagari, plain Roman (Hinglish)
   // and IAST ("English"). Their order is the order of the switch.
@@ -222,6 +224,9 @@
   var secById = {};
   var ragaGroups = [];
   var ragaByName = {};
+  // poets (pads[].poet: the signature or credit the book prints, data/poets.json; "" when none is identified)
+  var poetGroups = [];
+  var poetByName = {};
 
   function buildModel() {
     pads = Array.isArray(BOOK.pads) ? BOOK.pads.filter(function (p) { return p && typeof p === 'object'; }) : [];
@@ -261,6 +266,16 @@
       }
       grp.pis.push(i);
     });
+    pads.forEach(function (p, i) {
+      var name = str(p.poet).trim();
+      var grp = poetByName[name];
+      if (!grp) {
+        grp = { name: name, pis: [] };
+        poetByName[name] = grp;
+        poetGroups.push(grp);
+      }
+      grp.pis.push(i);
+    });
   }
 
   function linesOf(pi) {
@@ -287,6 +302,10 @@
   }
   function ragaName(g, script) {
     return g ? cv(g, script) : t('noRaga');
+  }
+  // A poet's name in the chosen letters: a name, so in English letters each word takes a capital (cvName below)
+  function poetName(name, script) {
+    return name ? cvName(name, script) : t('noPoet');
   }
   function sectionTitle(sec, script) {
     return sec.title ? cv(sec.title, script) : (t('section') + ' ' + num(sec.id, script));
@@ -369,6 +388,20 @@
     return out.slice(0, 6);
   }
 
+  var poetKeys = null;
+  function poetMatches(q) {
+    if (!q.words.length || q.number !== null) return [];
+    if (!poetKeys) poetKeys = poetGroups.map(function (g) { return T.wordKeys(g.name); });
+    var out = [];
+    poetGroups.forEach(function (g, i) {
+      if (!g.name) return;
+      var m = T.matchKey(poetKeys[i], q);
+      if (m && m.tier === 1 && m.start === 0) out.push(g);
+    });
+    out.sort(function (a, b) { return b.pis.length - a.pis.length; });
+    return out.slice(0, 4);
+  }
+
   /* ---- icons and ornaments ------------------------------------------------------------------------------ */
 
   var ICONS = {
@@ -391,7 +424,10 @@
     download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
     home: '<path d="M4 11l8-7 8 7M6.5 9.5V20h11V9.5"/>',
     preface: '<path d="M7 4h8l3 3v13H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>',
-    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v7M8.8 11.3l3.2 3.2 3.2-3.2M10.5 18.5h3"/>'
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v7M8.8 11.3l3.2 3.2 3.2-3.2M10.5 18.5h3"/>',
+    settings: '<path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="9.5" cy="17" r="2.5"/>',
+    poet: '<path d="M19.5 4.5C13 5.5 8.5 10 6.5 17.5L5.5 20"/><path d="M7.5 15c3.5-.3 6.6-2 8.6-5.2M10.5 11h5"/>',
+    hash: '<path d="M10 4L8 20M16 4l-2 16M5 9h15M4 15h15"/>'
   };
   // Glyphs of Safari's buttons, drawn in the steps of the install instruction ({share} … in js/i18n.js).
   var GLYPHS = {
@@ -517,7 +553,10 @@
     var y = Math.round(window.pageYOffset || 0);
     placeAnchor = (route.name === 'pad' || route.name === 'front') && y > 0 ? findAnchor() : null;
     var st = history.state || {};
-    try { history.replaceState({ d: typeof st.d === 'number' ? st.d : depth, y: y }, ''); } catch (e) { /* ignore */ }
+    var keep = { d: typeof st.d === 'number' ? st.d : depth, y: y };
+    // the number of search results drawn, so that Back from a pada draws as many again and lands on the same row
+    if (route.name === 'search' && lastShown) keep.n = lastShown.shown;
+    try { history.replaceState(keep, ''); } catch (e) { /* ignore */ }
     store.set('ym.scroll.v1', { hash: location.hash, y: y });
     if (route.name === 'pad' && last && last.uid === route.arg) {
       last.y = y;
@@ -726,72 +765,131 @@
 
   /* ---- views -------------------------------------------------------------------------------------------- */
 
+  // The bar at the top of a screen: a labelled Back button (never an icon alone: DESIGN.md "Redesign"), the title,
+  // and on a few screens one more labelled button. The four main screens are reached from the bottom bar instead.
   function bar(title, sub, actions, noBack) {
     var h = '<header class="bar">';
-    if (!noBack) h += '<button class="ib" data-act="back" aria-label="' + esc(t('back')) + '">' + icon('back') + '</button>';
-    h += '<div class="ttl"><span>' + esc(title) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
+    if (!noBack) h += '<button class="ib back" data-act="back" aria-label="' + esc(t('back')) + '">' + icon('back') + '<span class="bl">' + esc(t('back')) + '</span></button>';
+    h += '<div class="ttl' + (noBack ? ' solo' : '') + '"><span>' + esc(title) + '</span>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>';
     h += actions || '';
     h += '</header>';
     return h;
   }
-  function settingsBtn() {
-    return '<button class="ib" data-act="settings" aria-label="' + esc(t('settings')) + '"><span class="aa" aria-hidden="true">A<small>a</small></span></button>';
+
+  // The bottom bar (DESIGN.md "Redesign" 1): Home, Search, Favourites, Settings, each an icon and a word, on every
+  // screen. The tab of the screen on view is marked; a pada keeps the tab it was opened from.
+  var TABS = [['home', '#/', 'home', 'tabHome'], ['search', '#/search', 'search', 'tabSearch'],
+    ['favs', '#/favs', 'heart', 'tabFavs'], ['settings', '#/settings', 'settings', 'tabSettings']];
+  var lastTab = 'home';
+  var lastQuery = '';
+  function tabOf(r) {
+    if (r.name === 'search' || r.name === 'favs' || r.name === 'settings') return r.name;
+    if (r.name === 'pad') return lastTab;
+    return 'home';
   }
-  function searchBtn() {
-    return '<a class="ib" href="#/search" aria-label="' + esc(t('search')) + '">' + icon('search') + '</a>';
+  function tabbar(active) {
+    var h = '<nav class="tabbar" aria-label="' + esc(t('tabHome') + ', ' + t('tabSearch') + ', ' + t('tabFavs') + ', ' + t('tabSettings')) + '">';
+    TABS.forEach(function (tb) {
+      var href = tb[0] === 'search' && lastQuery ? '#/search?q=' + enc(lastQuery) : tb[1];
+      h += '<a class="tab' + (tb[0] === active ? ' on' : '') + '" href="' + href + '" data-act="tab" data-v="' + tb[0] + '"' +
+        (tb[0] === active ? ' aria-current="page"' : '') + '>' + icon(tb[2]) + '<span>' + esc(t(tb[3])) + '</span></a>';
+    });
+    return h + '</nav>';
   }
 
+  // One pada in a list: its number in a fixed column, its first line as the title, one small line naming its
+  // section, raga and poet (what the list itself already says is left out), and, in search results, the matched
+  // line when it is not the first line.
   function padRow(pi, opts) {
     opts = opts || {};
     var sc = prefs.script;
     var p = pads[pi];
     var text = opts.html !== undefined ? opts.html : esc(glue(cv(firstLineOf(pi), sc)));
     var meta = [];
-    if (p.ragaGroup || p.raga) meta.push('<span class="rg">' + esc(cv(p.raga || p.ragaGroup, sc)) + '</span>');
-    else if (p.title) meta.push('<span class="rg">' + esc(cv(p.title, sc)) + '</span>');
     if (opts.section) {
       var sec = secById[str(p.section)];
       if (sec) meta.push(esc(sectionTitle(sec, sc)));
     }
-    if (p.page) meta.push(esc(t('page') + ' ' + num(p.page)));
+    if (!opts.noRaga) {
+      if (p.raga) meta.push('<span class="rg">' + esc(cv(p.raga, sc, true)) + '</span>');
+      else if (p.title) meta.push('<span class="rg">' + esc(cv(p.title, sc, true)) + '</span>');
+    }
+    if (!opts.noPoet && p.poet) meta.push('<span class="po">' + esc(poetName(str(p.poet), sc)) + '</span>');
     var href = '#/pad/' + enc(uids[pi]) + (opts.hl ? '?hl=' + enc(opts.hl) : '');
     return '<li><a class="row" href="' + href + '"><span class="no">' + esc(padNo(pi, sc)) + '</span><span class="tx">' +
       '<span class="fl' + (opts.noClamp ? '' : ' clamp') + '">' + text + '</span>' +
-      (meta.length ? '<span class="mt">' + meta.join(' · ') + '</span>' : '') + '</span></a></li>';
+      (meta.length ? '<span class="mt">' + meta.join(' · ') + '</span>' : '') +
+      (opts.ex ? '<span class="ex">' + opts.ex + '</span>' : '') + '</span></a></li>';
   }
 
   function emptyState(ic, title, help, extra) {
-    return '<div class="empty"><div class="ei">' + icon(ic) + '</div><h2>' + esc(title) + '</h2><p>' + esc(help) + '</p>' + (extra || '') + '</div>';
+    return '<div class="empty"><div class="ei">' + icon(ic) + '</div><h2>' + esc(title) + '</h2>' + (help ? '<p>' + esc(help) + '</p>' : '') + (extra || '') + '</div>';
+  }
+
+  // The box that opens a pada by its number, at once (Home; DESIGN.md "Redesign" 4). The phone shows its number pad.
+  function gotoBox() {
+    return '<section class="goto" aria-labelledby="goto-h"><h2 id="goto-h">' + esc(t('gotoTitle')) + '</h2>' +
+      '<div class="gotorow"><input id="goto" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" ' +
+      'aria-label="' + esc(t('gotoLabel')) + '" placeholder="' + esc(num(ids.length ? 1 : 0) + ' – ' + padNo(pads.length - 1)) + '">' +
+      '<button class="btn" data-act="goto">' + esc(t('gotoBtn')) + '</button></div>' +
+      '<p class="gotomsg" id="gotomsg" role="status" aria-live="polite"></p></section>';
+  }
+  // A typed number in any digits (0-9, Gujarati, Devanagari), with an optional a/b: the pada's address, or null
+  function padFromNumber(text) {
+    var s = str(text).trim().replace(/[૦-૯]/g, function (c) { return String(c.charCodeAt(0) - 0xAE6); })
+      .replace(/[०-९]/g, function (c) { return String(c.charCodeAt(0) - 0x966); }).replace(/\s+/g, '').toLowerCase();
+    if (!/^[0-9]+[a-d]?$/.test(s)) return null;
+    s = s.replace(/^0+(?=[0-9])/, '');
+    return byUid[s] !== undefined ? s : null;
+  }
+  function gotoPad() {
+    var input = document.getElementById('goto');
+    var msg = document.getElementById('gotomsg');
+    if (!input) return;
+    var v = input.value.trim();
+    var uid = padFromNumber(v);
+    if (uid) {
+      input.blur();
+      lastTab = 'home';
+      go('#/pad/' + enc(uid));
+      return;
+    }
+    if (msg) {
+      msg.textContent = !v ? t('gotoEmpty') : (/[0-9૦-૯०-९]/.test(v) ? t('noPad', { n: v }) + '. ' : '') +
+        t('gotoRange', { a: padNo(0), b: padNo(pads.length - 1) });
+    }
+    try { input.focus(); } catch (e) { /* ignore */ }
   }
 
   function viewHome() {
     var sc = prefs.script;
     var nRagas = ragaGroups.filter(function (g) { return g.name; }).length;
-    var h = '<header class="hero"><div class="top"><a class="ib" href="#/about" aria-label="' + esc(t('about')) + '">' + icon('info') + '</a>' +
-      settingsBtn() + '</div>' + LOTUS + invocation(sc) + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
+    var nPoets = poetGroups.filter(function (g) { return g.name; }).length;
+    var h = '<header class="hero">' + LOTUS + invocation(sc) + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
       (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cvName(BOOK.meta.editor, sc)) : '') + '</p></header>';
-    h += '<main class="page">';
-    h += '<button class="search-cta" data-act="open-search">' + icon('search') + '<span>' + esc(t('searchPh')) + '</span></button>';
+    h += '<main class="page home">';
+    h += gotoBox();
     h += inviteHtml();
-    h += '<nav class="tiles" aria-label="' + esc(t('home')) + '">' +
-      tile('#/sections', 'book', t('sections'), t('sectionCount', { n: num(sections.length) })) +
-      tile('#/ragas', 'music', t('ragas'), t('ragaCount', { n: num(nRagas) })) +
-      tile('#/first', 'lines', t('firstLines'), t('firstLinesSub')) +
-      tile('#/favs', 'heart', t('favs'), favs.length ? t('padas', { n: num(favs.length) }) : t('favNone')) +
-      '</nav>';
-    if (lang() === 'en') h += guideLink('glink');
     if (last && byUid[last.uid] !== undefined) {
       var pi = byUid[last.uid];
-      h += '<a class="cont" href="#/pad/' + enc(last.uid) + '?at=last"><div class="k">' + esc(t('cont')) + '</div>' +
-        '<div class="h">' + esc(padHeading(pi, sc)) + '</div><div class="f">' + esc(glue(cv(firstLineOf(pi), sc))) + '</div></a>';
+      h += '<a class="cont" href="#/pad/' + enc(last.uid) + '?at=last"><span class="no">' + esc(padNo(pi, sc)) + '</span><span class="tx"><span class="k">' + esc(t('cont')) + '</span>' +
+        '<span class="f">' + esc(glue(cv(firstLineOf(pi), sc))) + '</span></span>' + icon('chevR', 'chev') + '</a>';
     }
-    var rec = recents.filter(function (u) { return byUid[u] !== undefined && (!last || u !== last.uid); }).slice(0, 5);
+    var rec = recents.filter(function (u) { return byUid[u] !== undefined && (!last || u !== last.uid); }).slice(0, 3);
     if (rec.length) {
       h += '<div class="sect-h"><h2>' + esc(t('recent')) + '</h2><a href="#/recent">' + esc(t('seeAll')) + '</a></div>';
       h += '<ul class="list">' + rec.map(function (u) { return padRow(byUid[u]); }).join('') + '</ul>';
     }
+    h += '<div class="sect-h"><h2>' + esc(t('browse')) + '</h2></div>';
+    h += '<nav class="tiles" aria-label="' + esc(t('browse')) + '">' +
+      tile('#/sections', 'book', t('sections'), t('sectionCount', { n: num(sections.length) })) +
+      tile('#/ragas', 'music', t('ragas'), t('ragaCount', { n: num(nRagas) })) +
+      tile('#/poets', 'poet', t('poets'), t('poetCount', { n: num(nPoets) })) +
+      tile('#/first', 'lines', t('firstLines'), t('firstLinesSub')) +
+      '</nav>';
+    if (lang() === 'en') h += guideLink('glink');
     var fronts = Array.isArray(BOOK.front) ? BOOK.front : [];
-    h += '<footer class="foot">' + orn() + '<div class="links">';
+    h += '<footer class="foot"><h2 class="vh">' + esc(t('more')) + '</h2><div class="links">';
     fronts.forEach(function (f, i) {
       if (f && f.title) h += '<a href="#/front/' + i + '">' + esc(frontLabel(f, sc)) + '</a>';
     });
@@ -799,10 +897,22 @@
     h += '</div>';
     if (!store.ok) h += '<p class="lead">' + esc(t('noStorage')) + '</p>';
     h += '</footer></main>';
-    return { html: h, title: bookTitle(sc) };
+    return { html: h, title: bookTitle(sc), after: afterHome };
+  }
+  function afterHome() {
+    var input = document.getElementById('goto');
+    if (!input) return false;
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); gotoPad(); }
+    });
+    input.addEventListener('input', function () {
+      var msg = document.getElementById('gotomsg');
+      if (msg && msg.textContent) msg.textContent = '';
+    });
+    return false;
   }
   function tile(href, ic, label, sub) {
-    return '<a class="tile" href="' + href + '"><span class="ti">' + icon(ic) + '</span><span class="tt"><b>' + esc(label) + '</b><small>' + esc(sub) + '</small></span></a>';
+    return '<a class="tile" href="' + href + '"><span class="ti">' + icon(ic) + '</span><span class="tt"><b>' + esc(label) + '</b><small>' + esc(sub) + '</small></span>' + icon('chevR', 'chev') + '</a>';
   }
   // The invocation printed at the head of the book's body (meta.invocation[0]; the second line repeats the title).
   function invocation(sc) {
@@ -812,7 +922,7 @@
 
   function viewSections() {
     var sc = prefs.script;
-    var h = bar(t('sections'), t('padas', { n: num(pads.length) }), searchBtn() + settingsBtn());
+    var h = bar(t('sections'), t('padas', { n: num(pads.length) }));
     h += '<main class="page"><ul class="list">';
     sections.forEach(function (s, i) {
       h += '<li><a class="row" href="#/section/' + enc(s.id) + '"><span class="sn">' + esc(num(i + 1)) + '</span><span class="tx">' +
@@ -827,7 +937,7 @@
     var s = secById[id];
     if (!s) return viewNotFound();
     var sc = prefs.script;
-    var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc), searchBtn() + settingsBtn());
+    var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc));
     h += '<main class="page">' + (s.sub ? '<p class="sec-sub">' + esc(cv(s.sub, sc)) + '</p>' : '') +
       '<ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
     return { html: h, title: sectionTitle(s, sc) };
@@ -865,7 +975,7 @@
     var cmp = sortCompare(sc);
     var named = ragaGroups.filter(function (g) { return g.name; }).map(function (g) { return { g: g, label: cv(g.name, sc) }; });
     named.sort(function (a, b) { return cmp(sortText(a.label).toLowerCase(), sortText(b.label).toLowerCase()); });
-    var h = bar(t('ragas'), t('ragaCount', { n: num(named.length) }), searchBtn() + settingsBtn());
+    var h = bar(t('ragas'), t('ragaCount', { n: num(named.length) }));
     h += '<main class="page"><ul class="list">';
     named.forEach(function (x) {
       h += ragaRow(x.g, x.label);
@@ -886,8 +996,38 @@
     if (!g) return viewNotFound();
     var sc = prefs.script;
     var title = ragaName(g.name, sc);
-    var h = bar(title, t('padas', { n: num(g.pis.length) }), searchBtn() + settingsBtn());
-    h += '<main class="page"><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true }); }).join('') + '</ul></main>';
+    var h = bar(title, t('padas', { n: num(g.pis.length) }));
+    h += '<main class="page"><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true, noRaga: true }); }).join('') + '</ul></main>';
+    return { html: h, title: title };
+  }
+
+  // Poets (DESIGN.md "Poets"): every name the book signs or credits, alphabetical in the chosen letters, with the
+  // number of padas; the padas whose poet is not named last.
+  function viewPoets() {
+    var sc = prefs.script;
+    var cmp = sortCompare(sc);
+    var named = poetGroups.filter(function (g) { return g.name; }).map(function (g) { return { g: g, label: poetName(g.name, sc) }; });
+    named.sort(function (a, b) { return cmp(sortText(a.label).toLowerCase(), sortText(b.label).toLowerCase()); });
+    var h = bar(t('poets'), t('poetCount', { n: num(named.length) }));
+    h += '<main class="page"><p class="lead note">' + esc(t('poetNote')) + '</p><ul class="list">';
+    named.forEach(function (x) { h += poetRow(x.g, x.label); });
+    h += '</ul>';
+    var none = poetByName[''];
+    if (none) h += '<ul class="list">' + poetRow(none, t('noPoet')) + '</ul>';
+    h += '</main>';
+    return { html: h, title: t('poets') };
+  }
+  function poetRow(g, label) {
+    return '<li><a class="row" href="#/poet/' + enc(g.name || '-') + '"><span class="tx"><span class="fl">' + esc(label) + '</span></span>' +
+      '<span class="ct">' + esc(num(g.pis.length)) + '</span>' + icon('chevR', 'chev') + '</a></li>';
+  }
+  function viewPoet(name) {
+    var g = poetByName[name === '-' ? '' : name];
+    if (!g) return viewNotFound();
+    var sc = prefs.script;
+    var title = poetName(g.name, sc);
+    var h = bar(title, t('padas', { n: num(g.pis.length) }));
+    h += '<main class="page"><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true, noPoet: true }); }).join('') + '</ul></main>';
     return { html: h, title: title };
   }
 
@@ -919,7 +1059,7 @@
       }
       cur.items.push(it);
     });
-    var h = bar(t('firstLines'), t('padas', { n: num(pads.length) }), searchBtn() + settingsBtn());
+    var h = bar(t('firstLines'), t('padas', { n: num(pads.length) }));
     h += '<main class="page"><nav class="letters" aria-label="' + esc(t('firstLines')) + '">';
     groups.forEach(function (g, i) {
       h += '<a href="#/first" data-act="jump" data-to="g' + i + '">' + esc(g.k) + '</a>';
@@ -937,7 +1077,7 @@
   function viewList(kind) {
     var list = (kind === 'favs' ? favs : recents).filter(function (u) { return byUid[u] !== undefined; });
     var title = kind === 'favs' ? t('favs') : t('recent');
-    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', searchBtn() + settingsBtn());
+    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', '', kind === 'favs');
     h += '<main class="page">';
     if (!list.length) {
       h += kind === 'favs' ? emptyState('heart', t('favEmpty'), t('favEmptyHelp')) : emptyState('clock', t('recentEmpty'), t('recentEmptyHelp'));
@@ -1014,21 +1154,26 @@
     var heading = padHeading(pi, sc);
     var sec = secById[str(p.section)];
     var fav = isFav(uid);
-    var actions = settingsBtn() +
-      '<button class="ib" data-act="fav" aria-pressed="' + fav + '" aria-label="' + esc(fav ? t('favRemove') : t('favAdd')) + '">' + icon('heart') + '</button>' +
-      '<button class="ib" data-act="share" aria-label="' + esc(t('share')) + '">' + icon('share') + '</button>';
     var ragaSub = p.raga ? cv(p.raga, sc) : (p.title ? cv(p.title, sc) : (sec ? sectionTitle(sec, sc) : ''));
-    var h = bar(t('pada') + ' ' + padNo(pi, sc), ragaSub, actions);
+    var h = bar(t('pada') + ' ' + padNo(pi, sc), ragaSub);
     h += '<main class="reader s-' + sc + (slideDir ? ' slide-' + slideDir : '') + '" id="reader" data-pi="' + pi + '">';
     h += '<header class="pad-head">';
     if (p.label) h += '<div class="lbl">' + esc(cv(p.label, sc)) + '</div>';
     h += '<h1>' + esc(heading) + '</h1>';
     if (p.title && str(p.heading).indexOf(str(p.title)) < 0) h += '<p class="ttl2">' + esc(cv(p.title, sc)) + '</p>';
+    // section · raga · poet (each a link to its list) · the printed page
     var meta = [];
     if (sec) meta.push('<a href="#/section/' + enc(sec.id) + '">' + esc(sectionTitle(sec, sc)) + '</a>');
+    if (p.raga && ragaByName[str(p.ragaGroup).trim()]) meta.push('<a class="rg" href="#/raga/' + enc(str(p.ragaGroup).trim()) + '">' + esc(cv(p.raga, sc, true)) + '</a>');
+    if (p.poet && poetByName[str(p.poet)]) meta.push('<a class="po" href="#/poet/' + enc(str(p.poet)) + '">' + esc(poetName(str(p.poet), sc)) + '</a>');
     if (p.page) meta.push('<span class="pg">' + esc(t('pageRef', { n: num(p.page) })) + '</span>');
     if (meta.length) h += '<p class="meta">' + meta.join(' · ') + '</p>';
-    h += '</header>' + orn();
+    h += '</header>';
+    // the pada's own buttons, each with its word (DESIGN.md "Redesign" 2)
+    h += '<div class="tools"><button class="tl" data-act="fav" aria-pressed="' + fav + '">' + icon('heart') + '<span>' + esc(t('favShort')) + '</span></button>' +
+      '<button class="tl" data-act="share">' + icon('share') + '<span>' + esc(t('share')) + '</span></button>' +
+      '<button class="tl" data-act="textsize"><span class="aa" aria-hidden="true">A<small>a</small></span><span>' + esc(t('textSizeBtn')) + '</span></button></div>';
+    h += orn();
     h += '<article class="pad-body" lang="' + textLang(sc) + '">' + body + '</article>';
     h += orn(true);
     h += '<div class="r-actions"><button data-act="share-text">' + icon('text') + esc(t('asText')) + '</button>' +
@@ -1113,26 +1258,32 @@
     go('#/pad/' + enc(uids[to]), { replace: true });
   }
 
+  // Search (DESIGN.md "Redesign" 5): one large field, focused when the tab is opened; recent searches before typing;
+  // then the results under plain headings, one pada per row.
   function viewSearch(query) {
     var text = query.q || '';
-    var h = '<header class="bar"><button class="ib" data-act="back" aria-label="' + esc(t('back')) + '">' + icon('back') + '</button>' +
-      '<div class="sf" role="search"><input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ' +
+    var h = '<header class="bar sbar"><div class="sf" role="search">' + icon('search', 'sfi') +
+      '<input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" ' +
       'aria-label="' + esc(t('searchLabel')) + '" placeholder="' + esc(t('searchPh')) + '" value="' + esc(text) + '">' +
-      '<button class="ib" data-act="clear-q" aria-label="' + esc(t('clear')) + '">' + icon('close') + '</button></div></header>';
-    h += '<main class="page" id="results" aria-live="polite"></main>';
+      '<button class="ib clr" data-act="clear-q" aria-label="' + esc(t('clear')) + '"' + (text ? '' : ' hidden') + '>' + icon('close') + '<span class="vh">' + esc(t('clear')) + '</span></button></div></header>';
+    h += '<main class="page search" id="results" aria-live="polite"></main>';
     return {
       html: h,
       title: t('search'),
-      after: function () { afterSearch(text); }
+      after: function () { return afterSearch(text, query.by || ''); }
     };
   }
 
   var searchTimer = 0;
   var lastShown = null;
-  function afterSearch(text) {
+  var searchBy = '';
+  function afterSearch(text, by) {
     var input = document.getElementById('q');
-    if (!input) return;
+    if (!input) return false;
+    searchBy = by && poetByName[by] ? by : '';
+    var clr = document.querySelector('[data-act="clear-q"]');
     input.addEventListener('input', function () {
+      if (clr) clr.hidden = !input.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(function () {
         // only while this field is still on screen: otherwise replaceState would put a search address on the
@@ -1144,24 +1295,47 @@
       if (e.key === 'Enter') {
         clearTimeout(searchTimer);
         runSearch(input.value, true);
+        rememberSearch(input.value);
         input.blur();
       }
     });
-    runSearch(text, false);
-    if (!text || firstRenderFocus) {
+    var st = history.state;
+    var back = !!(st && typeof st.y === 'number');
+    runSearch(text, false, back && typeof st.n === 'number' ? st.n : 0);
+    // coming back to the results (Back from a pada) leaves the keyboard closed; opening the tab brings it up
+    if (!back && (!text || firstRenderFocus)) {
       try { input.focus(); } catch (e) { /* ignore */ }
     }
     firstRenderFocus = false;
+    return false;
   }
   var firstRenderFocus = false;
 
-  function runSearch(text, fromTyping) {
+  // Recent searches (ym.searches.v1): a query is kept when the reader opens a result, presses Enter or picks it
+  var SEARCHES_MAX = 8;
+  var searches = (store.get('ym.searches.v1') || []).filter(function (x) { return typeof x === 'string' && x.trim(); });
+  function rememberSearch(text) {
+    var q = str(text).trim();
+    if (!q) return;
+    searches = [q].concat(searches.filter(function (x) { return x !== q; })).slice(0, SEARCHES_MAX);
+    store.set('ym.searches.v1', searches);
+  }
+
+  function searchHash(text, by) {
+    var parts = [];
+    if (text) parts.push('q=' + enc(text));
+    if (by) parts.push('by=' + enc(by));
+    return '#/search' + (parts.length ? '?' + parts.join('&') : '');
+  }
+  function runSearch(text, fromTyping, rows) {
+    lastQuery = text.trim() ? text : '';
     if (fromTyping) {
-      var hash = '#/search' + (text ? '?q=' + enc(text) : '');
       var st = history.state || { d: depth };
-      try { history.replaceState({ d: typeof st.d === 'number' ? st.d : depth }, '', hash); } catch (e) { /* ignore */ }
+      try { history.replaceState({ d: typeof st.d === 'number' ? st.d : depth }, '', searchHash(text, searchBy)); } catch (e) { /* ignore */ }
       route = parseRoute();
       renderedHash = location.hash;
+      var tab = document.querySelector('.tab[data-v="search"]');
+      if (tab) tab.setAttribute('href', searchHash(lastQuery, ''));
     }
     var box = document.getElementById('results');
     if (!box) return;
@@ -1170,18 +1344,33 @@
       box.innerHTML = '<p class="status" id="searchwait">' + esc(t('searchLoading')) + '</p>';
       loadKeys().then(function () {
         var input = document.getElementById('q');
-        if (input && input.value === text) runSearch(text, false);
+        if (input && input.value === text) runSearch(text, false, rows);
       });
       return;
     }
     var t0 = now();
     var res = getSearcher().run(text, ids);
     var t1 = now();
-    lastShown = { text: text, res: res, shown: 0 };
-    box.innerHTML = resultsHtml(text, res);
+    lastShown = { text: text, res: res, list: groupRows(res), shown: 0 };
+    box.innerHTML = resultsHtml(text, res, rows || 0);
     PERF.lastSearch = { q: text, match: t1 - t0, total: now() - t0, rows: res.rows.length };
     observeMore();
   }
+
+  // The result rows in the order they are shown: under plain headings (DESIGN.md "Redesign" 5), the best first in
+  // each; with a poet chosen (by=), only that poet's padas
+  function groupRows(res) {
+    var groups = { num: [], first: [], inside: [], loose: [] };
+    var by = searchBy ? poetByName[searchBy] : null;
+    res.rows.forEach(function (row) {
+      if (by && str(pads[row.pi].poet) !== by.name) return;
+      var ls = linesOf(row.pi);
+      var g = row.rank === 1 ? 'num' : (row.rank === 7 ? 'loose' : (row.li === YMSearch.firstLineIndex(ls) ? 'first' : 'inside'));
+      groups[g].push({ row: row, g: g });
+    });
+    return groups.num.concat(groups.first, groups.inside, groups.loose);
+  }
+  var GROUP_KEY = { num: 'grpNumber', first: 'grpFirst', inside: 'grpInside', loose: 'grpLoose' };
 
   function examples() {
     if (!pads.length) return [];
@@ -1198,53 +1387,99 @@
     if (mid && mid.id) out.push(str(mid.id));
     return out;
   }
+  function exampleChips() {
+    var ex = examples().map(function (e) {
+      return '<button class="chip" data-act="example" data-q="' + esc(e) + '">' + esc(e) + '</button>';
+    }).join('');
+    return ex ? '<div class="chips">' + ex + '</div>' : '';
+  }
 
   var PAGE = 50;
-  function resultsHtml(text, res) {
+  function resultsHtml(text, res, wanted) {
     var q = res.q;
+    var sc = prefs.script;
     if (!text.trim() || (!q.words.length && q.number === null)) {
-      var ex = examples().map(function (e) {
-        return '<button class="chip" data-act="example" data-q="' + esc(e) + '">' + esc(e) + '</button>';
-      }).join('');
-      return emptyState('search', t('searchEmpty'), t('searchHelp'), ex ? '<div class="chips">' + ex + '</div>' : '');
+      // before typing: the recent searches, then what can be typed
+      var h0 = '';
+      if (searches.length) {
+        h0 += '<section class="recent-q" aria-labelledby="rq-h"><div class="sect-h"><h2 id="rq-h">' + esc(t('recentSearches')) + '</h2></div><ul class="list">';
+        searches.forEach(function (x) {
+          h0 += '<li><button class="row rq" data-act="example" data-q="' + esc(x) + '">' + icon('clock', 'rqi') + '<span class="tx"><span class="fl">' + esc(x) + '</span></span></button></li>';
+        });
+        h0 += '</ul><div class="btnrow left"><button class="btn ghost" data-act="clear-searches">' + esc(t('clearSearches')) + '</button></div></section>';
+      }
+      return h0 + emptyState('search', t('searchEmpty'), t('searchHelp'), exampleChips());
+    }
+    if (q.number !== null && !res.rows.length) {
+      return emptyState('hash', t('noPad', { n: num(q.number) }), t('gotoRange', { a: padNo(0), b: padNo(pads.length - 1) }));
     }
     var h = '';
-    if (q.number !== null && !res.rows.length) {
-      return emptyState('search', t('noPad', { n: num(q.number) }), t('noResultsHelp'));
-    }
+    var list = lastShown.list;
+    var pm = poetMatches(q);
     var rg = ragaMatches(q);
+    var by = searchBy ? poetByName[searchBy] : null;
+    if (pm.length || by) {
+      h += '<section class="sgrp"><h2 class="gh">' + esc(t('grpPoet')) + '</h2><ul class="list">';
+      (by && pm.indexOf(by) < 0 ? [by].concat(pm) : pm).forEach(function (g) {
+        h += '<li><a class="row big" href="#/poet/' + enc(g.name) + '">' + icon('poet', 'ri') + '<span class="tx"><span class="fl">' + esc(poetName(g.name, sc)) + '</span>' +
+          '<span class="mt">' + esc(t('padas', { n: num(g.pis.length) })) + '</span></span>' + icon('chevR', 'chev') + '</a></li>';
+      });
+      h += '</ul>';
+      // narrow the results to one poet, or show them all again
+      var g0 = by || pm[0];
+      h += '<div class="chips left">' +
+        '<a class="chip" href="' + esc(searchHash(text, '')) + '" data-act="by" data-v="" aria-pressed="' + !by + '">' + esc(t('allPadas')) + '</a>' +
+        '<a class="chip" href="' + esc(searchHash(text, g0.name)) + '" data-act="by" data-v="' + esc(g0.name) + '" aria-pressed="' + !!by + '">' + esc(t('poetOnly', { p: poetName(g0.name, sc) })) + '</a></div></section>';
+    }
     if (rg.length) {
-      h += '<div class="chips left">' + rg.map(function (g) {
-        return '<a class="chip" href="#/raga/' + enc(g.name) + '">' + esc(t('ragaMatch')) + ' · ' + esc(cv(g.name)) + '<span class="ct">' + esc(num(g.pis.length)) + '</span></a>';
-      }).join('') + '</div>';
+      h += '<section class="sgrp"><h2 class="gh">' + esc(t('grpRaga')) + '</h2><ul class="list">';
+      rg.forEach(function (g) {
+        h += '<li><a class="row big" href="#/raga/' + enc(g.name) + '">' + icon('music', 'ri') + '<span class="tx"><span class="fl">' + esc(cv(g.name)) + '</span>' +
+          '<span class="mt">' + esc(t('padas', { n: num(g.pis.length) })) + '</span></span>' + icon('chevR', 'chev') + '</a></li>';
+      });
+      h += '</ul></section>';
     }
-    if (!res.rows.length) {
-      return h + emptyState('search', t('noResults'), t('noResultsHelp'));
+    if (!list.length) {
+      return h + noResults(text);
     }
-    h += '<p class="status">' + esc(res.rows.length === 1 ? t('result1') : t('results', { n: num(res.rows.length) })) + '</p>';
-    h += '<ul class="list" id="rlist">' + rowsHtml(res, 0, PAGE) + '</ul>';
-    if (res.rows.length > PAGE) h += '<button class="more" id="more" data-act="more">' + esc(t('moreResults')) + '</button>';
-    lastShown.shown = Math.min(PAGE, res.rows.length);
+    h += '<p class="status" id="rcount">' + esc(list.length === 1 ? t('result1') : t('results', { n: num(list.length) })) + '</p>';
+    var upto = Math.max(PAGE, wanted || 0);
+    h += '<ul class="list results" id="rlist">' + rowsHtml(list, res.q, 0, upto) + '</ul>';
+    lastShown.shown = Math.min(upto, list.length);
+    if (list.length > lastShown.shown) h += '<button class="more" id="more" data-act="more">' + esc(t('moreResults')) + '</button>';
     return h;
   }
-  function rowsHtml(res, from, to) {
+  function noResults(text) {
+    return '<div class="empty none"><div class="ei">' + icon('search') + '</div><h2>' + esc(t('noResultsFor', { q: text.trim() })) + '</h2>' +
+      '<p>' + esc(t('noResultsTry')) + '</p><ul class="tries"><li>' + esc(t('tryShorter')) + '</li><li>' + esc(t('tryOther')) + '</li><li>' + esc(t('tryNumber')) + '</li></ul>' +
+      '<div class="btnrow center"><a class="btn ghost" href="#/first">' + icon('lines') + esc(t('tryBrowse')) + '</a></div>' + exampleChips() + '</div>';
+  }
+  // Rows from..to of the shown list, a heading before the first row of each group
+  function rowsHtml(list, q, from, to) {
     var sc = prefs.script;
-    var q = res.q;
     var out = '';
     var opts = { loose: true };
-    for (var i = from; i < Math.min(to, res.rows.length); i++) {
-      var row = res.rows[i];
-      var ls = linesOf(row.pi);
-      var ln = ls[row.li] || ls[0];
-      var html;
-      if (!ln) html = esc(cv(firstLineOf(row.pi), sc));
-      else if (q.number !== null) html = esc(glue(cv(firstLineOf(row.pi), sc)));
-      else if (lineText(ln, sc) !== cv(ln.t, sc)) html = esc(lineText(ln, sc));
-      else html = marked(cv(ln.t, sc), T.matchRanges(ln.t, q, libScript(sc), opts));
-      if (row.rank === 7 && (i === 0 || res.rows[i - 1].rank !== 7)) {
-        out += '<li class="sep" role="presentation">' + esc(t('looseNote')) + '</li>';
+    for (var i = from; i < Math.min(to, list.length); i++) {
+      var it = list[i];
+      var row = it.row;
+      if (i === 0 || list[i - 1].g !== it.g) {
+        out += '<li class="gh-li" role="presentation"><h2 class="gh">' + esc(t(GROUP_KEY[it.g])) + '</h2></li>';
       }
-      out += padRow(row.pi, { html: html, hl: q.number === null ? res.q.text : '', section: false });
+      var ls = linesOf(row.pi);
+      var fi = YMSearch.firstLineIndex(ls);
+      var first = esc(glue(cv(firstLineOf(row.pi), sc)));
+      var ex = '';
+      if (q.number === null) {
+        var hitLn = ls[row.li];
+        var markedLine = function (ln, plainFirst) {
+          if (lineText(ln, sc) !== cv(ln.t, sc)) return esc(lineText(ln, sc));
+          var txt = plainFirst ? cv(firstLineOf(row.pi), sc) : cv(ln.t, sc);
+          return marked(txt, T.matchRanges(plainFirst ? firstLineOf(row.pi) : ln.t, q, libScript(sc), opts));
+        };
+        if (row.li === fi && hitLn) first = markedLine(hitLn, true);
+        else if (hitLn) ex = markedLine(hitLn, false);
+      }
+      out += padRow(row.pi, { html: first, hl: q.number === null ? q.text : '', section: true, ex: ex });
     }
     return out;
   }
@@ -1264,9 +1499,9 @@
     if (!list) return;
     var from = lastShown.shown;
     var to = from + PAGE;
-    list.insertAdjacentHTML('beforeend', rowsHtml(lastShown.res, from, to));
-    lastShown.shown = Math.min(to, lastShown.res.rows.length);
-    if (lastShown.shown >= lastShown.res.rows.length) {
+    list.insertAdjacentHTML('beforeend', rowsHtml(lastShown.list, lastShown.res.q, from, to));
+    lastShown.shown = Math.min(to, lastShown.list.length);
+    if (lastShown.shown >= lastShown.list.length) {
       var btn = document.getElementById('more');
       if (btn) btn.parentNode.removeChild(btn);
       if (moreObserver) moreObserver.disconnect();
@@ -1276,7 +1511,7 @@
   function viewAbout() {
     var sc = prefs.script;
     var m = BOOK.meta || {};
-    var h = bar(t('about'), bookTitle(sc), settingsBtn());
+    var h = bar(t('about'), bookTitle(sc));
     h += '<main class="prose"><div class="cap">' + LOTUS + '<h1>' + esc(bookTitle(sc)) + '</h1></div>';
     h += '<h2>' + esc(t('aboutEdTitle')) + '</h2><dl>';
     if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cvName(m.editor, sc)) + '</dd>';
@@ -1324,7 +1559,7 @@
     if (!f) return viewNotFound();
     var sc = prefs.script;
     var title = cv(f.title || t('preface'), sc);
-    var h = bar(frontLabel(f, sc), bookTitle(sc), settingsBtn());
+    var h = bar(frontLabel(f, sc), bookTitle(sc));
     h += '<main class="reader s-' + sc + '"><header class="pad-head"><h1>' + esc(title) + '</h1></header>' + orn();
     h += '<article class="pad-body" lang="' + textLang(sc) + '">' + bodyHtml(numbered(Lines.padLines(f)), null, []) + '</article>' + orn(true) + '</main>';
     return { html: h, title: title };
@@ -1351,7 +1586,7 @@
     var hiFirst = prefs.script === 'en';
     var cols = hiFirst ? [['roman', E.hinglish, 'g-en'], ['iast', E.english, 'g-ia']] : [['iast', E.english, 'g-ia'], ['roman', E.hinglish, 'g-en']];
     var latin = function (k, s) { return '<span class="' + (k === 'iast' ? 'g-ia' : 'g-en') + '" lang="' + (k === 'iast' ? 'gu-Latn' : 'en') + '">' + esc(s) + '</span>'; };
-    var h = bar(t('guideShort'), bookTitle(), settingsBtn());
+    var h = bar(t('guideShort'), bookTitle());
     h += '<main class="prose guide' + (hiFirst ? ' hl-first' : '') + '"><div class="cap"><h1>' + esc(title) + '</h1>' +
       (lang() === 'en' ? '' : '<p class="g-lang">' + esc(t('guideInEnglish')) + '</p>') + '</div>';
     h += '<div lang="en">';
@@ -1419,6 +1654,9 @@
       case 'section': v = viewSection(r.arg); break;
       case 'ragas': v = viewRagas(); break;
       case 'raga': v = viewRaga(r.arg); break;
+      case 'poets': v = viewPoets(); break;
+      case 'poet': v = viewPoet(r.arg); break;
+      case 'settings': v = viewSettings(); break;
       case 'first': v = viewFirst(); break;
       case 'favs': v = viewList('favs'); break;
       case 'recent': v = viewList('recent'); break;
@@ -1430,7 +1668,9 @@
       default: v = viewNotFound();
     }
     if (r.name !== 'pad') setKeepOn(false);
-    app.innerHTML = v.html;
+    var tab = tabOf(r);
+    if (r.name !== 'pad') lastTab = tab;
+    app.innerHTML = v.html + tabbar(tab);
     document.title = v.title;
     var handled = v.after ? v.after() : false;
     slideDir = '';
@@ -1534,46 +1774,86 @@
     placeToastSoon();
   }
 
-  function settingsSheet() {
+  // The text-size control: smaller and larger, each with its word, the six steps between them, and a sample line in
+  // the reading size (on the Settings page and in the reader's Text size sheet).
+  function sizeControl() {
+    var sample = pads.length ? glue(cv(firstLineOf(0), prefs.script)) : '';
+    var h = '<div class="sizes"><button class="szb" data-act="size" data-v="-1" aria-label="' + esc(t('smaller')) + '"' + (prefs.size <= 0 ? ' disabled' : '') + '>' +
+      '<span class="aa sm" aria-hidden="true">A−</span><span class="sl">' + esc(t('smaller')) + '</span></button><span class="dots" aria-hidden="true">';
+    for (var i = 0; i < SIZE_STEPS.length; i++) h += '<i' + (i === prefs.size ? ' class="on"' : '') + '></i>';
+    h += '</span><button class="szb" data-act="size" data-v="1" aria-label="' + esc(t('larger')) + '"' + (prefs.size >= SIZE_STEPS.length - 1 ? ' disabled' : '') + '>' +
+      '<span class="aa lg" aria-hidden="true">A+</span><span class="sl">' + esc(t('larger')) + '</span></button></div>';
+    if (sample) h += '<p class="sample s-' + prefs.script + '" lang="' + textLang(prefs.script) + '">' + esc(sample) + '</p>';
+    return h;
+  }
+  // Settings (DESIGN.md "Redesign" 6): a page of the bottom bar, no longer a sheet behind "Aa"
+  function viewSettings() {
     var sc = prefs.script;
     var sec2 = prefs.second && prefs.second !== sc ? prefs.second : '';
+    var h = bar(t('settingsTitle'), '', '', true);
+    h += '<main class="page settings">';
     // four choices in each switch: in one row where they fit, else two rows of two (css/app.css .seg.s4)
-    var h = '<div class="opt"><div class="lab">' + esc(t('script')) + '</div><div class="seg s4" role="group" aria-label="' + esc(t('script')) + '">';
+    h += '<section class="opt"><h2 class="lab">' + esc(t('script')) + '</h2><div class="seg s4" role="group" aria-label="' + esc(t('script')) + '">';
     SCRIPTS.forEach(function (s) {
       h += '<button class="s-' + s[0] + '" data-act="set-script" data-v="' + s[0] + '" aria-pressed="' + (sc === s[0]) + '" lang="' + uiLang(s[0]) + '">' + s[1] + '</button>';
     });
-    h += '</div>' + scriptNote(sc, 'scriptnote') + guideLink('glink in-sheet') + '</div>';
-    h += '<div class="opt"><div class="lab">' + esc(t('second')) + '</div><div class="seg s4" role="group" aria-label="' + esc(t('second')) + '">';
+    h += '</div>' + scriptNote(sc, 'scriptnote') + guideLink('glink in-sheet') + '</section>';
+    h += '<section class="opt"><h2 class="lab">' + esc(t('size')) + '</h2>' + sizeControl() + '</section>';
+    h += '<section class="opt"><h2 class="lab">' + esc(t('theme')) + '</h2><div class="themes" role="group" aria-label="' + esc(t('theme')) + '">';
+    ['light', 'sepia', 'dark'].forEach(function (th) {
+      h += '<button class="sw-' + th + '" data-act="set-theme" data-v="' + th + '" aria-pressed="' + (themeNow() === th) + '"><i></i>' + esc(t(th)) + '</button>';
+    });
+    h += '</div></section>';
+    h += '<section class="opt"><h2 class="lab">' + esc(t('second')) + '</h2><div class="seg s4" role="group" aria-label="' + esc(t('second')) + '">';
     h += '<button data-act="set-second" data-v="" aria-pressed="' + !sec2 + '">' + esc(t('none')) + '</button>';
     SCRIPTS.forEach(function (s) {
       if (s[0] === sc) return;
       h += '<button class="s-' + s[0] + '" data-act="set-second" data-v="' + s[0] + '" aria-pressed="' + (sec2 === s[0]) + '" lang="' + uiLang(s[0]) + '">' + s[1] + '</button>';
     });
-    h += '</div>' + scriptNote(sec2, 'secondnote') + '</div>';
-    h += '<div class="opt"><div class="lab">' + esc(t('size')) + '</div><div class="sizes">' +
-      '<button class="ib" data-act="size" data-v="-1" aria-label="' + esc(t('smaller')) + '"' + (prefs.size <= 0 ? ' disabled' : '') + '>A<small>−</small></button><span class="dots" aria-hidden="true">';
-    for (var i = 0; i < SIZE_STEPS.length; i++) h += '<i' + (i === prefs.size ? ' class="on"' : '') + '></i>';
-    h += '</span><button class="ib" data-act="size" data-v="1" aria-label="' + esc(t('larger')) + '"' + (prefs.size >= SIZE_STEPS.length - 1 ? ' disabled' : '') + '>A<small>+</small></button></div></div>';
-    h += '<div class="opt"><div class="lab">' + esc(t('theme')) + '</div><div class="themes" role="group" aria-label="' + esc(t('theme')) + '">';
-    ['light', 'sepia', 'dark'].forEach(function (th) {
-      h += '<button class="sw-' + th + '" data-act="set-theme" data-v="' + th + '" aria-pressed="' + (themeNow() === th) + '"><i></i>' + esc(t(th)) + '</button>';
-    });
-    h += '</div></div>';
-    h += '<div class="opt"><button class="tog" role="switch" data-act="keep-on" aria-checked="' + prefs.keepOn + '"><span>' + esc(t('keepOn')) +
-      '<small>' + esc(t('keepOnSub')) + '</small></span><span class="sw" aria-hidden="true"></span></button></div>';
+    h += '</div>' + scriptNote(sec2, 'secondnote') + '</section>';
+    h += '<section class="opt"><button class="tog" role="switch" data-act="keep-on" aria-checked="' + prefs.keepOn + '"><span>' + esc(t('keepOn')) +
+      '<small>' + esc(t('keepOnSub')) + '</small></span><span class="sw" aria-hidden="true"></span></button></section>';
     if (installMode() !== 'none') {
-      h += '<div class="opt"><button class="act wide" data-act="install">' + icon('phone') + '<span>' + esc(installLabel()) +
-        '<small>' + esc(installMode() === 'in-app' ? t('inviteInAppSub') : t('inviteSub')) + '</small></span></button></div>';
+      h += '<section class="opt"><button class="act wide" data-act="install">' + icon('phone') + '<span>' + esc(installLabel()) +
+        '<small>' + esc(installMode() === 'in-app' ? t('inviteInAppSub') : t('inviteSub')) + '</small></span></button></section>';
     }
-    openSheet(t('settings'), h);
+    var fronts = Array.isArray(BOOK.front) ? BOOK.front : [];
+    h += '<section class="opt"><h2 class="lab">' + esc(t('more')) + '</h2><ul class="list">';
+    fronts.forEach(function (f, i) {
+      if (f && f.title) h += '<li><a class="row" href="#/front/' + i + '">' + icon('preface', 'ri') + '<span class="tx"><span class="fl">' + esc(frontLabel(f, sc)) + '</span></span>' + icon('chevR', 'chev') + '</a></li>';
+    });
+    h += '<li><a class="row" href="#/about">' + icon('info', 'ri') + '<span class="tx"><span class="fl">' + esc(t('about')) + '</span></span>' + icon('chevR', 'chev') + '</a></li></ul></section>';
+    h += '</main>';
+    return { html: h, title: t('settingsTitle') };
+  }
+  // The reader's Text size sheet: the same control, and the way to every other setting
+  function textSizeSheet() {
+    openSheet(t('size'), '<div class="opt">' + sizeControl() + '</div><div class="btnrow"><a class="btn ghost" href="#/settings" data-act="all-settings">' +
+      icon('settings') + esc(t('moreSettings')) + '</a><button class="btn" data-act="close-sheet">' + esc(t('close')) + '</button></div>');
+    sheet.el.className += ' tsize';
   }
   // One quiet line under a switch on which a Roman rendering is chosen: what it is, and that it is not a translation.
   function scriptNote(script, id) {
     var key = script === 'ia' ? 'scriptNoteIa' : (script === 'en' ? 'scriptNoteEn' : '');
     return key ? '<p class="seg-note" id="' + id + '">' + esc(t(key)) + '</p>' : '';
   }
+  // A setting changed: the Settings page is drawn again where it was; the Text size sheet too
   function refreshSettingsSheet() {
-    if (sheet && sheet.el.querySelector('[data-act="set-script"]')) settingsSheet();
+    if (sheet && sheet.el.className.indexOf('tsize') >= 0) {
+      var y = sheet.el.scrollTop;
+      textSizeSheet();
+      sheet.el.scrollTop = y;
+    } else if (route.name === 'settings' && !sheet) {
+      var py = window.pageYOffset;
+      var focusAct = document.activeElement && document.activeElement.getAttribute ? document.activeElement.getAttribute('data-act') : null;
+      var focusV = focusAct ? document.activeElement.getAttribute('data-v') : null;
+      render();
+      window.scrollTo(0, py);
+      if (focusAct) {
+        var el = document.querySelector('[data-act="' + focusAct + '"]' + (focusV !== null ? '[data-v="' + focusV + '"]' : ''));
+        if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+      }
+    }
   }
 
   // The welcome sheet of the first launch: the four renderings as large buttons, each with its name and the first
@@ -2300,19 +2580,56 @@
     var b = document.querySelector('[data-act="fav"]');
     if (b) {
       b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', on ? t('favRemove') : t('favAdd'));
     }
     toast(on ? t('favAdded') : t('favRemoved'));
   }
 
   document.addEventListener('click', function (e) {
+    // a search result opened: keep the query among the recent searches
+    var res = e.target && e.target.closest ? e.target.closest('#results a.row') : null;
+    if (res && route.name === 'search') {
+      var qv = document.getElementById('q');
+      if (qv) rememberSearch(qv.value);
+    }
     var el = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
     if (!el) return;
     var a = el.getAttribute('data-act');
     var v = el.getAttribute('data-v');
     switch (a) {
       case 'back': e.preventDefault(); handleBack(true); break;
-      case 'settings': settingsSheet(); break;
+      case 'settings': go('#/settings'); break;
+      case 'textsize': textSizeSheet(); break;
+      case 'all-settings': closeSheet(true); break;
+      case 'tab':
+        // the Search tab: drawn inside the tap, so that the focused field brings up the phone's keyboard
+        if (v === 'search') {
+          e.preventDefault();
+          if (route.name === 'search') {
+            var qi = document.getElementById('q');
+            window.scrollTo(0, 0);
+            if (qi) { try { qi.focus(); } catch (err) { /* ignore */ } }
+            break;
+          }
+          firstRenderFocus = true;
+          location.hash = el.getAttribute('href');
+          onHashChange();
+        } else if (route.name === v || (v === 'home' && route.name === 'home')) {
+          e.preventDefault();
+          window.scrollTo(0, 0);
+        }
+        break;
+      case 'goto': gotoPad(); break;
+      case 'clear-searches':
+        searches = [];
+        store.set('ym.searches.v1', searches);
+        runSearch('', false);
+        break;
+      case 'by':
+        e.preventDefault();
+        searchBy = v || '';
+        var qb = document.getElementById('q');
+        runSearch(qb ? qb.value : '', true);
+        break;
       case 'close-sheet': closeSheet(); break;
       case 'open-search':
         // render synchronously inside the tap, so the focused field brings up the keyboard on a phone
@@ -2324,6 +2641,8 @@
         var input = document.getElementById('q');
         if (input) {
           input.value = '';
+          el.hidden = true;
+          searchBy = '';
           runSearch('', true);
           input.focus();
         }
@@ -2333,7 +2652,10 @@
         var inp = document.getElementById('q');
         if (inp) {
           inp.value = el.getAttribute('data-q');
+          var cl = document.querySelector('[data-act="clear-q"]');
+          if (cl) cl.hidden = !inp.value;
           runSearch(inp.value, true);
+          window.scrollTo(0, 0);
         }
         break;
       }
@@ -2473,6 +2795,21 @@
     else if (!on && root.hasAttribute('data-kb')) root.removeAttribute('data-kb');
   }
   document.addEventListener('mousedown', function () { setKb(false); }, true);
+  // While a field is being typed into on a touch screen the bottom bar steps aside, so that on Android (where the
+  // keyboard shrinks the page) it does not ride on top of the keyboard and hide the results (css/app.css).
+  var coarse = false;
+  try { coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { coarse = false; }
+  function typing(on) {
+    if (!coarse) return;
+    var root = document.documentElement;
+    if (on) root.setAttribute('data-typing', '');
+    else root.removeAttribute('data-typing');
+  }
+  document.addEventListener('focusin', function (e) {
+    var tg = e.target && e.target.tagName;
+    typing(tg === 'INPUT' || tg === 'TEXTAREA');
+  });
+  document.addEventListener('focusout', function () { typing(false); });
   document.addEventListener('touchstart', function () { setKb(false); }, { capture: true, passive: true });
 
   document.addEventListener('keydown', function (e) {
