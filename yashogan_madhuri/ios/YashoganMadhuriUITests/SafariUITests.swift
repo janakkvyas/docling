@@ -94,8 +94,11 @@ final class SafariUITests: XCTestCase {
             .map { $0.label }
         XCTAssertEqual(on, ["English"], "English is the one highlighted choice: \(values)")
         // On its first launch Safari shows a tip ("View Bookmarks, Share Menu, and Open Tabs") over the page, which
-        // is not in the element tree; the first tap only closes it. bringSafariForward has tapped the sheet's title
-        // for that, so this one tap reaches the page.
+        // is not in the element tree; the first tap only closes it. bringSafariForward has spent a tap on the
+        // sheet's title, but in run 47902836603 the tip came up only after that (it is on the screenshot above)
+        // and took the tap on English. Spend one more on the title now that the page has stood for a while, so
+        // that this one tap reaches the page.
+        quietTap()
         choices[0].tap()
         XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 15), "the title in IAST")
         waitUntil(5, "the welcome sheet closes after one tap") { !welcomeChoice("Hinglish").exists }
@@ -467,6 +470,17 @@ final class SafariUITests: XCTestCase {
         // isInPage check, so the name is now read from the dialog's own table.
         let table = safari.tables.containing(NSPredicate(format: "elementType == %d AND label ==[c] %@",
                                                          XCUIElement.ElementType.switch.rawValue, "Open as Web App")).firstMatch
+        // The dialog opens before Safari has read the page's name and icon: run 47902836603 photographed it empty,
+        // its Add button dimmed, and read the name at that moment. Wait until Add can be used (Safari has
+        // finished) and the name field shows a name, then read it.
+        let addButton = safari.buttons.matching(label(["Add"], exactly: true)).firstMatch
+        let ready = { addButton.exists && addButton.isEnabled
+            && !((table.textFields.firstMatch.value as? String) ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        let start = Date()
+        while Date().timeIntervalSince(start) < 20 && !ready() { RunLoop.current.run(until: Date().addingTimeInterval(0.5)) }
+        let waited = String(format: "%.1f s", Date().timeIntervalSince(start))
+        sleep(1)
+        screenshot("Safari Add to Home Screen dialog, \(when), ready")
         let dialogField = table.exists ? table.textFields.firstMatch : nil
         let all = safari.textFields.allElementsBoundByIndex.filter { $0.exists }
         let others = all.filter { $0.identifier != "TabBarItemTitle" && $0.label != "Address" }
@@ -474,6 +488,7 @@ final class SafariUITests: XCTestCase {
         let name = (field?.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let switches = safari.switches.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
         let text = "name offered: '\(name)' (from \(dialogField?.exists ?? false ? "the dialog's table" : "the first other text field"))" +
+            "\nAdd enabled: \(addButton.exists && addButton.isEnabled) after \(waited)" +
             "\nall text fields: " + all.map { "id '\($0.identifier)' label '\($0.label)' value '\(String(describing: $0.value))' \($0.frame)" }
             .joined(separator: "; ") +
             "\nswitches: " + switches.map { "'\($0.label)' value '\(String(describing: $0.value))'" }.joined(separator: "; ") +
@@ -513,8 +528,15 @@ final class SafariUITests: XCTestCase {
         if !tapped.isEmpty { note("Safari screens closed", tapped.joined(separator: ", ")) }
         XCTAssertTrue(pageReady(), "the page in Safari")
         // The first tap after Safari is brought forward does not reach the page or Safari's toolbar (seen in
-        // test07 and test08 of run 47783363333; in test01 it closed Safari's first-launch tip). Spend it on a
-        // text that does nothing when tapped: the welcome sheet's title, or the book's title on the home screen.
+        // test07 and test08 of run 47783363333; in test01 it closed Safari's first-launch tip).
+        quietTap()
+    }
+
+    /// A tap on a text that does nothing when tapped (the welcome sheet's title, or the book's title on the home
+    /// screen), to spend a tap that Safari keeps for itself: the first one after it is brought forward, or the one
+    /// that closes its first-launch tip ("View Bookmarks, Share Menu, and Open Tabs"), which is not in the element
+    /// tree and can appear a moment after the page.
+    func quietTap() {
         let quiet = web.staticTexts.matching(label(["How would you like to read?", Self.titleEnglish, Self.titleGujarati],
                                                    exactly: true)).allElementsBoundByIndex.first { $0.isHittable }
         if let quiet = quiet {
