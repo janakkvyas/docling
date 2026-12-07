@@ -463,8 +463,10 @@ published worker, see "How the site is served"), and checks:
 
 `--quick` checks the iPhone layout at 320 and 390 px and three text sizes only.
 
-Last full run, with the messages' placement and wording, the privacy wording and `privacy.html` (2026-12-07, this
-machine): 440 checks passed, 0 failed, 12 min 39 s (`--messages-only`: 18 checks, about 1 min; `--site-only`: 56).
+Last full run, after the review of the messages and `privacy.html` (2026-12-07, this machine): 445 checks passed,
+0 failed, 13 min 5 s (`--messages-only`: 21 checks, about 1 min; `--site-only`: 58, about 2.7 min); published as
+version 2d5b151c9c93 and checked live in WebKit (iPhone 15) through the proxy. Before that, with the messages'
+placement and wording, the privacy wording and `privacy.html`: 440 checks passed, 0 failed, 12 min 39 s.
 Before that, after the last reading of the English wording: 424 checks passed, 0 failed, 11 min 8 s. Earlier, after the iPhone review: 424 checks passed, 0 failed, 11 min 3 s (`--site-only`:
 54 checks, about 2.5 min).
 
