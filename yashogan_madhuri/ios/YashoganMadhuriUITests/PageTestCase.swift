@@ -13,6 +13,8 @@ enum L {
     static let saved = ["ચિત્ર સાચવ્યું", "चित्र सहेजा गया", "Image saved"]
     static let copied = ["નકલ થઈ ગઈ", "कॉपी हो गया", "Copied"]
     static let back = ["પાછા", "वापस", "Back"]
+    static let favAdd = ["પસંદમાં ઉમેરો", "पसंदीदा में जोड़ें", "Add to favourites"]
+    static let favRemove = ["પસંદમાંથી કાઢો", "पसंदीदा से हटाएँ", "Remove from favourites"]
     /// The first line of pada 1 as the search results and the reader show it in each script.
     static let pada1FirstLine = ["ભોર ભયો", "भोर भयो", "Bhor bhayo"]
     /// Words of its second line.

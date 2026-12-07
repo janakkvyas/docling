@@ -136,6 +136,27 @@ final class ReaderUITests: PageTestCase {
         XCTAssertTrue(text(L.pada1SecondLine).exists)
     }
 
+    /// Favourites live in the page's storage under the app's private origin: they must survive a restart.
+    func test09FavouriteSurvivesARestart() {
+        launch()
+        openPada1()
+        let add = app.webViews.firstMatch.buttons.matching(predicate(L.favAdd, exactly: true)).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "the favourite button")
+        add.tap()
+        XCTAssertTrue(app.webViews.firstMatch.buttons.matching(predicate(L.favRemove, exactly: true)).firstMatch
+            .waitForExistence(timeout: 5))
+        sleep(1)
+        app.terminate()
+        app.launchEnvironment["YM_UITEST_RESET"] = "0" // keep the website data this time
+        app.launch()
+        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 30))
+        chooseGujaratiIfWelcomed()
+        openPada1()
+        XCTAssertTrue(app.webViews.firstMatch.buttons.matching(predicate(L.favRemove, exactly: true)).firstMatch
+            .waitForExistence(timeout: 10), "still a favourite after the restart")
+        screenshot("favourite after restart")
+    }
+
     func swipeFromLeftEdge() {
         let window = app.windows.firstMatch
         let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
