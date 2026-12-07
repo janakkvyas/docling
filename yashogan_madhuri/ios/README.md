@@ -63,8 +63,9 @@ Xcode writes your team into the project file. Do not commit that change.
 - **A Mac with Xcode 26 or later.** Since 28 April 2026 Apple accepts only apps built with Xcode 26 and the iOS 26
   SDK.
 - **A privacy policy page** on the web, and the same statement inside the app (rule 5.1.1). The site builds one,
-  `privacy.html` (English, Gujarati and Hindi), served at https://yashogan-madhuri.pages.dev/privacy once the site
-  has been published with it; give that address in App Store Connect. Inside the app the About page has its own
+  `privacy.html` (English, Gujarati and Hindi). Give **https://yashogan-madhuri.pages.dev/privacy** in App Store
+  Connect: it opens that page (checked on 7 December 2026; https://yashogan-madhuri.pages.dev/privacy.html opens
+  the same page, but the address with a slash at the end, `/privacy/`, does not). Inside the app the About page has its own
   *Privacy* section (the app collects nothing); it does not link to the web page.
 - **Screenshots**: iPhone 6.9″ (1320 × 2868 pixels) and, because the app runs on iPad, iPad 13″ (2064 × 2752).
   1 to 10 of each, PNG or JPEG.
