@@ -86,8 +86,10 @@ Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`,
   (such as the IP address) to deliver the page, and the apps' wording (`aboutPrivacy`); a link back to the book;
   noindex. Written by `build.js` (it is not a file of `web/`, so the apps do not carry it) and saved by the worker
   like every other file. The reader never links to it (an installed web app has no back button); it is the address
-  an App Store listing gives as its privacy policy. Cloudflare Pages redirects `/privacy.html` to `/privacy`; the
-  worker answers a page load of `/privacy` with the cached `privacy.html`.
+  an App Store listing gives as its privacy policy: https://yashogan-madhuri.pages.dev/privacy.html (the deployment
+  of `tools/deploy_site.py` serves it at that name). Static Pages hosting (Wrangler) redirects `/privacy.html` to
+  `/privacy`; the service worker stores what comes back and answers a page load of `/privacy` with the cached
+  `privacy.html`, and the test server does the same redirect.
 - `_headers` (Cloudflare Pages): the same Content-Security-Policy as the page's meta tag (read from it at build
   time) plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow`, and `Cache-Control: no-cache` for everything (file
@@ -439,8 +441,9 @@ The web site is tested by `test/site.js` (called at the end of `run.js`). It bui
 
 `--quick` checks the iPhone layout at 320 and 390 px and three text sizes only.
 
-Last full run, after the last reading of the English wording (2026-12-07, this machine): 424 checks passed, 0 failed,
-11 min 8 s. Earlier, after the iPhone review: 424 checks passed, 0 failed, 11 min 3 s (`--site-only`:
+Last full run, with the messages' placement and wording, the privacy wording and `privacy.html` (2026-12-07, this
+machine): 440 checks passed, 0 failed, 12 min 39 s (`--messages-only`: 18 checks, about 1 min; `--site-only`: 56).
+Before that, after the last reading of the English wording: 424 checks passed, 0 failed, 11 min 8 s. Earlier, after the iPhone review: 424 checks passed, 0 failed, 11 min 3 s (`--site-only`:
 54 checks, about 2.5 min).
 
 Earlier run with the first launch and the guide (2026-12-07, this machine): 415 checks passed, 0 failed, 11 min 7 s
