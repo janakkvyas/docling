@@ -159,7 +159,7 @@ public class MainActivityTest {
     public void loadsTheBundledSiteFromTheVirtualHttpsOrigin() {
         assertEquals("https://appassets.androidplatform.net/www/index.html", webView().getLastLoadedUrl());
         assertNotNull(bridge());
-        assertEquals("1.1.1", bridge().appVersion());
+        assertEquals("1.2.0", bridge().appVersion());
     }
 
     @Test

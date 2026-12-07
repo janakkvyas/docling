@@ -8,7 +8,7 @@ It has no INTERNET permission and no permissions at all.
 | | |
 |---|---|
 | Application id | `in.pushti.yashoganmadhuri` (debug build: `in.pushti.yashoganmadhuri.debug`, installs side by side) |
-| Version | versionName `1.1.1`, versionCode `3` (1.0.0 was the first build; 1.1.0 added the English-IAST rendering, the welcome sheet and the guide; 1.1.1 places messages clear of the buttons, keeps failures on screen about 6 s and translates the iOS Photos refusal) |
+| Version | versionName `1.2.0`, versionCode `4` (1.0.0 was the first build; 1.1.0 added the English-IAST rendering, the welcome sheet and the guide; 1.1.1 places messages clear of the buttons, keeps failures on screen about 6 s and translates the iOS Photos refusal; 1.2.0 carries the redesign of the web app: bottom bar, pada number box, Settings page, grouped search, poets) |
 | SDK | minSdk 24 (Android 7.0), targetSdk 36 (Android 16), compileSdk 36, build-tools 36.0.0 |
 | Language | Java 17 source, no Kotlin; dependencies `androidx.core:core:1.16.0` and `androidx.webkit:webkit:1.18.0` only |
 | Label | English "Vallabh Yashogan Madhuri" (default), Gujarati "શ્રી વલ્લભ યશોગાન માધુરી", Hindi "श्री वल्लभ यशोगान माधुरी" |
@@ -33,8 +33,8 @@ cd android
 Outputs, then copied by hand to `../dist/` (git-ignored):
 
 ```bash
-cp app/build/outputs/apk/release/app-release.apk ../dist/YashoganMadhuri-1.1.1-release.apk
-cp app/build/outputs/apk/debug/app-debug.apk     ../dist/YashoganMadhuri-1.1.1-debug.apk
+cp app/build/outputs/apk/release/app-release.apk ../dist/YashoganMadhuri-1.2.0-release.apk
+cp app/build/outputs/apk/debug/app-debug.apk     ../dist/YashoganMadhuri-1.2.0-debug.apk
 ```
 
 The release build is shrunk and obfuscated by R8 (the bridge methods are kept by `app/proguard-rules.pro`),
@@ -94,7 +94,7 @@ AndroidBridge.shareText(text, subject)                   share sheet, text/plain
 AndroidBridge.shareImage(base64Png, fileName, caption)   share sheet with the image (+ caption as the text)
 AndroidBridge.saveImage(base64Png, fileName)             saves the image (see below)
 AndroidBridge.copyText(text)                             clipboard
-AndroidBridge.appVersion()                               "1.1.1" (synchronous)
+AndroidBridge.appVersion()                               "1.2.0" (synchronous)
 AndroidBridge.setTheme("light" | "sepia" | "dark")       optional: tell the host the page theme changed
 AndroidBridge.setCanGoBack(boolean)                      optional: can the page still go back? (see Back)
 AndroidBridge.setKeepScreenOn(boolean)                   optional: keep the screen awake while reading
@@ -230,6 +230,32 @@ against Android 16 (API 36). The Android 16 list of behaviour changes for apps t
 
 Lint, the build and all tests are clean at 36, and the Back tests also run on Android 16 under Robolectric.
 
+## Version 1.2.0: what was verified (2026-12-07, without a device)
+
+1.2.0 (versionCode 4) bundles the redesigned web app (bottom bar, number box, Settings page, grouped search, poets).
+The host's code is unchanged; only the version moved.
+
+- `./gradlew clean assembleRelease assembleDebug testDebugUnitTest testReleaseUnitTest lintDebug lintRelease`: BUILD
+  SUCCESSFUL; 33 tests in each variant, 0 failures; lint "No issues found" in both. The build log says `bundling the
+  site from …/yashogan_madhuri/web`.
+- `apksigner verify --print-certs`: verifies (v2 and v3); one signer, certificate SHA-256 `97754c58…94e4a1`, the same
+  as 1.1.1, so it installs over 1.1.1 as an update. `aapt2 dump badging`: versionCode 4, versionName 1.2.0; no
+  permissions.
+- `assets/www/` holds the same 21 files as before, each byte for byte equal to `web/` at this commit.
+- Status bar and navigation bar: the host's own edge-colour script (`Js.SAMPLE_EDGE_COLORS`), run in Chromium at
+  412 × 915 on the APK's copy of the site, gives on every screen (Home, Search, Favourites, Settings, a pada, Poets,
+  Sections) the top bar's colour at the top (`fffcf6` light, `f5ead3` sepia, `14100d` night) and the bottom bar's at
+  the bottom (`ffffff`, `fbf3e2`, `1d1814`; the page's paper on Search while the keyboard has hidden the bar), and the
+  page calls `setTheme` with each theme. Since 1.2.0 the status bar on Android is therefore the light (or night) top
+  bar with dark (or light) icons, no longer maroon: the redesign's dark strip under the status bar is painted only
+  in the safe-area inset, which is zero in this app because the host already insets the WebView by the bars (the
+  strip is for the iPhone app and the web site).
+- The APK's own site was tested as before (its `assets/www/` extracted next to `web/test/run.js`, `data/book.json`
+  and, for the site-only checks, `build.js`, `manifest.webmanifest` and the PNG icons, which the APK leaves out):
+  `node web/test/run.js --quick` 560 passed, 0 failed (phone context with the mocked bridge, desktop, WebKit iPhone).
+  The full suite on `web/` itself: 569 passed, 0 failed.
+- Not run on a phone or an emulator: there is no emulator here.
+
 ## What was verified (2026-12-07, without a device)
 
 There is no emulator in the build environment, so the checks below are on the build outputs and on the real
@@ -240,7 +266,7 @@ Android framework classes under Robolectric (Android 15, plus Android 9 and Andr
   says `bundling the site from …/yashogan_madhuri/web`.
 - `apksigner verify --print-certs` on the release APK: verifies; v1 false, v2 true, v3 true; one signer, the
   certificate above, RSA 4096. The debug APK verifies with the local debug key.
-- `aapt2 dump badging`: package `in.pushti.yashoganmadhuri`, versionCode 3, versionName 1.1.1, minSdkVersion 24,
+- `aapt2 dump badging` (1.1.1): package `in.pushti.yashoganmadhuri`, versionCode 3, versionName 1.1.1, minSdkVersion 24,
   targetSdkVersion 36, compileSdkVersion 36, labels in English, Gujarati and Hindi. `aapt2 dump permissions`: no
   permissions in the release or debug APK.
 - Release APK about 1.0 MB (classes.dex 133 KB; `assets/www/` 2.55 MB uncompressed, of which
@@ -290,31 +316,32 @@ number. At the end, send the report at the bottom of this section.
 (a number such as 9, 13 or 16). If you can, test on two phones: one with Android 13 or newer, and an older one with
 Android 7, 8 or 9; a few steps differ between them and say so.
 
-**Install.** Copy `YashoganMadhuri-1.1.1-release.apk` to the phone (WhatsApp it to yourself, e-mail, USB or Google
+**Install.** Copy `YashoganMadhuri-1.2.0-release.apk` to the phone (WhatsApp it to yourself, e-mail, USB or Google
 Drive) and tap it. The phone will ask to allow "Install unknown apps" for the app you opened it with (Files, Chrome,
 WhatsApp …): allow it, go back and tap *Install*. Google Play Protect may warn that it does not know the app or
 offer to scan it: choose *Install anyway* / *More details › Install anyway* (the app is not from the Play Store, so
 this warning is expected). If the phone already has an earlier test copy and the install fails with "App not
-installed" or "conflicts with an existing package", uninstall the old copy first (this loses its favourites).
+installed" or "conflicts with an existing package", uninstall the old copy first (this loses its favourites). Over
+1.1.1 from this key, 1.2.0 installs as an update and keeps the favourites and settings.
 
 | # | Do this | It is right when | Note if wrong |
 |---|---|---|---|
 | 1 | Look at the home screen / app drawer. | The new app is called **Vallabh Yashogan Madhuri** (or શ્રી વલ્લભ યશોગાન માધુરી / श्री वल्लभ यशोगान माधुरी if the phone is set to Gujarati / Hindi). Its icon is a gold lotus on a maroon background, not cut off at the edges. | Screenshot of the icon. |
 | 2 | Android 13+ only: long-press an empty spot on the home screen › *Wallpaper & style* › turn on *Themed icons* (not every phone has it). | The icon turns into a single-colour lotus like the other themed icons. Turn the setting back as it was. | Skip if the phone has no such setting. |
 | 3 | Swipe the app away from Recents if it is open. Turn on **Aeroplane mode**. Tap the icon. | A maroon screen with the gold lotus, then the home page of the book within about 2 seconds. No white or black flash, no "Webpage not available", no error message. Gujarati letters look right (no boxes, vowel signs in place). | Screenshot. If the app shows a message about "Android System WebView", copy its text. Leave Aeroplane mode **on** until step 12. |
-| 4 | Open *About this edition* (from the home page). | Near the bottom it says *Version 1.1.1*. | The version shown. |
-| 5 | Look at the very top and very bottom edge of the screen on the home page. | The clock/battery icons at the top and the navigation buttons or bar at the bottom are clearly readable; no text or button of the app is hidden under them or under the camera hole/notch. | Screenshot. |
-| 6 | Open *Reading settings* (the **A a** button) and switch *Theme* to **Sepia**, then **Night**, then back to **Light**. | The whole screen, including the strips behind the clock and behind the navigation bar, follows each colour; the clock and navigation icons stay readable on every colour. | Screenshot of the theme that looks wrong. |
-| 7 | On the home page tap the search field and type `vallabh` (or a word in Gujarati or Hindi). | The keyboard opens; the search field and the first results stay visible above the keyboard. Results appear as you type. | Screenshot with the keyboard open. |
+| 4 | Open *About this edition* (a link at the foot of the home page, or *Settings* › *About this edition*). | Near the bottom it says *Version 1.2.0*. | The version shown. |
+| 5 | Look at the very top and very bottom edge of the screen on the home page. | The strip behind the clock/battery is the page's own light colour with dark icons (the top bar is light since 1.2.0), and the bottom bar with *Home*, *Search*, *Favourites* and *Settings* sits just above the phone's navigation buttons or bar; all are clearly readable; no text or button of the app is hidden under them or under the camera hole/notch. | Screenshot. |
+| 6 | Tap **Settings** in the bar at the foot of the screen and switch *Colours* to **Sepia**, then **Night**, then back to **Light**. | The whole screen, including the strips behind the clock and behind the navigation bar, follows each colour; the clock and navigation icons stay readable on every colour. | Screenshot of the theme that looks wrong. |
+| 7 | Tap **Search** in the bar at the foot of the screen and type `vallabh` (or a word in Gujarati or Hindi). Then go *Home*, type `42` in the *Go to pada number* box and tap *Open*. | The keyboard opens at once; the search field and the first results stay visible above the keyboard. Results appear as you type. The number box shows the number pad, and pada 42 opens. | Screenshot with the keyboard open. |
 | 8 | Open any pada from the results. Rotate the phone to landscape and back (turn auto-rotate on first). Scroll half-way down first. | The page does not go blank, reload or jump to the top. | What happened. |
 | 9 | In the pada, tap *Share* › **As text** › choose **WhatsApp** (any chat, even with yourself) and send. | WhatsApp opens with the whole pada, its heading and the book's name; the letters are correct. | Screenshot of the message. |
 | 10 | *Share* › **As image**: wait for the card, pick a card style, tap *Share* › **WhatsApp** › send. | The card arrives as a sharp picture; the pada heading arrives with it as the caption. Try once more with Gmail or Telegram if you have it. | Screenshot; name the app that failed. |
 | 11 | *Share* › **As image** › *Save*. Android 10 or newer: open Gallery / Google Photos. Android 7–9: a "Save as" screen opens: pick a folder, tap *Save*; then open that folder in the Files app. | Android 10+: the picture is there, in an album/folder **YashoganMadhuri**. Android 7–9: the picture is in the chosen folder and opens. Also try once: open "Save as" and press Back instead of saving: nothing is saved and no error appears. | Where you looked, screenshot of any error. |
 | 12 | *Share* › **Copy**, then open any chat or notes app, long-press in a text box, *Paste*. Turn **Aeroplane mode off** now. | The pada is pasted in full. Android 13+ shows the phone's own small "copied" preview at the bottom-left; note whether a second "Copied" message from the app also appears. | Screenshot. |
-| 13 | **Back**, one press/swipe at a time: open a pada from *Sections*, open *Reading settings*, then press Back repeatedly. | 1st Back closes the settings panel, the next returns to the list, the next to *Sections*, then to the home page, and only then does Back leave the app. The app never closes while you are still inside a pada or list. If the phone has both gesture and 3-button navigation (Settings › Display or System › Navigation), try both. | Which press did the wrong thing. |
+| 13 | **Back**, one press/swipe at a time: open a pada from *Sections*, tap *Text size* under its title, then press Back repeatedly. | 1st Back closes the text size panel, the next returns to the list, the next to *Sections*, then to the home page, and only then does Back leave the app. The app never closes while you are still inside a pada or list. If the phone has both gesture and 3-button navigation (Settings › Display or System › Navigation), try both. | Which press did the wrong thing. |
 | 14 | Open the app again from the icon. | It opens where you left it, or on the home page; it does not crash. | |
-| 15 | Mark two padas as favourites (♡ at the top of a pada), change the script to हिन्दी and make the text larger. Then swipe the app away from Recents and open it again. | The favourites are listed under *Favourites*; the script and text size are as you set them. | What was forgotten. |
-| 16 | In *Reading settings* turn on **Keep screen on**. Open a pada and leave the phone untouched for longer than its normal screen timeout (usually 30 s – 2 min). | The screen stays on while the pada is open. Then go back to the list and wait again: the screen now turns off as usual. | |
+| 15 | Mark two padas as favourites (*Favourite* under the pada's title), change the script to हिन्दी in *Settings* and make the text larger. Then swipe the app away from Recents and open it again. | The favourites are listed under *Favourites*; the script and text size are as you set them. | What was forgotten. |
+| 16 | In *Settings* turn on **Keep screen on**. Open a pada and leave the phone untouched for longer than its normal screen timeout (usually 30 s – 2 min). | The screen stays on while the pada is open. Then go back to the list and wait again: the screen now turns off as usual. | |
 | 17 | Phone Settings › Display › Font size: set it to the largest, return to the app. | The app's text does not become huge or overlap; its size is still controlled by the app's own *Text size*. Set the phone's font size back. | Screenshot. |
 | 18 | Phone Settings › Display › Dark theme: turn it on (or off, if it was on), return to the app. | The app reopens on the same page without crashing. (The app keeps its own chosen theme.) Turn dark theme back as it was. | |
 | 19 | Use the phone normally for a minute (open the camera and two other apps), then come back to the app from Recents. | The app shows the page you were reading; at most it reloads on the same pada. | |
