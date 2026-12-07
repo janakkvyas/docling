@@ -2,6 +2,13 @@ import Photos
 
 /// Adds pictures to the Photos library with add-only access: the app can never see the reader's photos.
 enum PhotoSaver {
+    /// The name under the icon in the phone's language, which is also how Settings lists the app.
+    static var appName: String {
+        let key = "CFBundleDisplayName"
+        return Bundle.main.localizedInfoDictionary?[key] as? String
+            ?? Bundle.main.infoDictionary?[key] as? String ?? "Yashogan"
+    }
+
     /// Asks for add-only access if needed (the system shows the localised NSPhotoLibraryAddUsageDescription once),
     /// adds the picture and reports on the main queue: (true, "saved") or (false, the reason).
     static func save(_ payload: ImagePayload, fileName: String, completion: @escaping (Bool, String) -> Void) {
@@ -22,7 +29,7 @@ enum PhotoSaver {
                     }
                 })
             case .denied:
-                finish(false, "no permission to add to Photos (Settings › Yashogan › Photos)")
+                finish(false, "no permission to add to Photos (Settings › \(appName) › Photos)")
             case .restricted:
                 finish(false, "adding to Photos is restricted on this device")
             case .notDetermined:

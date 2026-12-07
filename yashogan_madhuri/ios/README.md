@@ -155,7 +155,12 @@ choose ગુજરાતી.
 
 ## What was verified, and what was not
 
-CI run **47776380000** (to be filled in) … see the end of this section.
+CI run 47769817281 (2026-12-07, Xcode 26.6, iOS 26.5 simulators, with the web app as it is now, welcome sheet
+included) passed: on the iPhone 17, 30 unit tests and 10 UI tests, then the Photos-refused test on its own; on
+the iPad (A16) the iPad test; the unsigned device archive (arm64, iOS 15.0 and later) built. Its screenshots show
+the welcome sheet, Gujarati text in the bundled font, the top bar under the Dynamic Island with a readable clock,
+no white strips in dark or light, the share sheet with the card and `yashogan-pada-1.png`, the Photos alert, the
+"saved" and "no permission" messages, and on the iPad the popover by the Share button, before and after turning.
 
 Everything was checked only in simulators on GitHub's Macs. **Nothing has run on a real iPhone or iPad.** Not
 seen on a device: the real Photos flow, sharing into WhatsApp (not in the simulator) and whether WhatsApp keeps the
