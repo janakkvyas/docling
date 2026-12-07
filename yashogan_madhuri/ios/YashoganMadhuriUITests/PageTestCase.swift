@@ -118,7 +118,7 @@ class PageTestCase: XCTestCase {
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
             XCUIElement.ElementType.textField.rawValue)).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the search field")
-        if !field.hasKeyboardFocus { field.tap() }
+        field.tap()
         field.typeText("bhor bhayo")
         let result = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "pada 1 among the results")
