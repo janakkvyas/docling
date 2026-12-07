@@ -1,0 +1,31 @@
+# Builds and tests the iOS host of yashogan_madhuri (the kirtan reader) on a macOS runner.
+# It has nothing to do with the Docling package; it runs only when its own files change.
+name: yashogan-ios
+
+on:
+  push:
+    paths:
+      - "yashogan_madhuri/ios/**"
+      - "yashogan_madhuri/web/**"
+      - ".github/workflows/yashogan-ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yashogan-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - name: Toolchain on this runner
+        run: |
+          sw_vers
+          xcodebuild -version
+          ls /Applications | grep -i xcode || true
+          xcrun simctl list devices available | head -40
+          xcodebuild -showsdks | head -30
