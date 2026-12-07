@@ -60,7 +60,10 @@ class PageTestCase: XCTestCase {
     /// The first-launch welcome sheet (if this version of the page has one) offers three languages: take
     /// Gujarati, so the screenshots show Gujarati text, then close whatever is left of the sheet.
     func chooseGujaratiIfWelcomed() {
-        let gujarati = element(.button, containing: ["ગુજરાતી"])
+        // the search button's placeholder also names the scripts ("પદ શોધો · ગુજરાતી, हिन्दी, Roman"): not that one
+        let notSearch = NSCompoundPredicate(notPredicateWithSubpredicate: predicate(L.searchPlaceholder))
+        let gujarati = app.webViews.firstMatch.buttons.matching(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(["ગુજરાતી"]), notSearch])).firstMatch
         guard gujarati.waitForExistence(timeout: 4), gujarati.isHittable else { return }
         screenshot("welcome")
         gujarati.tap()
@@ -69,7 +72,8 @@ class PageTestCase: XCTestCase {
         for _ in 0..<3 {
             let home = element(.button, containing: L.searchPlaceholder)
             if home.exists && home.isHittable { break }
-            let next = element(.button, containing: finish)
+            let next = app.webViews.firstMatch.buttons.matching(
+                NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(finish, exactly: true), notSearch])).firstMatch
             if next.exists && next.isHittable { next.tap(); sleep(1) } else { break }
         }
     }
@@ -119,12 +123,19 @@ class PageTestCase: XCTestCase {
             XCUIElement.ElementType.textField.rawValue)).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the search field")
         field.tap()
+        dismissKeyboardTip()
         field.typeText("bhor bhayo")
         let result = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "pada 1 among the results")
         screenshot("search results")
         result.tap()
         XCTAssertTrue(text(L.pada1SecondLine).waitForExistence(timeout: 10), "the text of pada 1")
+    }
+
+    /// The system keyboard's one-time "slide to type" introduction, if it shows.
+    func dismissKeyboardTip() {
+        let tip = app.buttons.matching(NSPredicate(format: "label == 'Continue'")).firstMatch
+        if tip.waitForExistence(timeout: 2) && tip.isHittable { tip.tap() }
     }
 
     /// Opens the page's share sheet from the reader's top bar.

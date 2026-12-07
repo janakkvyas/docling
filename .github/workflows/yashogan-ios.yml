@@ -46,8 +46,11 @@ jobs:
           test -n "$IPHONE" && test -n "$IPAD"
           echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"
           echo "IPAD=$IPAD" >> "$GITHUB_ENV"
-          xcrun simctl boot "$IPHONE" || true
-          xcrun simctl boot "$IPAD" || true
+          for d in "$IPHONE" "$IPAD"; do
+            xcrun simctl boot "$d" || true
+            # no one-time "slide to type" introduction over the page in the UI tests
+            xcrun simctl spawn "$d" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          done
 
       - name: Build app and tests for the simulator (no signing)
         id: build
@@ -76,9 +79,14 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           xcrun simctl bootstatus "$IPAD" -b > /dev/null
-          ci/xcb.sh test-ipad test-without-building -project "$PROJECT" -scheme "$SCHEME" \
-            -destination "id=$IPAD" -derivedDataPath build/dd -resultBundlePath out/ipad.xcresult \
-            -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
+          run() {
+            rm -rf out/ipad.xcresult
+            ci/xcb.sh test-ipad test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+              -destination "id=$IPAD" -derivedDataPath build/dd -resultBundlePath out/ipad.xcresult \
+              -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
+          }
+          # a test runner that hangs before it connects is a simulator start-up failure: try once more
+          run || { grep -q "hung before establishing connection" out/logs/test-ipad.log && echo "retrying" && run; }
 
       - name: Test summaries and screenshots
         if: always()
