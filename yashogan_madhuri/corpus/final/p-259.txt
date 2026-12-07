@@ -18,8 +18,8 @@
 
 ### પદ-૬૧૭ રાગ બિહાગ
 મનરેતે બહુ વિધ પોલ ચલાઈ;
-ભક્ત ભક્તિ કહી જગ્ત પુજાયો, સંબ⟨?⟩ ભઈ વિમુખતાઈ ॥૧॥
-%% સંબ: a full-size dot stands well above સ, higher than the other anusvāras on the page (displaced anusvāra or a speck)
+ભક્ત ભક્તિ કહી જગ્ત પુજાયો, સબ ભઈ વિમુખતાઈ ॥૧॥
+%% સબ: a full-size dot stands in the gap between the lines well above સ, far higher than the anusvāras on the page; not transcribed
 ભગવદધર્મ કૌડીકે પલટે, કહુકો કહુ બીકાઈ;
 કોટીક ભાંતિ દિખાયે દિનતા, તહું ન પેટ ભરાઈ ॥૨॥
 કહોલો કહો પ્રશંસા તેરી, સમજ સમજ સકુચાઈ;
