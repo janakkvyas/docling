@@ -18,7 +18,12 @@ import XCTest
 /// a search button on Home and the settings in a sheet behind "Reading settings"; after, a bottom bar (Home, Search,
 /// Favourites, Settings), a "Go to pada number" box on Home and Settings as a page.
 final class SafariUITests: XCTestCase {
-    static let site = "yashogan-madhuri.pages.dev"
+    /// The host of the site under test: the workflow's `site` input (passed as TEST_RUNNER_YM_SITE), by default the
+    /// published site.
+    static let site: String = {
+        let given = ProcessInfo.processInfo.environment["YM_SITE"] ?? ""
+        return URL(string: given)?.host ?? "yashogan-madhuri.pages.dev"
+    }()
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var shotNumber = 0
@@ -377,6 +382,46 @@ final class SafariUITests: XCTestCase {
         openPada1()
         sleep(1)
         screenshot("dark, pada 1")
+    }
+
+    // MARK: probes of the name Safari offers (an experiment: ios/ci/probes.py)
+
+    /// One probe page (opened by the workflow when dispatched with probes=true): waits until the page says what it
+    /// tested ("PROBE-READY p<n>"), opens Safari's Add to Home Screen dialog and records the name offered. It
+    /// asserts nothing about the name: the markers in it tell which source Safari read (see ios/ci/probes.py).
+    func test10ProbeHomeScreenName() {
+        safari.activate()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Safari in front")
+        let ready = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "PROBE-READY")).firstMatch
+        let firstRun = ["Continue", "Not Now", "OK", "Done", "Dismiss", "Later", "Close", "Got It"]
+        let end = Date().addingTimeInterval(60)
+        while Date() < end && !ready.exists {
+            if let button = outsidePage(firstRun, type: .button).first(where: { $0.isHittable }) {
+                screenshot("Safari first-run screen")
+                button.tap()
+                sleep(1)
+            } else {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            }
+        }
+        XCTAssertTrue(ready.exists, "the probe page says it is ready")
+        let probe = ready.label
+        // spend the taps Safari keeps for itself (its first-launch tip, the first tap after it comes forward) on
+        // the probe's heading, which does nothing
+        let heading = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Probe p")).firstMatch
+        for _ in 0..<2 {
+            if heading.exists && heading.isHittable { heading.tap() } else {
+                safari.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+            }
+            sleep(1)
+        }
+        let state = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "links:")).firstMatch
+        note("probe page", "\(probe)\n\(state.exists ? state.label : "no state shown")")
+        screenshot("probe \(probe)")
+        XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog")
+        let name = recordDialog(probe)
+        note("probe result", "\(probe): '\(name)'")
+        cancelDialog()
     }
 
     // MARK: Safari's interface

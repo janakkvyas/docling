@@ -11,8 +11,9 @@ if [ -n "$url" ]; then
   sleep 3
 fi
 rm -rf "out/safari-$n.xcresult"
-# TEST_RUNNER_YM_SAFARI reaches the test runner as YM_SAFARI: without it SafariUITests skips itself
-TEST_RUNNER_YM_SAFARI=1 ci/xcb.sh "safari-$n" test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+# TEST_RUNNER_YM_SAFARI reaches the test runner as YM_SAFARI: without it SafariUITests skips itself; YM_SITE (the
+# workflow's SITE) tells it which site is under test
+TEST_RUNNER_YM_SAFARI=1 TEST_RUNNER_YM_SITE="${SITE:-}" ci/xcb.sh "safari-$n" test-without-building -project "$PROJECT" -scheme "$SCHEME" \
   -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath "out/safari-$n.xcresult" \
   -only-testing:"YashoganMadhuriUITests/SafariUITests/$test" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 360 \

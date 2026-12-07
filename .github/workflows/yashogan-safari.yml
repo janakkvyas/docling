@@ -1,4 +1,5 @@
-# The published reader (https://yashogan-madhuri.pages.dev, built from yashogan_madhuri/web) in the real Safari of an
+# The published reader (https://yashogan-madhuri.pages.dev, built from yashogan_madhuri/web; the `site` input names
+# another deployment, such as https://yashogan-madhuri-preview.pages.dev/) in the real Safari of an
 # iPhone simulator, driven by XCUITest (SafariUITests in yashogan_madhuri/ios/YashoganMadhuriUITests). It has nothing
 # to do with the Docling package. Each lettered step is one test in its own xcodebuild call, so a failed step still
 # leaves the others' screenshots. Artifacts: safari-screenshots (screenshots, element trees and notes of every
@@ -19,6 +20,13 @@ on:
       runtime:
         description: "iOS simulator runtime to use (the runner image must have it)"
         default: "26.5"
+      site:
+        description: "Address of the site under test, ending in / (default the published site)"
+        default: "https://yashogan-madhuri.pages.dev/"
+      probes:
+        description: "Also open the probe pages SITE/probe/p0..p8 (ios/ci/probes.py) first and record the Home Screen name Safari offers for each"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +46,7 @@ jobs:
       PROJECT: YashoganMadhuri.xcodeproj
       SCHEME: YashoganMadhuri
       RUNTIME: ${{ inputs.runtime || '26.5' }}
-      SITE: https://yashogan-madhuri.pages.dev/
+      SITE: ${{ inputs.site || 'https://yashogan-madhuri.pages.dev/' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +72,61 @@ jobs:
         run: |
           ci/xcb.sh safari-build build-for-testing -project "$PROJECT" -scheme "$SCHEME" \
             -destination "id=$IPHONE" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
+
+      # The probes come before any page of the book: its service worker would answer them with the book.
+      - name: Probe p0 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p0 test10ProbeHomeScreenName "${SITE}probe/p0.html"
+
+      - name: Probe p1 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p1 test10ProbeHomeScreenName "${SITE}probe/p1.html"
+
+      - name: Probe p2 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p2 test10ProbeHomeScreenName "${SITE}probe/p2.html"
+
+      - name: Probe p3 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p3 test10ProbeHomeScreenName "${SITE}probe/p3.html"
+
+      - name: Probe p4 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p4 test10ProbeHomeScreenName "${SITE}probe/p4.html"
+
+      - name: Probe p5 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p5 test10ProbeHomeScreenName "${SITE}probe/p5.html"
+
+      - name: Probe p6 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p6 test10ProbeHomeScreenName "${SITE}probe/p6.html"
+
+      - name: Probe p7 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p7 test10ProbeHomeScreenName "${SITE}probe/p7.html"
+
+      - name: Probe p8 (the Home Screen name Safari offers)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.probes }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: ci/safari.sh p8 test10ProbeHomeScreenName "${SITE}probe/p8.html"
 
       - name: a. First visit, welcome sheet, English
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
