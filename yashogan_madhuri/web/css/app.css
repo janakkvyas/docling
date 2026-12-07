@@ -380,6 +380,9 @@ html:not([data-kb]) :focus { outline: none; }
 .btn .ico { width: 20px; height: 20px; margin-right: 8px; }
 .btnrow { display: flex; flex-wrap: wrap; justify-content: flex-end; margin: 14px -4px 0; }
 .btnrow .btn { margin: 4px; flex: 1 1 auto; }
+/* in a sheet the buttons stay in view at its foot: on a small or turned phone the card preview, and in "report a
+   mistake" the list of lines, would otherwise push Share / Send below the fold */
+.sheet .btnrow { position: -webkit-sticky; position: sticky; bottom: -20px; z-index: 1; margin: 14px -20px -20px; padding: 6px 16px 16px; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--paper); box-shadow: 0 -8px 12px -8px rgba(0, 0, 0, 0.18); }
 
 .pick { margin-top: 6px; }
 .pick button { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid transparent; line-height: 1.6; font-size: 16px; }

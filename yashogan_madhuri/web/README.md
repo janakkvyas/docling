@@ -57,9 +57,12 @@ Then rebuild the APK (`../android/README.md`): it bundles a copy of `web/` (leav
   (`#/pad/229~2`); favourites and recents use the same key. Heading, label and title as printed, converted to the
   chosen script; section and printed page; stanzas with indented continuation lines and a hanging indent for wrapped
   lines; daṇḍa and verse number never separated from the word before them; optional second script under each line;
-  five text sizes; light / sepia / night themes; favourite; previous / next (buttons, horizontal swipe, arrow keys;
+  five text sizes (they scale the reader only, not lists or search); light / sepia / night themes; favourite; previous / next (buttons, horizontal swipe, arrow keys;
   these replace the history entry, so back returns to the list); keep-screen-on; share; report a mistake. Opened
   from search (`?hl=`), the matches are highlighted and the first is scrolled into view.
+- Turning the phone keeps the line at the top of the reader. An editorial note that carries its own Hindi and English
+  wording (contract 1) is shown in it, not as a script conversion; so are the edition line and the notes on this
+  edition in About.
 - Share sheet: as text (heading, the pada in the script on screen, a closing line naming the book), as image, copy,
   report a mistake (pick a line, add a correction; shared as text with pada id, page, line, the printed Gujarati and
   the line in the script on screen).
@@ -89,8 +92,9 @@ gold; Plain: white). All fonts used are awaited with `document.fonts.load` befor
 Long padas, decided deliberately: the body starts at 50 px (Gujarati, Devanagari; 44 px Hinglish) and steps down by
 2 px to 46 px (40 px) to fit one 1920 px card — research §4.1: below 46 px Indic text is no longer legible on a phone
 at one-third scale. A pada that still does not fit is split into numbered cards ("1 / 3") at 48 px (42 px), at
-stanza boundaries where possible, never inside a wrapped line's continuation if avoidable. The preview pages through
-them. Through the Android bridge, "Share" sends the card on screen (the bridge takes one image per call) and "Save"
+stanza boundaries where possible, never inside a wrapped line's continuation if avoidable; a centred line (a heading
+such as "- છંદ -") goes to the next card with the stanza it introduces, a card is never left holding only centred
+lines, and the cards of a split pada start their text at the top. The preview pages through them. Through the Android bridge, "Share" sends the card on screen (the bridge takes one image per call) and "Save"
 saves the card on screen; without the bridge, "Share" passes all cards to the Web Share API and "Save" downloads
 all of them.
 
@@ -109,7 +113,8 @@ context with a mocked `AndroidBridge` and in a 1280×900 desktop context without
 error, page error, CSP violation or request that leaves the page. What it checks is listed at the top of
 `test/run.js` and printed line by line.
 
-Last run (2026-12-07, development data, 724 padas, desktop Chromium on the build machine): 189 checks passed.
+Last run (2026-12-07, development data, 724 padas, desktop Chromium on the build machine): 211 checks passed,
+among them the regressions found in the review of that day (`regressions()` in `test/run.js`).
 First contentful paint (the splash) 56–64 ms, first screen rendered from the data 112–116 ms, search keys loaded
 135 ms after navigation start; search 14 queries, matching ≤ 9.3 ms and matching plus rendering the first 50 rows
 5.6–6.1 ms median, 11.1 ms at most; every pada opened in 2.5 ms on average. A phone is several times slower.

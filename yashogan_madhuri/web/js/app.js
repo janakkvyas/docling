@@ -107,6 +107,12 @@
     if (gu.length < 400) cvCache[key] = out;
     return out;
   }
+  // A line in a script: its own wording when the data gives one (editorial notes), else the script conversion.
+  function lineText(ln, script, plain) {
+    script = script || prefs.script;
+    if (script !== 'gu' && ln.tr && ln.tr[script]) return ln.tr[script];
+    return cv(ln.t, script, plain);
+  }
   function lang() { return prefs.script; }
   function t(key, values) { return I18n.t(lang(), key, values); }
   var DIGITS = { gu: '૦૧૨૩૪૫૬૭૮૯', hi: '०१२३४५६७८९' };
@@ -720,14 +726,16 @@
     var sec2 = prefs.second && prefs.second !== sc ? prefs.second : '';
     var opts = { loose: true };
     function lineHtml(ln) {
-      var main = cv(ln.t, sc);
-      var r = q ? T.matchRanges(ln.t, q, sc, opts) : null;
+      var main = lineText(ln, sc);
+      var own = main !== cv(ln.t, sc); // written wording, not a conversion: the highlight ranges do not apply
+      var r = q && !own ? T.matchRanges(ln.t, q, sc, opts) : null;
       if (r && r.length) hitLines.push(ln.li);
       var out = marked(main, r);
       var second = '';
       if (sec2) {
-        var r2 = q ? T.matchRanges(ln.t, q, sec2, opts) : null;
-        second = marked(cv(ln.t, sec2, true), r2);
+        var text2 = lineText(ln, sec2, true);
+        var r2 = q && text2 === cv(ln.t, sec2, true) ? T.matchRanges(ln.t, q, sec2, opts) : null;
+        second = marked(text2, r2);
       }
       return { main: out, second: second, hit: !!(r && r.length) };
     }
@@ -759,7 +767,7 @@
     return h;
   }
   function numbered(lines) {
-    return lines.map(function (l, i) { return { t: l.t, k: l.k, b: l.b, i: l.i, ind: l.ind, li: i }; });
+    return lines.map(function (l, i) { return { t: l.t, k: l.k, b: l.b, i: l.i, ind: l.ind, tr: l.tr, li: i }; });
   }
 
   function isFav(uid) { return favs.indexOf(uid) >= 0; }
@@ -998,6 +1006,7 @@
       var html;
       if (!ln) html = esc(cv(firstLineOf(row.pi), sc));
       else if (q.number !== null) html = esc(glue(cv(firstLineOf(row.pi), sc)));
+      else if (lineText(ln, sc) !== cv(ln.t, sc)) html = esc(lineText(ln, sc));
       else html = marked(cv(ln.t, sc), T.matchRanges(ln.t, q, sc, opts));
       if (row.rank === 7 && (i === 0 || res.rows[i - 1].rank !== 7)) {
         out += '<li class="sep" role="presentation">' + esc(t('looseNote')) + '</li>';
@@ -1039,12 +1048,20 @@
     h += '<h2>' + esc(t('aboutEdTitle')) + '</h2><dl>';
     if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cv(m.editor, sc)) + '</dd>';
     if (m.publisher) h += '<dt>' + esc(t('aboutPublisher')) + '</dt><dd>' + esc(cv(m.publisher, sc)) + '</dd>';
-    if (m.edition) h += '<dt>' + esc(t('aboutEdition')) + '</dt><dd>' + esc(cv(m.edition, sc)) + '</dd>';
+    // the edition line and the notes on this digital text carry their own Hindi and English wording (contract 1)
+    var edition = sc !== 'gu' && typeof m['edition_' + sc] === 'string' && m['edition_' + sc] ? m['edition_' + sc] : cv(m.edition, sc);
+    if (m.edition) h += '<dt>' + esc(t('aboutEdition')) + '</dt><dd>' + esc(edition) + '</dd>';
     h += '<dt>' + esc(t('aboutPadas')) + '</dt><dd>' + esc(num(pads.length)) + ' · ' + esc(t('sectionCount', { n: num(sections.length) })) + '</dd>';
     h += '</dl>';
     [['aboutMadeTitle', 'aboutMade'], ['aboutScriptsTitle', 'aboutScripts'], ['aboutSearchTitle', 'aboutSearch'],
       ['aboutErrorsTitle', 'aboutErrors'], ['aboutPrivacyTitle', 'aboutPrivacy'], ['aboutFontsTitle', 'aboutFonts']].forEach(function (k) {
       h += '<h2>' + esc(t(k[0])) + '</h2><p>' + esc(t(k[1])) + '</p>';
+      if (k[0] === 'aboutMadeTitle' && Array.isArray(m.editionNotes)) {
+        m.editionNotes.forEach(function (n) {
+          var txt = n && (typeof n[sc] === 'string' && n[sc] ? n[sc] : (n.gu ? cv(n.gu, sc) : ''));
+          if (txt) h += '<p>' + esc(txt) + '</p>';
+        });
+      }
     });
     var ver = '';
     if (bridgeHas('appVersion')) {
@@ -1255,7 +1272,7 @@
       if (ln.k === 'h') return;
       if (prevB !== null && ln.b !== prevB) out.push('');
       prevB = ln.b;
-      out.push((ln.ind ? '    ' : '') + cv(ln.t, script));
+      out.push((ln.ind ? '    ' : '') + lineText(ln, script));
     });
     out.push('');
     out.push(t('bookLine', { t: bookTitle(script) + ' · ' + t('pada') + ' ' + padNo(pi, script) }));
@@ -1332,7 +1349,7 @@
         cur = { k: k, b: ln.b, lines: [] };
         blocks.push(cur);
       }
-      cur.lines.push({ t: cv(ln.t, sc), ind: ln.ind });
+      cur.lines.push({ t: lineText(ln, sc), ind: ln.ind });
     });
     return {
       script: sc,
@@ -1469,7 +1486,7 @@
     var h = '<p class="lead">' + esc(t('reportHelp')) + '</p><div class="pick" role="group">';
     h += '<button data-act="pick-line" data-li="-1" aria-pressed="true">' + esc(t('reportWhole')) + '</button>';
     lines.forEach(function (l, n) {
-      h += '<button data-act="pick-line" data-li="' + l.li + '" data-n="' + (n + 1) + '" aria-pressed="false"' + (l.ind ? ' class="ind"' : '') + '>' + esc(glue(cv(l.t, sc))) + '</button>';
+      h += '<button data-act="pick-line" data-li="' + l.li + '" data-n="' + (n + 1) + '" aria-pressed="false"' + (l.ind ? ' class="ind"' : '') + '>' + esc(glue(lineText(l, sc))) + '</button>';
     });
     h += '</div><textarea class="note" id="note" aria-label="' + esc(t('reportNote')) + '" placeholder="' + esc(t('reportNote')) + '"></textarea>' +
       '<div class="btnrow"><button class="btn ghost" data-act="close-sheet">' + esc(t('cancel')) + '</button>' +
@@ -1492,7 +1509,7 @@
     if (li >= 0) {
       var ln = linesOf(pi)[li];
       out.push(ln.t);
-      if (sc !== 'gu') out.push(cv(ln.t, sc));
+      if (sc !== 'gu') out.push(lineText(ln, sc));
     } else {
       out.push(padHeading(pi, 'gu'));
     }

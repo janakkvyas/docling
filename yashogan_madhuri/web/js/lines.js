@@ -6,7 +6,9 @@
  * A line is {t: text (Gujarati, as in data/book.json), k: kind, b: block index, i: line index in the block,
  * ind: indent (0 or 1)}. Kinds: "v" verse line, "c" centred line, "p" prose paragraph, "n" footnote, and one last
  * line "h" holding the pada's label and title (searchable, not drawn as body text). Any other block kind with a
- * text is kept with its own kind; a block with neither text nor lines is skipped.
+ * text is kept with its own kind; a block with neither text nor lines is skipped. A block that carries its own
+ * wording in Hindi and English (an editorial note: {"k": "n", "t", "hi", "en"}, DESIGN.md contract 1) gives its
+ * line tr = {hi, en}, to be shown as written instead of a script conversion of t.
  */
 (function (root, factory) {
   'use strict';
@@ -39,7 +41,9 @@
           out.push({ t: str(text), k: block.k === undefined ? 'v' : str(block.k), b: b, i: i, ind: ind });
         }
       } else if (block.t !== undefined && block.t !== null) {
-        out.push({ t: str(block.t), k: str(block.k || 'p'), b: b, i: 0, ind: 0 });
+        var line = { t: str(block.t), k: str(block.k || 'p'), b: b, i: 0, ind: 0 };
+        if (typeof block.hi === 'string' || typeof block.en === 'string') line.tr = { hi: str(block.hi), en: str(block.en) };
+        out.push(line);
       }
     }
     var meta = [];

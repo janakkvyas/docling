@@ -811,6 +811,57 @@ async function regressions(browser, mode, base, origin) {
     await c2.ctx.close();
   }
 
+  // 8. an editorial note that carries its own Hindi and English wording (DESIGN.md contract 1) is shown as written,
+  //    not as a script conversion of the Gujarati: in the reader, in the shared text and on the card
+  const notePi = pads.findIndex((p) => (p.body || []).some((b) => b.k === 'n' && typeof b.hi === 'string' && typeof b.en === 'string'));
+  if (notePi >= 0) {
+    const nb = pads[notePi].body.find((b) => b.k === 'n' && typeof b.hi === 'string');
+    const bad = [];
+    for (const sc of ['hi', 'en']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/pad/' + encodeURIComponent(uids[notePi]), true);
+      const shown = clean(await page.locator('.pad-body .fn').first().innerText());
+      if (shown !== clean(nb[sc])) bad.push(sc + ' reader: ' + shown.slice(0, 40));
+      await page.click('.r-actions [data-act="share-text"]');
+      const txt = await page.evaluate(() => window.__lastText);
+      if (!txt.includes(nb[sc])) bad.push(sc + ' text');
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 15000 });
+      const rows = await page.evaluate(() => window.YM_LAST_CARD.cards.map((c) => c.rows.filter((r) => r.k === 'n').map((r) => r.text).join(' ')).join(' '));
+      if (clean(rows) !== clean(nb[sc])) bad.push(sc + ' card: ' + rows.slice(0, 40));
+      await page.evaluate(() => { window.onAndroidBack(); window.YM_LAST_CARD = null; });
+    }
+    check(tag + 'an editorial note is shown in its own Hindi / English wording (pada ' + uids[notePi] + ')', !bad.length, bad.join('; '));
+    await setPrefs(page, base, { script: 'gu', size: 2 });
+    await goto(page, base, '#/', true);
+  }
+  if (BOOK.meta && BOOK.meta.edition_en) {
+    await setPrefs(page, base, { script: 'en', size: 2 });
+    await goto(page, base, '#/about', true);
+    const ab = await page.locator('main').innerText();
+    const notes = (BOOK.meta.editionNotes || []).every((n) => !n.en || ab.includes(n.en));
+    check(tag + 'about in English shows the English edition line and notes on this edition', ab.includes(BOOK.meta.edition_en) && notes);
+    await setPrefs(page, base, { script: 'gu', size: 2 });
+    await goto(page, base, '#/', true);
+  }
+
+  // 7. on a small phone the sheet's buttons (Share the card, Send the report) were below the fold of the sheet
+  {
+    const c3 = await newPage(browser, { ctx: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, bridge: true, origin });
+    await goto(c3.page, base, '#/pad/' + encodeURIComponent(uids[longest]));
+    const inView = (sel) => c3.page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return b.top >= 0 && b.bottom <= window.innerHeight; }, sel);
+    await c3.page.click('.r-actions [data-act="share-image"]');
+    await c3.page.waitForSelector('#cardimg', { timeout: 20000 });
+    await c3.page.waitForTimeout(350);
+    const shareVis = await inView('.sheet [data-act="card-share"]');
+    await c3.page.evaluate(() => window.onAndroidBack());
+    await c3.page.click('.r-actions [data-act="report"]');
+    await c3.page.waitForTimeout(350); // the sheet slides up for 0.22 s
+    const sendVis = await inView('.sheet [data-act="report-send"]');
+    check(tag + '320×640: Share (image) and Send (report) are in view without scrolling the sheet', shareVis && sendVis, 'share ' + shareVis + ', send ' + sendVis);
+    await c3.ctx.close();
+  }
+
   check(tag + 'no console errors or page errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
   await ctx.close();
 }
