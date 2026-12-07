@@ -18,7 +18,7 @@
 = રાગ બિલાવલ
 શ્રી વલ્લભ ચાહે સોઈ કરે,
 %% the whole verse block of this pada (both stanzas, every line) is printed indented by the same amount from the left margin; no line is indented relative to the others
-ઈનકે પદ દૃઢ કરી પકરે, મહારસસિંધુ ભરે ॥૧॥
+ઇનકે પદ દૃઢ કરી પકરે, મહારસસિંધુ ભરે ॥૧॥
 
 નાથ કે નાથ, અનાથ કે બંધુ, ઔગુન ચિત્ત ન ધરે,
 પદ્મનાભકું જાન આપનો, બૂડત કર પકરે ॥૨॥
