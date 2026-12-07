@@ -14,17 +14,17 @@
 જાકે પટતર ઓર ન કોય દાસ ગોપાલ ભજે સુખ હોય ॥૯॥
 
 ### પદ-૨૨
-પ્રણમો શ્રી વલ્લભ સુખદાઈ⟨?⟩ ।
-%% a round black dot is printed after ઈ, at the height of the letter tops, before the daṇḍa (stray anusvāra or speck)
+પ્રણમો શ્રી વલ્લભ સુખદાઈ ।
+%% a round black dot is printed after ઈ, at the height of the letter tops, before the daṇḍa (stray dot, not in the anusvāra position; not transcribed)
 જિનકી કૃપા કટાક્ષિ કોર તે, પુષ્ટિ ભક્તિ જગ આઈ ॥
 
 પૂરણ બ્રહ્મ પરમ પાવન પથરીતી લલિત પ્રકટાઈ ।
-દ્રવ હુ દયાનિધિ જન વલ્લભ પે શ્રી લક્ષ્મણ સુત કુંવર કન્હાઈ⟨?⟩ ॥
-%% a large irregular black blot sits on the baseline right after કન્હાઈ, before ॥ (ink blot, or a full stop printed fat)
+દ્રવ હુ દયાનિધિ જન વલ્લભ પે શ્રી લક્ષ્મણ સુત કુંવર કન્હાઈ ॥
+%% a large irregular black blot sits on the baseline right after કન્હાઈ, before ॥ (ink blot, not transcribed)
 
 ### પદ-૨૩
-વંદો શ્રી વંલ્લભ⟨?⟩ પદ કમલ
-%% a black dot like an anusvāra, a little smaller than that of વંદો, is printed over the વ of વલ્લભ
+વંદો શ્રી વલ્લભ પદ કમલ
+%% a small black speck, clearly smaller than the anusvāra of વંદો and above the left edge of વ rather than over its stem, sits over વલ્લભ (not transcribed)
 ભાવાત્મક પૂરણતમ ઠાકુર, વદન પ્રભા રસ અમલ ॥૧॥
 
 મહા મૃદુલ ચિત જન આરતિ હર, વેદાતીત અનૂપ ।

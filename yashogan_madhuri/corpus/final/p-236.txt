@@ -1,6 +1,6 @@
 @page 236 printed=209
-ગૂઢ અર્થ શ્રી ભાગવત કા મથન .કરકે⟨?⟩ પ્રગટ કિયા
-%% a small black dot on the baseline just before કરકે, about half the size of an anusvāra: a stray printed full stop (given) or a speck
+ગૂઢ અર્થ શ્રી ભાગવત કા મથન .કરકે પ્રગટ કિયા
+%% sic: .કરકે — a crisp black dot sits on the baseline in the word space before કરકે: a stray printed full stop
 આનંદ બ્રહ્મસંબંધ કરાય મહાપ્રભુ પુષ્ટિ માર્ગ સ્થાપન કીયા આનંદ ।
 જગદ્ગુરૂ શ્રી વલ્લભ મહાપ્રભુ ઉનકે ચરણ કમલમેં રહો આનંદ ॥૩॥
 

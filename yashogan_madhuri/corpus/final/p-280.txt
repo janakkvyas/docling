@@ -21,11 +21,11 @@
 મહાસૌન્દર્ય વલ્લભાઓકા જહાં હે યુથ અપારા ॥૬॥
 
 માધુર્યતા કા હે ખજાના મૂલકા વસન⟨?⟩ તિહારા ।
-%% middle letter of વસન is overwritten in blue pen; the printed letter under it may be ત (વતન)
+%% middle letter of વસન is overwritten in blue pen; the printed letter under it may be ત (વતન); the combined shape (hook above the bar, stem at right, loop below) is that of the સ of સવેરા
 તડફત પ્રિય મિલન “માધુરી” અબ નહિ કરના અવેરા ॥૭॥
 
 ### પદ-૬૭૪ રાગ વિલાસખાની તોડી
-કુરબાની જાન⟨?⟩ તુમ પર નિછાર કરતે હૈ ।
+કુરબાની જાન તુમ પર નિછાર કરતે હૈ ।
 %% ન of જાન printed with a broken, curled right stroke (looks almost like ન્)
 હમ તુમ્હે દેખી શ્રી વલ્લભ જીવા કરતે હૈ ॥
 પ્રેમ વેલી કો પાની દીયા કરતે હૈ ।

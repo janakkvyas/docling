@@ -16,7 +16,7 @@
 પ્રભુ વિચિત્ર મનોહર મન હરનમેં મુરલી કૃત કૃત વૃજવાસ ॥૨॥
 
 ### પદ-૫૪૮
-કોઉ⟨?⟩ રસિક નહિ યા રસકો
+કોઉ રસિક નહિ યા રસકો
 %% above ઉ is printed a ે-shaped stroke (thick head at upper left, tail running down to the right), not a round anusvāra dot; Unicode cannot spell ઉ + ે, so plain ઉ is given
 વાગધીશ વચનામૃત ગહવર પરાકાષ્ટા પ્રસંગિત પ્રેમવ્રજપુર
 વધુ સ્વરૂપ નિષ્ઠા સુનસુન કાહુંકે ન કસકો ॥૧॥

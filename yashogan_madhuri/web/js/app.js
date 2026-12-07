@@ -118,19 +118,30 @@
   }
   // Keep a daṇḍa and its verse number with the word before them (layout only; same length).
   function glue(s) { return s.replace(/ ([।॥|])/g, ' $1'); }
+  // HTML of a line with the highlight ranges marked. A daṇḍa is glued to the word before it, and a word joiner
+  // (U+2060) after a daṇḍa that a verse number follows keeps "॥૧॥" whole (the daṇḍa is a break opportunity).
   function marked(s, ranges) {
     s = glue(s);
-    if (!ranges || !ranges.length) return esc(s);
-    var out = '';
+    var pieces = [];
     var at = 0;
-    for (var i = 0; i < ranges.length; i++) {
-      var a = Math.max(at, ranges[i][0]);
-      var b = Math.min(s.length, ranges[i][1]);
-      if (b <= a) continue;
-      out += esc(s.slice(at, a)) + '<mark>' + esc(s.slice(a, b)) + '</mark>';
+    (ranges || []).forEach(function (r) {
+      var a = Math.max(at, r[0]);
+      var b = Math.min(s.length, r[1]);
+      if (b <= a) return;
+      if (a > at) pieces.push([s.slice(at, a), false]);
+      pieces.push([s.slice(a, b), true]);
       at = b;
+    });
+    if (at < s.length) pieces.push([s.slice(at), false]);
+    var out = '';
+    for (var i = 0; i < pieces.length; i++) {
+      var txt = pieces[i][0];
+      var next = i + 1 < pieces.length ? pieces[i + 1][0].charAt(0) : '';
+      txt = txt.replace(/([\u0964\u0965|])(?=[^\s\u0964\u0965|])/g, '$1\u2060');
+      if (/[\u0964\u0965|]$/.test(txt) && next && !/[\s\u0964\u0965|]/.test(next)) txt += '\u2060';
+      out += pieces[i][1] ? '<mark>' + esc(txt) + '</mark>' : esc(txt);
     }
-    return out + esc(s.slice(at));
+    return out;
   }
 
   /* ---- the book model ----------------------------------------------------------------------------------- */
@@ -308,19 +319,6 @@
     }
     return '<div class="orn" aria-hidden="true"><svg viewBox="0 0 46 14"><path d="M23 1.5l5.5 5.5-5.5 5.5-5.5-5.5z" fill="currentColor"/><circle cx="10" cy="7" r="1.7" fill="currentColor"/><circle cx="36" cy="7" r="1.7" fill="currentColor"/><circle cx="3" cy="7" r="1" fill="currentColor"/><circle cx="43" cy="7" r="1" fill="currentColor"/></svg></div>';
   }
-  function scallops() {
-    var d = 'M0 14';
-    var n = 30;
-    for (var i = 0; i < n; i++) {
-      var x0 = (i * 120) / n;
-      var x1 = ((i + 0.5) * 120) / n;
-      var x2 = ((i + 1) * 120) / n;
-      d += 'L' + x0.toFixed(2) + ' 14Q' + x1.toFixed(2) + ' 2 ' + x2.toFixed(2) + ' 14';
-    }
-    d += 'L120 14Z';
-    return '<div class="band" aria-hidden="true"><svg viewBox="0 0 120 14" preserveAspectRatio="none"><path fill="currentColor" d="' + d + '"/></svg></div>';
-  }
-
   /* ---- routing and history ------------------------------------------------------------------------------ */
 
   var route = { name: 'home' };
@@ -394,8 +392,10 @@
     }
   }
 
+  var renderedHash = null;
   function onHashChange() {
     var st = history.state;
+    if (renderedHash === location.hash && st && typeof st.d === 'number' && !replacing) return;
     if (!st || typeof st.d !== 'number') {
       var d = replacing ? depth : (firstRender ? 0 : depth + 1);
       try { history.replaceState({ d: d }, ''); } catch (e) { /* ignore */ }
@@ -546,7 +546,7 @@
     var nRagas = ragaGroups.filter(function (g) { return g.name; }).length;
     var h = '<header class="hero"><div class="top"><a class="ib" href="#/about" aria-label="' + esc(t('about')) + '">' + icon('info') + '</a>' +
       settingsBtn() + '</div>' + LOTUS + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
-      (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cv(BOOK.meta.editor, sc)) : '') + '</p>' + scallops() + '</header>';
+      (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cv(BOOK.meta.editor, sc)) : '') + '</p></header>';
     h += '<main class="page">';
     h += '<button class="search-cta" data-act="open-search">' + icon('search') + '<span>' + esc(t('searchPh')) + '</span></button>';
     h += '<nav class="tiles" aria-label="' + esc(t('home')) + '">' +
@@ -582,14 +582,14 @@
   function viewSections() {
     var sc = prefs.script;
     var h = bar(t('sections'), t('padas', { n: num(pads.length) }), searchBtn());
-    h += '<main class="page"><ul class="list" style-free>';
+    h += '<main class="page"><ul class="list">';
     sections.forEach(function (s, i) {
       h += '<li><a class="row" href="#/section/' + enc(s.id) + '"><span class="sn">' + esc(num(i + 1)) + '</span><span class="tx">' +
         '<span class="fl">' + esc(sectionTitle(s, sc)) + '</span><span class="mt">' + esc(rangeOf(s.pis, sc)) + '</span></span>' +
         '<span class="ct">' + esc(num(s.pis.length)) + '</span></a></li>';
     });
     h += '</ul></main>';
-    return { html: h.replace(' style-free', ''), title: t('sections') };
+    return { html: h, title: t('sections') };
   }
 
   function viewSection(id) {
@@ -690,8 +690,7 @@
   function viewList(kind) {
     var list = (kind === 'favs' ? favs : recents).filter(function (u) { return byUid[u] !== undefined; });
     var title = kind === 'favs' ? t('favs') : t('recent');
-    var actions = kind === 'recent' && list.length ? '' : '';
-    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', searchBtn() + actions);
+    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', searchBtn());
     h += '<main class="page">';
     if (!list.length) {
       h += kind === 'favs' ? emptyState('heart', t('favEmpty'), t('favEmptyHelp')) : emptyState('clock', t('recentEmpty'), t('recentEmptyHelp'));
@@ -907,6 +906,7 @@
       var st = history.state || { d: depth };
       try { history.replaceState({ d: typeof st.d === 'number' ? st.d : depth }, '', hash); } catch (e) { /* ignore */ }
       route = parseRoute();
+      renderedHash = location.hash;
     }
     var box = document.getElementById('results');
     if (!box) return;
@@ -982,7 +982,7 @@
       else if (q.number !== null) html = esc(glue(cv(firstLineOf(row.pi), sc)));
       else html = marked(cv(ln.t, sc), T.matchRanges(ln.t, q, sc, opts));
       if (row.rank === 7 && (i === 0 || res.rows[i - 1].rank !== 7)) {
-        out += '<li class="grp" role="presentation">' + esc(t('looseNote')) + '</li>';
+        out += '<li class="sep" role="presentation">' + esc(t('looseNote')) + '</li>';
       }
       out += padRow(row.pi, { html: html, hl: q.number === null ? res.q.text : '', section: false });
     }
@@ -1052,8 +1052,8 @@
   function viewNotFound() {
     var h = bar(bookTitle(), '', '');
     h += '<main class="page">' + emptyState('book', t('notFound'), t('notFoundHelp'),
-      '<div class="btnrow" style-free><a class="btn" href="#/">' + icon('home') + esc(t('goHome')) + '</a></div>') + '</main>';
-    return { html: h.replace(' style-free', ''), title: t('notFound') };
+      '<div class="btnrow"><a class="btn" href="#/">' + icon('home') + esc(t('goHome')) + '</a></div>') + '</main>';
+    return { html: h, title: t('notFound') };
   }
 
   /* ---- render ------------------------------------------------------------------------------------------- */
@@ -1061,6 +1061,7 @@
   var keepAnchor = null;
   function render() {
     route = parseRoute();
+    renderedHash = location.hash;
     var r = route;
     var v;
     switch (r.name) {
@@ -1514,8 +1515,10 @@
       case 'settings': settingsSheet(); break;
       case 'close-sheet': closeSheet(); break;
       case 'open-search':
+        // render synchronously inside the tap, so the focused field brings up the keyboard on a phone
         firstRenderFocus = true;
-        go('#/search');
+        location.hash = '#/search';
+        onHashChange();
         break;
       case 'clear-q': {
         var input = document.getElementById('q');
