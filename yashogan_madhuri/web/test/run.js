@@ -59,6 +59,7 @@ const proseOnly = pads.findIndex((p) => !(p.body || []).some((b) => b.k === 'v')
 const withLabel = pads.findIndex((p) => p.label);
 const mid = Math.floor(pads.length / 2);
 
+function gd(n) { return String(n).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c]); }
 function clean(s) { return String(s).replace(/[ ]/g, ' ').replace(/⁠/g, '').replace(/\s+/g, ' ').trim(); }
 function conv(gu, sc, plain) { return sc === 'gu' ? gu : T.convert(gu, sc, sc === 'en' ? { capitalize: !plain } : undefined); }
 
@@ -195,10 +196,9 @@ async function flows(browser, mode, base, origin) {
   await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 5000 });
   metrics[mode + '.keysLoaded_ms'] = await page.evaluate(() => +window.YM_PERF.keysLoaded.toFixed(1));
   const tiles = await page.locator('.tile small').allInnerTexts();
-  check(tag + 'home tiles count sections and rāgas',
-    tiles[0] === T.toGujarati(T.toDevanagari(sectionIds.length + ' વિભાગ').replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c])) || tiles[0].includes(String(sectionIds.length).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c])),
-    tiles.join(' | '));
-  check(tag + 'rāga tile count', tiles[1].includes(String(ragaNames.length).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c])), tiles[1]);
+  check(tag + 'home tile counts the sections', tiles[0].includes(gd(sectionIds.length)), tiles[0]);
+  check(tag + 'home tile counts the rāgas', tiles[1].includes(gd(ragaNames.length)), tiles[1]);
+  check(tag + 'home shows the number of padas', (await page.locator('.hero .sub').innerText()).includes(gd(pads.length)));
   if (shots) await shot(page, 'phone-home-empty-gu-light');
 
   // back at home with nothing open: leave the app
@@ -209,7 +209,7 @@ async function flows(browser, mode, base, origin) {
   const secRows = await page.locator('.list .row').count();
   check(tag + 'sections list has every section', secRows === sectionIds.length, secRows + ' / ' + sectionIds.length);
   const secCounts = await page.locator('.list .row .ct').allInnerTexts();
-  const expCounts = sectionCounts.map((n) => String(n).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c]));
+  const expCounts = sectionCounts.map(gd);
   check(tag + 'section counts match the data', JSON.stringify(secCounts) === JSON.stringify(expCounts), secCounts.join(','));
   if (shots) await shot(page, 'phone-sections-gu-light');
   let allSectionsOk = true;
@@ -655,7 +655,7 @@ async function desktop(browser, mode, base, origin) {
   await ctx.close();
 }
 
-async function robustness(browser, base, origin) {
+async function robustness(browser, base, origin, canBlock) {
   // localStorage unavailable
   {
     const { ctx, page, log } = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 } }, bridge: false, origin, noStorage: true });
@@ -671,8 +671,8 @@ async function robustness(browser, base, origin) {
     check('[no storage] no errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
     await ctx.close();
   }
-  // the data fails to load
-  {
+  // the data fails to load (request interception needs the http origin)
+  if (canBlock) {
     const { ctx, page } = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 } }, bridge: true, origin, blockBook: true });
     await page.goto(base);
     await page.waitForSelector('.fatal', { timeout: 5000 }).catch(() => null);
@@ -719,8 +719,8 @@ function es2017() {
     await flows(browser, 'http', httpBase, origin);
     await desktop(browser, 'file', fileBase, null);
     await desktop(browser, 'http', httpBase, origin);
-    await robustness(browser, httpBase, origin);
-    await robustness(browser, fileBase, null).catch((e) => check('[file] robustness', false, e.message));
+    await robustness(browser, httpBase, origin, true);
+    await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
     check('test run completed', false, e.stack);
