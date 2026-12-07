@@ -1,0 +1,134 @@
+# The published reader (https://yashogan-madhuri.pages.dev, built from yashogan_madhuri/web) in the real Safari of an
+# iPhone simulator, driven by XCUITest (SafariUITests in yashogan_madhuri/ios/YashoganMadhuriUITests). It has nothing
+# to do with the Docling package. Each lettered step is one test in its own xcodebuild call, so a failed step still
+# leaves the others' screenshots. Artifacts: safari-screenshots (screenshots, element trees and notes of every
+# step), safari-test-results (summaries and logs).
+name: yashogan-safari
+
+on:
+  push:
+    paths:
+      - "yashogan_madhuri/ios/YashoganMadhuriUITests/SafariUITests.swift"
+      - "yashogan_madhuri/ios/ci/safari.sh"
+      - ".github/workflows/yashogan-safari.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yashogan-safari-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safari:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: yashogan_madhuri/ios
+    env:
+      PROJECT: YashoganMadhuri.xcodeproj
+      SCHEME: YashoganMadhuri
+      RUNTIME: "26.5"
+      SITE: https://yashogan-madhuri.pages.dev/
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain, simulator and the site
+        run: |
+          xcodebuild -version
+          DEVS=$(xcrun simctl list devices available | awk -v rt="-- iOS ${RUNTIME} --" '$0==rt{f=1;next} /^-- /{f=0} f')
+          IPHONE=$(echo "$DEVS" | grep -m1 -F "    iPhone 17 (" | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "iPhone 17: $IPHONE"
+          test -n "$IPHONE"
+          echo "IPHONE=$IPHONE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$IPHONE" || true
+          xcrun simctl bootstatus "$IPHONE" -b > /dev/null
+          xcrun simctl spawn "$IPHONE" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          SAFARI=$(xcrun simctl get_app_container "$IPHONE" com.apple.mobilesafari app 2>/dev/null) && \
+            plutil -p "$SAFARI/Info.plist" | grep -E '"CFBundle(ShortVersionString|Version)"' || echo "Safari version not readable"
+          curl -sS -o /dev/null -w "site: HTTP %{http_code}, %{size_download} bytes\n" "$SITE"
+
+      - name: Build the UI tests for the simulator (no signing)
+        id: build
+        run: |
+          ci/xcb.sh safari-build build-for-testing -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$IPHONE" -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO
+
+      - name: a. First visit, welcome sheet, English
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 01 test01FirstVisitWelcomeEnglish "$SITE"
+
+      - name: a. Gujarati in the bundled font
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 02 test02Gujarati "${SITE}#/"
+
+      - name: b. Search, pada, guide
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 03 test03SearchPadaGuide "${SITE}#/"
+
+      - name: e. About, offline state in Safari
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 04 test04AboutOffline "${SITE}#/"
+
+      - name: c. Share as text
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 05 test05ShareAsText "${SITE}#/"
+
+      - name: c. Share the picture card
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 06 test06ShareCard "${SITE}#/"
+
+      - name: d. The page's install steps and Safari's Add to Home Screen dialog
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 07 test07InstallStepsAndSafariDialog "${SITE}#/"
+
+      - name: e. Add to Home Screen and open the icon
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: ci/safari.sh 08 test08AddToHomeScreenAndOpen "${SITE}#/"
+
+      - name: f. Dark appearance
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 9
+        run: |
+          xcrun simctl ui "$IPHONE" appearance dark
+          ci/safari.sh 09 test09DarkAppearance "${SITE}#/"
+
+      - name: Test summaries and screenshots
+        if: always()
+        run: |
+          rm -rf out/screenshots out/summary
+          mkdir -p out/screenshots out/summary
+          for r in out/safari-*.xcresult; do
+            [ -d "$r" ] || continue
+            n=$(basename "$r" .xcresult)
+            xcrun xcresulttool get test-results summary --path "$r" > "out/summary/$n-summary.json" || true
+            xcrun xcresulttool get test-results tests --path "$r" > "out/summary/$n-tests.json" || true
+            xcrun xcresulttool export attachments --path "$r" --output-path "out/screenshots/$n" || true
+            echo "== $n"; python3 ci/summary.py "out/summary/$n-summary.json" "out/summary/$n-tests.json" "out/screenshots/$n" || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-screenshots
+          path: yashogan_madhuri/ios/out/screenshots
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-test-results
+          path: |
+            yashogan_madhuri/ios/out/summary
+            yashogan_madhuri/ios/out/logs
+          if-no-files-found: warn

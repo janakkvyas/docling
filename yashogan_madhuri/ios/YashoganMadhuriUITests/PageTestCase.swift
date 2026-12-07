@@ -70,12 +70,13 @@ class PageTestCase: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 15), "the home screen")
     }
 
-    /// The welcome sheet's ગુજરાતી choice (a toggle button, which the accessibility tree calls a switch).
-    func welcomeChoice() -> XCUIElement {
+    /// A choice of the welcome sheet by its label (ગુજરાતી, हिन्दी, English, Hinglish): a toggle button, which the
+    /// accessibility tree calls a switch.
+    func welcomeChoice(_ label: String = "ગુજરાતી") -> XCUIElement {
         let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
                                 XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)
         return app.webViews.firstMatch.descendants(matching: .any).matching(
-            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate(["ગુજરાતી"], exactly: true)])).firstMatch
+            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate([label], exactly: true)])).firstMatch
     }
 
     /// The first-launch welcome sheet (if this version of the page has one) offers the scripts: take Gujarati, so
@@ -135,8 +136,9 @@ class PageTestCase: XCTestCase {
 
     // MARK: Steps
 
-    /// Searches for pada 1 by its first words typed in Roman letters and opens it from the results.
-    func openPada1() {
+    /// Searches for pada 1 by its first words typed in Roman letters and opens it from the results. The texts to
+    /// look for depend on the rendering on screen (the defaults cover Gujarati, Hindi and Hinglish).
+    func openPada1(firstLine: [String] = L.pada1FirstLine, secondLine: [String] = L.pada1SecondLine) {
         let field = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
             XCUIElement.ElementType.textField.rawValue)).firstMatch
@@ -150,11 +152,11 @@ class PageTestCase: XCTestCase {
         field.tap()
         dismissKeyboardTip()
         field.typeText("bhor bhayo")
-        let result = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
+        let result = app.webViews.firstMatch.links.matching(predicate(firstLine)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "pada 1 among the results")
         screenshot("search results")
         result.tap()
-        XCTAssertTrue(text(L.pada1SecondLine).waitForExistence(timeout: 10), "the text of pada 1")
+        XCTAssertTrue(text(secondLine).waitForExistence(timeout: 10), "the text of pada 1")
     }
 
     /// The system keyboard's one-time "slide to type" introduction, if it shows.

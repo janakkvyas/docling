@@ -1,5 +1,6 @@
 # Builds and tests the iOS host of yashogan_madhuri (the kirtan reader) on a macOS runner.
-# It has nothing to do with the Docling package; it runs only when its own files change.
+# It has nothing to do with the Docling package; it runs only when its own files or the bundled web/ change.
+# The Safari tests of the published site (SafariUITests) run in yashogan-safari.yml, not here.
 # Artifacts: ios-screenshots (every UI test's screenshots), ios-test-results (summaries and logs),
 # ios-device-archive (an unsigned Release archive for a real device).
 name: yashogan-ios
@@ -8,7 +9,11 @@ on:
   push:
     paths:
       - "yashogan_madhuri/ios/**"
+      - "yashogan_madhuri/web/**"
       - ".github/workflows/yashogan-ios.yml"
+      # the Safari tests of the published site have their own workflow (yashogan-safari.yml)
+      - "!yashogan_madhuri/ios/YashoganMadhuriUITests/SafariUITests.swift"
+      - "!yashogan_madhuri/ios/ci/safari.sh"
   workflow_dispatch:
 
 permissions:
@@ -76,6 +81,7 @@ jobs:
           ci/xcb.sh test-iphone test-without-building -project "$PROJECT" -scheme "$SCHEME" \
             -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath out/iphone.xcresult \
             -skip-testing:YashoganMadhuriUITests/ReaderUITests/test10SaveWithPhotosAccessRefused \
+            -skip-testing:YashoganMadhuriUITests/SafariUITests \
             CODE_SIGNING_ALLOWED=NO
 
       - name: UI test on iPhone 17 with Photos access refused

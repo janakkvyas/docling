@@ -1,11 +1,13 @@
-"""Follow the iOS build on GitHub's macOS runners from a machine that has no Xcode.
+"""Follow the iOS workflows on GitHub's macOS runners from a machine that has no Xcode.
 
 usage: python3 tools/ci.py wait [SHA] [--timeout SECONDS]   wait for the run of a commit (default: HEAD), then report
        python3 tools/ci.py log RUN_ID [--grep REGEX] [--tail N]   print a run's job logs (or the matching lines)
        python3 tools/ci.py artifacts RUN_ID OUT_DIR                download and unpack the run's artifacts
        python3 tools/ci.py runs                                    list the latest runs
+       add --workflow NAME to any of them to follow another workflow (default yashogan-ios)
 
-The workflow is .github/workflows/yashogan-ios.yml at the root of the repository. Everything goes through
+The workflows are .github/workflows/yashogan-ios.yml (the native app) and yashogan-safari.yml (the published site
+in the simulator's Safari), at the root of the repository; NAME is the workflow's `name:`. Everything goes through
 `gh api` (REST); nothing here changes the repository. `wait` exits 0 when the run succeeded, 1 when it failed or was
 cancelled, 2 when it is still running after the timeout (call it again) and 3 when no run exists for the commit.
 """
@@ -34,9 +36,9 @@ def api(path: str, raw: bool = False) -> bytes | dict:
     return result.stdout if raw else json.loads(result.stdout)
 
 
-def runs(sha: str | None = None) -> list[dict]:
-    query = f"repos/{REPO}/actions/runs?per_page=20" + (f"&head_sha={sha}" if sha else "")
-    return [run for run in api(query)["workflow_runs"] if run["name"] == WORKFLOW]
+def runs(sha: str | None = None, workflow: str = WORKFLOW) -> list[dict]:
+    query = f"repos/{REPO}/actions/runs?per_page=30" + (f"&head_sha={sha}" if sha else "")
+    return [run for run in api(query)["workflow_runs"] if run["name"] == workflow]
 
 
 def full_sha(name: str = "HEAD") -> str:
@@ -64,11 +66,11 @@ def report(run: dict) -> None:
             print("\n".join(lines[-60:]))
 
 
-def wait(sha: str, timeout: int) -> int:
+def wait(sha: str, timeout: int, workflow: str = WORKFLOW) -> int:
     deadline = time.monotonic() + timeout
     seen = False
     while True:
-        found = runs(sha)
+        found = runs(sha, workflow)
         if found:
             seen = True
             run = found[0]
@@ -77,7 +79,7 @@ def wait(sha: str, timeout: int) -> int:
                 return 0 if run["conclusion"] == "success" else 1
         if time.monotonic() > deadline:
             if not seen:
-                print(f"no {WORKFLOW} run for {sha[:7]}: was the commit pushed, and did it touch a path the workflow watches?")
+                print(f"no {workflow} run for {sha[:7]}: was the commit pushed, and did it touch a path the workflow watches?")
                 return 3
             print(f"run {found[0]['id']} still {found[0]['status']} after {timeout} s; call wait again")
             return 2
@@ -90,17 +92,18 @@ def main(argv: list[str]) -> int:
         return 64
     command, args = argv[1], argv[2:]
     options: dict[str, str] = {}
-    for name in ("--timeout", "--grep", "--tail"):
+    for name in ("--timeout", "--grep", "--tail", "--workflow"):
         if name in args:
             at = args.index(name)
             options[name] = args[at + 1]
             del args[at:at + 2]
+    workflow = options.get("--workflow", WORKFLOW)
     if command == "runs":
-        for run in runs():
+        for run in runs(workflow=workflow):
             print(f"{run['id']}  {run['head_sha'][:7]}  {run['status']:11}  {run['conclusion']}  {run['created_at']}")
         return 0
     if command == "wait":
-        return wait(full_sha(args[0] if args else "HEAD"), int(options.get("--timeout", "540")))
+        return wait(full_sha(args[0] if args else "HEAD"), int(options.get("--timeout", "540")), workflow)
     if command == "log":
         for job in api(f"repos/{REPO}/actions/runs/{args[0]}/jobs")["jobs"]:
             lines = job_log(job["id"])
