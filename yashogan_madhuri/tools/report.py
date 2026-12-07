@@ -90,6 +90,28 @@ def adjudication() -> dict[str, int]:
     return tally
 
 
+def sweep() -> tuple[dict[str, int], list[str]]:
+    """Verdicts of the targeted check of look-alike words (corpus/notes/sweep*), and the words left open."""
+    tally = {"pages": 0, "words": 0, "corrected": 0, "open": 0}
+    still_open: list[str] = []
+    for log in sorted(list(CORPUS.glob("notes/sweep/p-*.md")) + list(CORPUS.glob("notes/sweep2/p-*.md"))):
+        tally["pages"] += 1
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("|") or re.match(r"\|\s*(#|-)", line):
+                continue
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) < 5:
+                continue
+            verdict = cells[4].lower()
+            tally["words"] += 1
+            if "corrected" in verdict:
+                tally["corrected"] += 1
+            elif "open" in verdict:
+                tally["open"] += 1
+                still_open.append(f"{log.stem} — {cells[1]} `{cells[2]}`: {cells[5] if len(cells) > 5 else ''}")
+    return tally, still_open
+
+
 def second_reading() -> tuple[int, int, int]:
     """(pages compared, words, word-level differences) between the settled text and the second reading."""
     pages = words_total = differing = 0
@@ -163,11 +185,20 @@ def main() -> int:
                    "are differences in the print itself.")
         out.append(f"- Uncertainty marks reviewed: **{tally['marks']}** ({tally['marks_removed']} removed as not in "
                    f"real doubt, {tally['marks_kept']} kept).")
+    swept, swept_open = sweep()
+    if swept["pages"]:
+        out.append(f"- Targeted check of words that two agreeing readers could both misread (words beginning with "
+                   f"ઇ / ઈ, words on કુલ / ફુલ, સ્ર / સ્ત્ર, and rare words one look-alike letter from a common word): "
+                   f"**{swept['words']}** words examined on the page image, **{swept['corrected']}** corrected, "
+                   f"{swept['open']} that the letter shapes cannot decide.")
     index_report = CORPUS / "index_check.txt"
     if index_report.exists():
         out.append(f"- Index cross-check: {index_report.read_text(encoding='utf-8').strip().splitlines()[-1]}.")
     out += ["", "## Readings still uncertain", ""]
     out += [f"- {item}" for item in uncertain] or ["None."]
+    if swept_open:
+        out += ["", "## Look-alike letters the scan cannot decide (the reading given is the one that makes sense)", ""]
+        out += [f"- {item}" for item in swept_open]
     out += ["", "## Suspected misprints in the printed book (printed form kept)", ""]
     out += [f"- {item}" for item in misprints] or ["None."]
     out += ["", "## Page table", "",
