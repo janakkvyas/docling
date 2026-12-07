@@ -337,16 +337,17 @@ async function flows(browser, mode, base, origin) {
   // spelling variants, derived from the book's most frequent name
   const variantPairs = [['shri vallabh', 'shree vallabha'], ['shri vallabh', 'sri valabh'], ['vallabh', 'vallabha']];
   for (const [a, b] of variantPairs) {
-    const ra = await runQuery(page, a);
-    const rb = await runQuery(page, b);
-    check(tag + 'spelling variants "' + a + '" and "' + b + '" give the same padas', ra.length > 0 && JSON.stringify(ra.slice(0, 20)) === JSON.stringify(rb.slice(0, 20)), ra.length + ' / ' + rb.length);
+    const ra = (await page.evaluate((q) => window.YM_TEST.search(q), a)).sort();
+    const rb = (await page.evaluate((q) => window.YM_TEST.search(q), b)).sort();
+    await runQuery(page, b);
+    check(tag + 'spelling variants "' + a + '" and "' + b + '" give the same padas', ra.length > 0 && JSON.stringify(ra) === JSON.stringify(rb), ra.length + ' / ' + rb.length);
     lat.push(await page.evaluate(() => window.YM_PERF.lastSearch));
   }
   // b and v stay apart
   {
     const rv = await runQuery(page, 'vadhai');
     const rb = await runQuery(page, 'badhai');
-    check(tag + 'b/v kept apart (vadhai ≠ badhai)', JSON.stringify(rv.slice(0, 10)) !== JSON.stringify(rb.slice(0, 10)));
+    check(tag + 'b/v kept apart (vadhai ≠ badhai)', rv.length && rb.length && JSON.stringify(rv.slice(0, 10)) !== JSON.stringify(rb.slice(0, 10)), rv.length + ' / ' + rb.length);
   }
   // a pada number (in three digit systems)
   for (const qn of [pads[mid].id, T.toDevanagari(String(pads[mid].no || pads[mid].id)), pads[mid].no]) {
@@ -455,6 +456,7 @@ async function flows(browser, mode, base, origin) {
   await page.click('[data-act="share"]');
   const b1 = await page.evaluate(() => window.onAndroidBack());
   check(tag + 'back closes an open sheet (true)', b1 === true && (await page.locator('.sheet').count()) === 0);
+  await page.goto('about:blank');
   await goto(page, base, '#/pad/' + encodeURIComponent(uids[1]));
   const b2 = await page.evaluate(() => window.onAndroidBack());
   await page.waitForFunction(() => location.hash.indexOf('#/section/') === 0);

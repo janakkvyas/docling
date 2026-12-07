@@ -1280,7 +1280,10 @@
       fallback();
     }
   }
-  window.YM_TEST = { padText: padText, handleBack: handleBack };
+  // for web/test/run.js: the full result list of a query (uids in rank order)
+  window.YM_TEST = {
+    search: function (q) { return getSearcher().run(q, ids).rows.map(function (r) { return uids[r.pi]; }); }
+  };
 
   function shareSheet() {
     var pi = currentPi();
