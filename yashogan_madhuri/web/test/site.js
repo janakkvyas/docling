@@ -254,6 +254,7 @@ async function siteTests(c) {
       check('[site] privacy.html: English, Gujarati and Hindi, the web and the apps\' statements and the host, a link back, noindex, no address or placeholder, saved by the worker, not in web/ (as static Pages hosting: ' + red2.status + ' to ' + red2.headers.location + ')',
         !bad.length && red2.status === 308 && pr.status === 200, bad.join('; '));
     }
+    await workerRoutes(c, dir);
     const red = await fetchRaw(origin, '/index.html');
     check('[site] test server behaves like static Cloudflare Pages hosting (308 for /index.html, root page for a missing path)', red.status === 308 && (await fetchRaw(origin, '/nope.js')).status === 200);
   }
@@ -333,7 +334,9 @@ async function siteTests(c) {
       // the reader starts from a version without privacy.html (as the one published before it was added, 91090b3f687b)
       const swFile = path.join(dir2, 'sw.js');
       fs.rmSync(path.join(dir2, 'privacy.html'));
-      fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/,\n  "privacy\.html"/, '').replace(/VERSION = '\w+'/, "VERSION = '000000000001'"));
+      // ... and with a worker published before the page asked workers for their version: it answers nothing, so the
+      // first update below is announced after the page's short wait for an answer
+      fs.writeFileSync(swFile, withoutVersionAnswer(fs.readFileSync(swFile, 'utf8')).replace(/,\n  "privacy\.html"/, '').replace(/VERSION = '\w+'/, "VERSION = '000000000001'"));
       const srv2 = await serveSite(dir2);
       const origin2 = 'http://127.0.0.1:' + srv2.address().port;
       const base2 = origin2 + '/';
@@ -359,13 +362,14 @@ async function siteTests(c) {
         deploy('000000000002', () => {
           fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V2 = 1;\n');
           fs.copyFileSync(path.join(dir, 'privacy.html'), path.join(dir2, 'privacy.html'));
-          fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/(var FILES = \[\n  "\.\/",)/, '$1\n  "privacy.html",'));
+          // today's sw.js (it answers the version question, and lists privacy.html), under the old version for deploy()
+          fs.writeFileSync(swFile, fs.readFileSync(path.join(dir, 'sw.js'), 'utf8').replace(/VERSION = '\w+'/, "VERSION = '000000000001'"));
         });
         await page.reload();
         await page.waitForSelector('.hero');
         await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 });
         const s1 = await state();
-        check('[webkit update] a new deployment installs in the background and waits: the page keeps the version it opened with and offers Reload',
+        check('[webkit update] a new deployment installs in the background and waits: the page keeps the version it opened with and offers Reload (the worker in use, of an earlier kind, answers no version question)',
           !s1.v2 && s1.notice && s1.caches.length === 2, JSON.stringify(s1));
         // the notice sits over the bottom of the screen: the last thing on a page must still come out from under it
         await page.goto(base2 + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
@@ -483,6 +487,13 @@ async function siteTests(c) {
       srv2.close();
     }
 
+    /* 1c. a waiting worker of the same version (WebKit on Apple systems installs one when sw.js comes over a
+       connection with another certificate): no notice, no reload; a later real version is still announced */
+    await sameVersionTest(c, browser, '[webkit same version]', Object.assign({}, devices['iPhone 15'], { userAgent: UA.safari26 }), dir);
+
+    /* 1d. the name Safari offers for the Home Screen icon, in the reading language in force */
+    await homeScreenNames(c, browser, origin, built, srv, allLogs);
+
     /* 2. iPhone 15: the main flows, sharing, copying (navigator.share recorded) */
     {
       const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 } });
@@ -490,18 +501,6 @@ async function siteTests(c) {
       const { page } = P;
       await open(page, base);
       check('[webkit iPhone] home renders the title', (await page.locator('.hero h1').innerText()) === D.title);
-      {
-        const appName = () => page.evaluate(() => document.querySelector('meta[name="apple-mobile-web-app-title"]').getAttribute('content'));
-        const gu = await appName();
-        await page.click('[data-act="settings"]');
-        await page.click('.sheet [data-act="set-script"][data-v="ia"]');
-        const ia = await appName();
-        const want = await page.evaluate((g) => Translit.toIAST(g).replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()), gu);
-        await page.click('.sheet [data-act="set-script"][data-v="gu"]');
-        await page.click('.sheet [data-act="close-sheet"]');
-        check('[webkit iPhone] the name offered for the Home Screen icon follows the letters chosen (' + gu + ' → ' + ia + ')',
-          gu === 'યશોગાન માધુરી' && ia === want && ia === 'Yaśogāna Mādhurī' && /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff\u0300-\u036f ]+$/.test(ia), gu + ' / ' + ia);
-      }
       check('[webkit iPhone] Safari 26: the install invitation is on the home screen', (await page.locator('#invite').count()) === 1);
       await page.click('.tile[href="#/sections"]');
       await page.click('.list .row >> nth=0');
@@ -856,6 +855,7 @@ async function siteTests(c) {
       const errs2 = P.log.errors.concat(P.log.offsite);
       check('[chromium site] no console errors or requests to another origin', !errs2.length, errs2.slice(0, 4).join('; '));
       await P.ctx.close();
+      await sameVersionTest(c, cb, '[chromium same version]', { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, userAgent: UA.androidChrome }, dir);
     } catch (e) {
       check('[chromium] site test run completed', false, e.stack);
     } finally {
@@ -864,6 +864,275 @@ async function siteTests(c) {
   }
   srv.close();
   check('[site] tests took ' + Math.round((Date.now() - t0) / 1000) + ' s', true);
+}
+
+// sw.js as the workers published before the page asked a worker for its version (2d5b151c9c93 and earlier): the
+// message handler knows SKIP_WAITING only
+function withoutVersionAnswer(sw) {
+  const out = sw.replace(/\n  \/\/ the page asks which version[^\n]*\n[^\n]*\n  else if \(event\.data && event\.data\.type === 'VERSION'[^\n]*/, '');
+  if (out === sw) throw new Error('sw.js: the version answer was not found');
+  return out;
+}
+
+/* A worker of the same version waits behind the one in charge. Real Safari installs one when sw.js comes back
+   byte for byte but over a connection with another certificate chain (WebKit's SWServerJobQueue::scriptFetchFinished
+   compares the certificates too, on Apple systems only); here the second fetch gets the same sw.js with a comment
+   added, which every engine installs as a new worker of the same VERSION. */
+async function sameVersionTest(c, browser, tag, ctxOpts, dir) {
+  const { check } = c;
+  const dir3 = path.join(c.OUT, 'site-same-' + tag.replace(/\W+/g, '-'));
+  fs.rmSync(dir3, { recursive: true, force: true });
+  fs.cpSync(dir, dir3, { recursive: true });
+  const srv3 = await serveSite(dir3);
+  const origin3 = 'http://127.0.0.1:' + srv3.address().port;
+  const base3 = origin3 + '/';
+  const swFile = path.join(dir3, 'sw.js');
+  const files = JSON.parse(/var FILES = (\[[\s\S]*?\]);/.exec(fs.readFileSync(swFile, 'utf8'))[1]);
+  const P = await newSitePage(browser, ctxOpts, origin3);
+  const { page } = P;
+  let page2 = null;
+  const state = (pg) => pg.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const keys = await caches.keys();
+    return { mark: window.__mark || 0, sw: window.YM_SW.state, quiet: window.YM_SW.quiet, notice: !!document.querySelector('.notice'),
+      hero: !!document.querySelector('.hero'), controlled: !!navigator.serviceWorker.controller,
+      waiting: !!(reg && reg.waiting), installing: !!(reg && reg.installing), caches: keys.sort(),
+      cached: keys.length ? (await (await caches.open(keys[0])).keys()).length : 0 };
+  });
+  const lookAgain = (pg) => pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  try {
+    await open(page, base3);
+    await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 60000 });
+    // a second page of the site open at the same time (another tab)
+    page2 = await P.ctx.newPage();
+    await open(page2, base3 + '#/sections');
+    await page2.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 30000 });
+    await page.evaluate(() => { window.__mark = 1; });
+    await page2.evaluate(() => { window.__mark = 1; });
+    // the second fetch of sw.js: the same version, other bytes; the page looks for an update on its return
+    fs.appendFileSync(swFile, '\n// the same version, other bytes\n');
+    await lookAgain(page);
+    let switched = false;
+    for (let i = 0; i < 200 && !switched; i++) {
+      switched = await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        return window.YM_SW.quiet === 1 && !!reg && !reg.waiting && !reg.installing && !!reg.active && reg.active.state === 'activated';
+      });
+      if (!switched) await page.waitForTimeout(100);
+    }
+    await page.waitForTimeout(2500); // a notice or a reload would come within this
+    const s1 = await state(page);
+    const t1 = await state(page2);
+    check(tag + ' a waiting worker of the version in use takes over quietly: no notice and no reload, in this page and in another open one; one whole cache (' + s1.cached + ' files)',
+      switched && s1.mark === 1 && !s1.notice && s1.sw === 'ready' && s1.controlled && !s1.waiting && s1.caches.length === 1 && s1.cached === files.length &&
+      t1.mark === 1 && !t1.notice && t1.controlled, JSON.stringify([switched, s1, t1]));
+    // the page keeps working, and a reload (online, then without network) opens the book from the cache
+    await page.goto(base3 + '#/search?q=' + encodeURIComponent('shri vallabh'));
+    const found = await page.waitForSelector('#rlist .row', { timeout: 10000 }).then(() => true, () => false);
+    await page.goto(base3 + '#/');
+    await page.reload();
+    await page.waitForSelector('.hero');
+    await page.waitForTimeout(2000);
+    const s2 = await state(page);
+    srv3.state.offline = true;
+    srv3.state.offlineHits = [];
+    await page.reload({ waitUntil: 'commit' }).catch(() => null);
+    const opened = await page.waitForSelector('.hero', { timeout: 15000 }).then(() => true, () => false);
+    const hits = srv3.state.offlineHits.filter((u) => u !== '/sw.js');
+    srv3.state.offline = false;
+    check(tag + ' after it: search works, a reload shows no notice, and a reload without network opens the book from the cache',
+      found && !s2.notice && !s2.waiting && s2.caches.length === 1 && opened && !hits.length, JSON.stringify([found, s2, opened, hits]));
+    // a real new version later is still found and announced, and Reload switches to it
+    await page.waitForSelector('.hero');
+    fs.appendFileSync(path.join(dir3, 'js', 'i18n.js'), '\nwindow.__V9 = 1;\n');
+    const sw = fs.readFileSync(swFile, 'utf8');
+    fs.writeFileSync(swFile, sw.split(/VERSION = '(\w+)'/.exec(sw)[1]).join('000000000009'));
+    await lookAgain(page);
+    const announced = await page.waitForFunction(() => window.YM_SW.state === 'update' && !!document.querySelector('.notice'), null, { timeout: 30000 }).then(() => true, () => false);
+    await page.click('.notice [data-act="sw-reload"]').catch(() => null);
+    const v9 = await page.waitForFunction(() => !!window.__V9, null, { timeout: 20000 }).then(() => true, () => false);
+    await page.waitForSelector('.hero');
+    await page.waitForTimeout(500);
+    const s3 = await state(page);
+    check(tag + ' a later real version is still announced, and Reload loads it whole (one cache)',
+      announced && v9 && !s3.notice && s3.caches.length === 1 && s3.caches[0] === 'ym-000000000009', JSON.stringify([announced, v9, s3]));
+    const errs = P.log.errors.concat(P.log.offsite);
+    check(tag + ' no console errors or requests to another origin', !errs.length, errs.slice(0, 4).join('; '));
+  } catch (e) {
+    check(tag + ' test run completed', false, e.stack);
+  }
+  await P.ctx.close();
+  srv3.close();
+}
+
+/* The name Safari offers for the Home Screen icon (js/boot.js YMSiteName): head elements at first paint for three
+   device languages, after each language change, after a reload; the manifests served, valid, of one app, offline. */
+async function homeScreenNames(c, browser, origin, built, srv, allLogs) {
+  const { check, devices } = c;
+  const base = origin + '/';
+  const SM = require(path.join(c.WEB, 'build.js')).SITE_MANIFESTS;
+  const WANT = {
+    gu: ['યશોગાન માધુરી', 'શ્રી વલ્લભ યશોગાન માધુરી', 'manifest.webmanifest'],
+    hi: ['यशोगान माधुरी', 'श्री वल्लभ यशोगान माधुरी', 'manifest-hi.webmanifest'],
+    en: ['Yashogan', 'Vallabh Yashogan Madhuri', 'manifest-en.webmanifest']
+  };
+  WANT.ia = WANT.en;
+  // the manifests: served with the manifest type, valid JSON, one app (same id, start_url, scope, icons, colours)
+  {
+    const bad = [];
+    const gu = JSON.parse((await fetchRaw(origin, '/manifest.webmanifest')).body.toString('utf8'));
+    for (const l of ['gu', 'hi', 'en']) {
+      const r = await fetchRaw(origin, '/' + WANT[l][2]);
+      let m = null;
+      try { m = JSON.parse(r.body.toString('utf8')); } catch (e) { bad.push(l + ': not JSON'); continue; }
+      if (r.status !== 200 || !/^application\/manifest\+json/.test(r.headers['content-type'] || '')) bad.push(l + ': ' + r.status + ' ' + r.headers['content-type']);
+      if (m.short_name !== WANT[l][0] || m.name !== WANT[l][1]) bad.push(l + ': ' + m.short_name + ' / ' + m.name);
+      if (m.lang !== l) bad.push(l + ': lang ' + m.lang);
+      if (l !== 'gu' && (SM[l].short_name !== m.short_name || SM[l].name !== m.name)) bad.push(l + ': not build.js SITE_MANIFESTS');
+      for (const k of ['id', 'start_url', 'scope', 'display', 'background_color', 'theme_color', 'icons', 'dir']) {
+        if (JSON.stringify(m[k]) !== JSON.stringify(gu[k])) bad.push(l + ': ' + k + ' differs');
+      }
+      if (!built.files.includes(WANT[l][2])) bad.push(l + ': not saved by the worker');
+    }
+    const web = JSON.parse(fs.readFileSync(path.join(c.WEB, 'manifest.webmanifest'), 'utf8'));
+    if (web.short_name !== WANT.gu[0] || web.name !== WANT.gu[1]) bad.push('web/manifest.webmanifest is no longer the Gujarati one');
+    const extra = fs.readdirSync(c.WEB).filter((f) => /^manifest-/.test(f));
+    if (extra.length) bad.push('in web/: ' + extra.join(' '));
+    check('[site] three web app manifests (Gujarati as before, Hindi, English): served as manifests, valid JSON, one app (same id, start_url, scope, icons, colours), saved by the worker, not in web/',
+      !bad.length, bad.join('; '));
+  }
+  const early = `(function () {
+    window.__early = null;
+    var read = function () {
+      var q = function (s, a) { var e = document.querySelector(s); return e ? e.getAttribute(a) : null; };
+      return [q('meta[name="apple-mobile-web-app-title"]', 'content'), q('meta[name="application-name"]', 'content'), q('link[rel="manifest"]', 'href')];
+    };
+    // the first script of the body: the head (and js/boot.js in it) has run, the page has not been drawn from the data
+    new MutationObserver(function (list, obs) {
+      if (document.querySelector('script[src="lib/translit.js"]') && !window.__early) { window.__early = read(); obs.disconnect(); }
+    }).observe(document, { childList: true, subtree: true });
+    window.__names = read;
+  }());`;
+  const langs = (list) => `Object.defineProperty(Navigator.prototype, 'languages', { configurable: true, get: function () { return ${JSON.stringify(list)}; } });`;
+  const names = (page) => page.evaluate(() => window.__names());
+  // the head: apple-mobile-web-app-title and application-name carry the short name, the link the manifest
+  const same = (a, l) => JSON.stringify(a) === JSON.stringify([WANT[l][0], WANT[l][0], WANT[l][2]]);
+  const iphone = Object.assign({}, devices['iPhone 15'], { userAgent: UA.safari26 });
+  const firstVisit = [];
+  for (const [list, l] of [[['en-GB'], 'ia'], [['gu-IN'], 'gu'], [['hi-IN'], 'hi'], [['fr-FR', 'en-US'], 'ia']]) {
+    const P = await newSitePage(browser, iphone, origin, { firstRun: true, init: langs(list) + early });
+    allLogs.push(P.log);
+    await open(P.page, base);
+    await P.page.waitForSelector('.sheet.welcome');
+    const e = await P.page.evaluate(() => window.__early);
+    const now = await names(P.page);
+    firstVisit.push(list[0] + ': ' + (e && e[0]));
+    if (!same(e, l) || !same(now, l)) firstVisit.push('WRONG ' + JSON.stringify([e, now]));
+    if (list[0] === 'en-GB') {
+      // English device: Hinglish in the welcome sheet, then Gujarati and Hindi in the settings, then a reload
+      const seen = [];
+      await P.page.click('.sheet [data-act="welcome"][data-v="en"]');
+      await P.page.waitForFunction(() => !document.querySelector('.sheet.welcome'), null, { timeout: 5000 }).catch(() => null);
+      seen.push(['en', await names(P.page)]);
+      await P.page.click('[data-act="settings"]');
+      await P.page.click('.sheet [data-act="set-script"][data-v="gu"]');
+      seen.push(['gu', await names(P.page)]);
+      await P.page.click('.sheet [data-act="set-script"][data-v="hi"]');
+      seen.push(['hi', await names(P.page)]);
+      await P.page.click('.sheet [data-act="set-script"][data-v="ia"]');
+      seen.push(['ia', await names(P.page)]);
+      await P.page.click('.sheet [data-act="set-script"][data-v="hi"]');
+      await P.page.click('.sheet [data-act="close-sheet"]');
+      await P.page.reload();
+      await P.page.waitForSelector('.hero');
+      seen.push(['hi', await P.page.evaluate(() => window.__early)]);
+      const badSeen = seen.filter(([k, v]) => !same(v, k));
+      check('[webkit iPhone names] after a choice in the welcome sheet (Hinglish) and each change in the settings (Gujarati, Hindi, English) the Home Screen name and manifest follow at once, and from the start of the next load (' +
+        seen.map(([k, v]) => k + ' ' + (v && v[0])).join(', ') + ')', !badSeen.length, JSON.stringify(badSeen));
+      // the manifests come from the worker's cache without network
+      srv.state.offline = true;
+      const off = await P.page.evaluate(async (files) => {
+        const out = [];
+        for (const f of files) {
+          try { const r = await fetch(f); out.push(r.ok ? (await r.json()).short_name : 'HTTP ' + r.status); } catch (e) { out.push('failed ' + e.message); }
+        }
+        return out;
+      }, ['gu', 'hi', 'en'].map((k) => WANT[k][2]));
+      srv.state.offline = false;
+      check('[webkit iPhone names, offline] the three manifests are read from the cache (' + off.join(', ') + ')',
+        off.join() === [WANT.gu[0], WANT.hi[0], WANT.en[0]].join(), off.join(' | '));
+    }
+    await P.ctx.close();
+  }
+  check('[webkit iPhone names] first visit: the name and manifest of the device\'s language are in the head before the body is read, and stay while the welcome sheet is open (' + firstVisit.join('; ') + ')',
+    !firstVisit.some((x) => /^WRONG/.test(x)), firstVisit.join(' | '));
+  // a returning reader of Gujarati (no saved choice, favourites from an earlier version): Gujarati; saved Hindi: Hindi
+  {
+    const res = [];
+    for (const [store, l] of [[{ 'ym.favs.v1': '[]' }, 'gu'], [{ 'ym.prefs.v1': '{"script":"hi"}', 'ym.welcome.v1': '{"done":true}' }, 'hi'], [{ 'ym.prefs.v1': '{"script":"en"}' }, 'en']]) {
+      const seed = 'try { if (!sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); ' +
+        Object.keys(store).map((k) => 'localStorage.setItem(' + JSON.stringify(k) + ', ' + JSON.stringify(store[k]) + ');').join(' ') + ' } } catch (e) {}';
+      const P = await newSitePage(browser, iphone, origin, { firstRun: true, init: langs(['en-GB']) + seed + early });
+      allLogs.push(P.log);
+      await open(P.page, base);
+      const e = await P.page.evaluate(() => window.__early);
+      res.push([l, e, await names(P.page)]);
+      await P.ctx.close();
+    }
+    const bad = res.filter(([l, e, n]) => !same(e, l) || !same(n, l));
+    check('[webkit iPhone names] a returning reader on an English device: earlier version\'s reader Gujarati, saved Hindi Hindi, saved Hinglish English, from the start of the load',
+      !bad.length, JSON.stringify(bad));
+  }
+  // not on other hosts: Chrome on Android, the iPhone Home Screen app; and never in web/ served as it is
+  {
+    const res = [];
+    const cases = [
+      ['android chrome', { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, userAgent: UA.androidChrome }, ''],
+      ['home screen app', iphone, STANDALONE]
+    ];
+    for (const [name, opts, init] of cases) {
+      const P = await newSitePage(browser, opts, origin, { firstRun: true, init: langs(['en-GB']) + init + early });
+      allLogs.push(P.log);
+      await open(P.page, base);
+      const e = await P.page.evaluate(() => window.__early);
+      const n = await names(P.page);
+      res.push([name, e, n]);
+      await P.ctx.close();
+    }
+    const bad = res.filter(([, e, n]) => !same(e, 'gu') || !same(n, 'gu'));
+    check('[webkit names] Android Chrome and the Home Screen app keep the Gujarati names and manifest.webmanifest on an English device', !bad.length, JSON.stringify(bad));
+  }
+}
+
+/* tools/deploy_site.py's worker (the published site), run in Node on the built site: the page at / and /index.html,
+   every file at its name, /privacy as privacy.html, anything else 404. */
+async function workerRoutes(c, dir) {
+  const { check } = c;
+  const out = path.join(c.OUT, 'worker-bundle');
+  fs.rmSync(out, { recursive: true, force: true });
+  const py = require('child_process').spawnSync('python3', [path.join(c.WEB, '..', 'tools', 'deploy_site.py'), '--site', dir, '--bundle-only', out], { encoding: 'utf8' });
+  if (py.status !== 0) {
+    check('[site] the published worker routes', false, py.stderr || py.stdout);
+    return;
+  }
+  const src = fs.readFileSync(path.join(out, 'index.js'), 'utf8')
+    .replace(/^import (f\d+) from '\.\/(f\d+\.bin)';$/gm, (m, v, f) => 'const ' + v + ' = __read(' + JSON.stringify(f) + ');')
+    .replace(/^export default /m, 'module.exports = ');
+  const mod = { exports: {} };
+  new Function('module', '__read', src)(mod, (f) => new Uint8Array(fs.readFileSync(path.join(out, f))));
+  const got = [];
+  for (const p of ['/', '/index.html', '/privacy.html', '/privacy', '/manifest-en.webmanifest', '/sw.js', '/nope', '/privacy/', '/sw', '/js']) {
+    const r = await mod.exports.fetch(new Request('https://example.test' + p));
+    const body = r.status === 200 ? await r.text() : '';
+    got.push([p, r.status, (r.headers.get('content-type') || '').split(';')[0],
+      /<meta name="ym-sw" content="sw.js">/.test(body) ? 'book' : (/<section lang="hi"/.test(body) ? 'privacy' : '')]);
+  }
+  const want = { '/': [200, 'text/html', 'book'], '/index.html': [200, 'text/html', 'book'], '/privacy.html': [200, 'text/html', 'privacy'],
+    '/privacy': [200, 'text/html', 'privacy'], '/manifest-en.webmanifest': [200, 'application/manifest+json', ''], '/sw.js': [200, 'text/javascript', ''],
+    '/nope': [404, 'text/plain', ''], '/privacy/': [404, 'text/plain', ''], '/sw': [404, 'text/plain', ''], '/js': [404, 'text/plain', ''] };
+  const bad = got.filter(([p, s, t, k]) => JSON.stringify([s, t, k]) !== JSON.stringify(want[p]));
+  check('[site] the published worker (tools/deploy_site.py): / and /index.html the book, /privacy and /privacy.html the privacy page, manifests as manifests, a missing path 404',
+    !bad.length, JSON.stringify(bad));
 }
 
 async function newSitePage(browser, ctxOpts, origin, opts) {
@@ -918,4 +1187,4 @@ async function shotPage(page, dir, name) {
   log.shooting = false;
 }
 
-module.exports = { serveSite, fetchRaw, parseHeaders, envUnit, siteTests, UA, MIME };
+module.exports = { serveSite, fetchRaw, parseHeaders, envUnit, siteTests, sameVersionTest, homeScreenNames, workerRoutes, newSitePage, UA, MIME };

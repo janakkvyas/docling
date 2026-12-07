@@ -3,7 +3,9 @@
 usage: python3 tools/deploy_site.py [--site DIR] [--project NAME] [--bundle-only OUT]
 
 The site is small (under 3 MB), so it is published as one Pages deployment whose worker carries every file and
-serves it with the headers of the site's `_headers` file. (Cloudflare's usual upload of static files needs a
+serves it with the headers of the site's `_headers` file: `/` and `/index.html` give the page, every file its own
+name, a path without an extension the page `<path>.html` when there is one (`/privacy` gives privacy.html), and
+anything else 404. (Cloudflare's usual upload of static files needs a
 second, short-lived credential that cannot be used from the environment this was first run in; a deployment made
 of a worker alone needs only the account's own API access.) To publish from a machine with Wrangler instead,
 `npx wrangler pages deploy dist/site --project-name NAME` gives the same site as plain static files.
@@ -61,7 +63,9 @@ export default {
     let path;
     try { path = decodeURIComponent(new URL(request.url).pathname); } catch (e) { path = ''; }
     if (path === '/') path = '/index.html';
-    const file = FILES[path];
+    // a path without an extension is answered with the page of that name: /privacy gives privacy.html (the address
+    // an App Store listing may give), as static Pages hosting does; a path that names no page stays 404
+    const file = FILES[path] || (/\\/[^\\/.]+$/.test(path) ? FILES[path + '.html'] : undefined);
     if (!file) {
       return new Response('Not found\\n', { status: 404, headers: withHeaders(NOT_FOUND, { 'Content-Type': 'text/plain; charset=utf-8' }) });
     }

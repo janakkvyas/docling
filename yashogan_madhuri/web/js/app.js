@@ -562,8 +562,6 @@
     return Math.max(0.9, SIZE_STEPS[prefs.size] / SIZE_STEPS[SIZE_DEFAULT]);
   }
   var lookTheme = '';
-  var appTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-  var APP_TITLE_GU = appTitleMeta ? appTitleMeta.getAttribute('content') : '';
   function applyLook() {
     var theme = themeNow();
     var ui = uiScale();
@@ -575,9 +573,11 @@
     document.body.className = 's-' + prefs.script;
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_BAR[theme]);
-    // the name under the Home Screen icon (Safari reads it when "Add to Home Screen" is tapped): in the letters the
-    // reader chose, so that a reader of English letters can find the icon again
-    if (appTitleMeta) appTitleMeta.setAttribute('content', cvName(APP_TITLE_GU, prefs.script));
+    // the name Safari offers under the Home Screen icon, in the reading language now in force (js/boot.js: only on
+    // the site in a browser on iOS; Gujarati, Hindi, or English for both Roman renderings)
+    if (window.YMSiteName) {
+      try { window.YMSiteName.set(prefs.script); } catch (e) { /* the names stay */ }
+    }
     lookTheme = theme;
     if (bridgeHas('setTheme')) {
       try { bridge.setTheme(theme); } catch (e) { /* ignore */ }
@@ -2121,6 +2121,63 @@
     setSw('update');
     notice(t('updateReady'), t('reload'), 'sw-reload');
   }
+  // A waiting worker is not always a new version. WebKit on Apple systems installs a byte-identical sw.js as a new
+  // worker when it came over a connection with another certificate chain (web/README.md, "A notice for no new
+  // version"). So before the notice the page asks the waiting worker and the one in charge which version each is
+  // (sw.js answers {type: 'VERSION'} through a MessagePort). The same version: the waiting worker takes over at once
+  // and quietly (its cache is the one in use), with no notice and no reload, so that no worker is left waiting (in
+  // WebKit an update check while one waits stalls the registration). Another version, or no answer within 1.2 s (a
+  // worker published before this question existed answers nothing): a real update, as before.
+  var swQuiet = null;
+  var pageVersion = '';
+  var swAsking = null;
+  window.YM_SW.quiet = 0;
+  function askVersion(worker) {
+    return new Promise(function (resolve) {
+      if (!worker || typeof MessageChannel !== 'function') { resolve(''); return; }
+      var done = false;
+      var ch = new MessageChannel();
+      var finish = function (v) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { ch.port1.close(); } catch (e) { /* closed */ }
+        resolve(v);
+      };
+      var timer = setTimeout(function () { finish(''); }, 1200);
+      ch.port1.onmessage = function (e) { finish(e.data && typeof e.data.version === 'string' ? e.data.version : ''); };
+      try { worker.postMessage({ type: 'VERSION' }, [ch.port2]); } catch (e) { finish(''); }
+    });
+  }
+  function waitingFound() {
+    var sw = navigator.serviceWorker;
+    var reg = swReg;
+    var w = reg && reg.waiting;
+    var ctl = sw.controller;
+    if (!w || !ctl || swAsking === w || swState === 'update') return;
+    swAsking = w;
+    Promise.all([askVersion(w), askVersion(ctl)]).then(function (v) {
+      swAsking = null;
+      if (reg.waiting !== w) return; // taken over or replaced meanwhile; a newer one brings its own event
+      if (v[0] && v[0] === v[1]) {
+        // the same files: let it take over now, unless the page is being left (the next page load asks again)
+        if (leaving) return;
+        swQuiet = w;
+        window.YM_SW.quiet++;
+        w.addEventListener('statechange', function () {
+          // the controllerchange that this switch causes is not an update; forget it once the switch is over
+          if (w.state === 'redundant' || w.state === 'activated') setTimeout(function () { if (swQuiet === w) swQuiet = null; }, 1000);
+        });
+        w.postMessage('SKIP_WAITING');
+        return;
+      }
+      updateFound();
+      // found while the reader had already put the page aside: switch off screen, as below
+      if (document.hidden) {
+        setTimeout(function () { if (document.hidden && !leaving && swReg && swReg.waiting) applyUpdate(); }, 250);
+      }
+    });
+  }
   function startServiceWorker() {
     var meta = document.querySelector('meta[name="ym-sw"]');
     if (!meta || !env.secure || bridge || !('serviceWorker' in navigator)) return;
@@ -2132,26 +2189,48 @@
     // versions: it reloads when asked (Reload), or at once while it is not on screen, else offers Reload.
     var hiddenAt = 0;
     var wasControlled = hadController;
+    // the version of the files this page runs: its controller's at load (on a first visit, the first worker's)
+    if (sw.controller) askVersion(sw.controller).then(function (v) { if (!pageVersion) pageVersion = v; });
     sw.addEventListener('controllerchange', function () {
       var mixed = wasControlled;
       wasControlled = true;
-      if (leaving) return;
-      if (swReloading || (mixed && document.hidden)) {
-        location.reload();
-      } else if (mixed) {
-        setSw('update');
-        swReloading = true;
-        notice(t('updateReady'), t('reload'), 'sw-reload');
+      // a waiting worker of this very version took over (waitingFound): nothing changed for the reader
+      if (swQuiet && !swReloading) {
+        swQuiet = null;
+        return;
+      }
+      if (!mixed && !swReloading) {
+        // the first worker took charge of this page; one that already waits behind it is looked at now
+        askVersion(sw.controller).then(function (v) { if (!pageVersion) pageVersion = v; });
+        if (swReg && swReg.waiting) setTimeout(waitingFound, 0);
+        return;
+      }
+      var changed = function () {
+        if (leaving) return;
+        if (swReloading || document.hidden) {
+          location.reload();
+        } else {
+          setSw('update');
+          swReloading = true;
+          notice(t('updateReady'), t('reload'), 'sw-reload');
+        }
+      };
+      // another page of the site let a worker of this same version take over (its own waitingFound): nothing
+      // changed for this one either. A worker that does not answer counts as another version.
+      if (!swReloading && pageVersion) {
+        askVersion(sw.controller).then(function (v) { if (v !== pageVersion) changed(); });
+      } else {
+        changed();
       }
     });
     sw.register(meta.getAttribute('content') || 'sw.js', { scope: './' }).then(function (reg) {
       swReg = reg;
-      if (reg.waiting && sw.controller) updateFound();
+      if (reg.waiting && sw.controller) waitingFound();
       reg.addEventListener('updatefound', function () {
         var w = reg.installing;
         if (!w) return;
         w.addEventListener('statechange', function () {
-          if (w.state === 'installed' && sw.controller && reg.waiting) updateFound();
+          if (w.state === 'installed' && sw.controller && reg.waiting) waitingFound();
         });
       });
       return sw.ready;
@@ -2181,7 +2260,9 @@
         // book does not open). A page that is only put aside is still hidden a moment later; one being left is not
         // there any more (pagehide comes in the same task as this event).
         hiddenAt = Date.now();
-        if (swReg.waiting && sw.controller) {
+        // only a real update (announced) is switched to here; a waiting worker of the same version is handled
+        // by waitingFound, never with a reload
+        if (swState === 'update' && swReg.waiting && sw.controller) {
           setTimeout(function () {
             if (document.hidden && !leaving && swReg.waiting) applyUpdate();
           }, 250);
@@ -2189,13 +2270,14 @@
       } else {
         // iOS may freeze a page as soon as it is put aside, before the switch above: a reader who comes back after
         // a long while gets the new version then (the reload keeps the screen and the place on it)
-        if (swReg.waiting && sw.controller && hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) {
+        if (swState === 'update' && swReg.waiting && sw.controller && hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) {
           applyUpdate();
           return;
         }
         // look for a new version, unless one already waits: in WebKit a check then stalls the registration, and
         // after the switch the page could not register again nor see any later version
         if (swState !== 'update' && !swReg.waiting) swReg.update().catch(function () { /* offline */ });
+        else if (swState !== 'update' && sw.controller) waitingFound();
       }
     });
   }

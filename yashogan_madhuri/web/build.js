@@ -19,8 +19,9 @@
  *
  * 4. with --site: the folder put on a web server (DESIGN.md contract 4, "The site"): every runtime file of web/
  *    (what the APK bundles: no test/, no *.md, no build.js), index.html marked for the service worker, sw.js
- *    (precaches every file under a cache named after a hash of their content), _headers (Cloudflare Pages) and
- *    privacy.html (the privacy statement in English, Gujarati and Hindi; only on the site).
+ *    (precaches every file under a cache named after a hash of their content), _headers (Cloudflare Pages),
+ *    privacy.html (the privacy statement in English, Gujarati and Hindi; only on the site) and the Hindi and
+ *    English web app manifests that Safari on an iPhone or iPad reads for the Home Screen name (siteManifests).
  *
  * Re-run after the data or lib/translit.js changes. Fonts are looked for in $YM_FONT_DIR, then in the usual
  * system directories; if none is found and fonts/ already holds them, they are kept.
@@ -451,7 +452,8 @@ function serviceWorker(version, files) {
  *           file of the site its cached copy; the network only for what the cache lacks. A page that began
  *           loading under an older worker whose cache is gone gets the files of the newer cache (offline too).
  * update    a new version waits until the page asks it to take over (message "SKIP_WAITING", see js/app.js)
- *           or until every page of the site is closed.
+ *           or until every page of the site is closed. Asked {type: "VERSION"} with a MessagePort, a worker
+ *           answers {version}: the page lets a waiting worker of its own version take over quietly.
  */
 'use strict';
 var VERSION = '${version}';
@@ -478,10 +480,17 @@ function store(cache, file) {
 }
 
 self.addEventListener('install', function (event) {
-  event.waitUntil(caches.open(CACHE).then(function (cache) {
-    return Promise.all(FILES.map(function (f) { return store(cache, f); }));
-  }).catch(function (err) {
-    return caches.delete(CACHE).then(function () { throw err; });
+  // A worker of the version already in use (the same files; WebKit installs one when sw.js comes back over a
+  // connection with another certificate, see web/README.md) finds its cache there: it fetches only what that cache
+  // lacks, and a failure never deletes it, since the worker in charge reads from it.
+  event.waitUntil(caches.has(CACHE).then(function (had) {
+    return caches.open(CACHE).then(function (cache) {
+      return Promise.all(FILES.map(function (f) {
+        return (had ? cache.match(f) : Promise.resolve()).then(function (hit) { return hit || store(cache, f); });
+      }));
+    }).catch(function (err) {
+      return (had ? Promise.resolve() : caches.delete(CACHE)).then(function () { throw err; });
+    });
   }));
 });
 
@@ -500,6 +509,9 @@ self.addEventListener('activate', function (event) {
 
 self.addEventListener('message', function (event) {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  // the page asks which version a worker is (js/app.js askVersion): a waiting worker of the version in use is no
+  // update. Workers published before this answer nothing; the page then treats the waiting one as an update.
+  else if (event.data && event.data.type === 'VERSION' && event.ports && event.ports[0]) event.ports[0].postMessage({ version: VERSION });
 });
 
 // This version's cache, or, when a newer version has replaced it while a page loaded under this worker was still
@@ -586,6 +598,39 @@ function privacyPage(html) {
     '<main class="prose privacy">\n' + sections.join('\n') + '\n</main>\n</body>\n</html>\n';
 }
 
+// The web app manifests Safari on an iPhone or iPad may read for "Add to Home Screen", one per reading language
+// (js/boot.js points the page's manifest link at the one of the language in force, on the site and on iOS only).
+// Gujarati keeps web/manifest.webmanifest itself, the one every other browser (Chrome, Android) reads; the others
+// are written from it here with the same id, start_url, scope, icons and colours, so they are one app. The names
+// are those of js/boot.js (the test suite checks that they agree) and of the native apps.
+const SITE_MANIFESTS = {
+  hi: {
+    file: 'manifest-hi.webmanifest',
+    name: 'श्री वल्लभ यशोगान माधुरी',
+    short_name: 'यशोगान माधुरी',
+    description: 'श्री वल्लभ यशोगान माधुरी के कीर्तन गुजराती, हिन्दी और अंग्रेज़ी अक्षरों में। इंटरनेट के बिना भी चलता है।',
+    lang: 'hi'
+  },
+  en: {
+    file: 'manifest-en.webmanifest',
+    name: 'Vallabh Yashogan Madhuri',
+    short_name: 'Yashogan',
+    description: 'The kirtans of Shri Vallabh Yashogan Madhuri in Gujarati, Hindi and English letters. Works offline.',
+    lang: 'en'
+  }
+};
+
+function siteManifests() {
+  const base = JSON.parse(fs.readFileSync(path.join(WEB, 'manifest.webmanifest'), 'utf8'));
+  return Object.keys(SITE_MANIFESTS).map((l) => {
+    const m = SITE_MANIFESTS[l];
+    const out = {};
+    // the same keys in the same order as the Gujarati manifest
+    Object.keys(base).forEach((k) => { out[k] = Object.prototype.hasOwnProperty.call(m, k) ? m[k] : base[k]; });
+    return { file: m.file, body: Buffer.from(JSON.stringify(out, null, 2) + '\n', 'utf8') };
+  });
+}
+
 function buildSite(outArg) {
   const crypto = require('crypto');
   const out = path.resolve(outArg || path.join(ROOT, 'dist', 'site'));
@@ -625,6 +670,13 @@ function buildSite(outArg) {
   hash.update('privacy.html\0').update(privacy).update('\0');
   bytes += privacy.length;
   files.push('privacy.html');
+  // the Hindi and English manifests for Safari's Home Screen name (siteManifests), saved by the worker too
+  for (const m of siteManifests()) {
+    fs.writeFileSync(path.join(out, m.file), m.body);
+    hash.update(m.file + '\0').update(m.body).update('\0');
+    bytes += m.body.length;
+    files.push(m.file);
+  }
   const version = hash.digest('hex').slice(0, 12);
   // the page is cached as "./": a host may answer index.html with a redirect to "/" (Cloudflare Pages does)
   const precache = ['./'].concat(files.filter((f) => f !== 'index.html'));
@@ -658,4 +710,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildSite, privacyPage, runtimeFiles, bookTexts, romanChars, fontCodepoints };
+module.exports = { buildSite, siteManifests, SITE_MANIFESTS, privacyPage, runtimeFiles, bookTexts, romanChars, fontCodepoints };

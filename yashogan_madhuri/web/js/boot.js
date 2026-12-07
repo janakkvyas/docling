@@ -3,6 +3,7 @@
  * (no flash of the light theme for a reader who chose dark, or whose phone is in dark mode). Storage may be
  * unavailable: then the defaults stay. The theme is decided as in app.js themeNow(): the reader's choice
  * (prefs.themeChosen; in prefs saved before that flag, a stored sepia or dark), else the phone's dark mode.
+ * On the published site in a browser on iOS it also sets the name offered for the Home Screen icon (below).
  */
 (function () {
   'use strict';
@@ -29,4 +30,64 @@
   var bar = { light: '#6c1826', sepia: '#5b2816', dark: '#24120f' }[theme];
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', bar);
+
+  // The name Safari offers under the Home Screen icon, on an iPhone or iPad, in the reading language in force, so
+  // that a reader of English can read it (the native apps follow the device language the same way). Safari may read
+  // the title tags and the web app manifest early, so they are set here, before the first paint, and again by app.js
+  // (YMSiteName.set) whenever the reader chooses another language. Only on the published site (index.html there
+  // carries <meta name="ym-sw">; the other manifests exist only there), only in Safari or another browser on iOS
+  // and not from the Home Screen: Chrome and Android keep the Gujarati manifest.webmanifest untouched (Chrome
+  // re-reads the manifest of an installed web app and could offer a change of name), and nothing changes in the
+  // Android or iOS app or from a file.
+  var NAMES = {
+    gu: ['યશોગાન માધુરી', 'શ્રી વલ્લભ યશોગાન માધુરી', 'manifest.webmanifest'],
+    hi: ['यशोगान माधुरी', 'श्री वल्लभ यशोगान माधुरी', 'manifest-hi.webmanifest'],
+    en: ['Yashogan', 'Vallabh Yashogan Madhuri', 'manifest-en.webmanifest']
+  };
+  var nav = window.navigator || {};
+  var ua = String(nav.userAgent || '');
+  // iPhone, iPod or iPad (an iPad in desktop mode sends a Mac user agent; it is told by touch), as js/env.js
+  var ios = /\b(iPhone|iPod|iPad)\b/.test(ua) || (/\bMacintosh\b/.test(ua) && (+nav.maxTouchPoints || 0) > 1);
+  var on = ios && nav.standalone !== true && !window.AndroidBridge && /^https?:$/.test(location.protocol) &&
+    !!document.querySelector('meta[name="ym-sw"]');
+  function nameSet(script) {
+    if (!on) return;
+    var n = NAMES[script === 'en' || script === 'ia' ? 'en' : (script === 'hi' ? 'hi' : 'gu')];
+    var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    var app = document.querySelector('meta[name="application-name"]');
+    var link = document.querySelector('link[rel="manifest"]');
+    if (apple) apple.setAttribute('content', n[0]);
+    if (app) app.setAttribute('content', n[0]);
+    if (link && link.getAttribute('href') !== n[2]) link.setAttribute('href', n[2]);
+  }
+  // the reading language in force, decided as app.js does: the saved choice; else, on a first visit (or with the
+  // welcome sheet still open), the device's language (Gujarati or Hindi, otherwise English); else Gujarati, the
+  // default of earlier versions for a reader who has favourites, recents or a last pada but no saved settings
+  function scriptNow() {
+    if (prefs && /^(gu|hi|en|ia)$/.test(prefs.script)) return prefs.script;
+    var fresh = true;
+    try {
+      var ls = window.localStorage;
+      var w = JSON.parse(ls.getItem('ym.welcome.v1') || 'null');
+      if (w && typeof w === 'object') fresh = !w.done;
+      else if (prefs) fresh = false;
+      else fresh = !['ym.favs.v1', 'ym.recent.v1', 'ym.last.v1'].some(function (k) { return ls.getItem(k) !== null; });
+    } catch (e) {
+      fresh = true;
+    }
+    if (!fresh) return 'gu';
+    var list = nav.languages && nav.languages.length ? nav.languages : [nav.language || ''];
+    for (var i = 0; i < list.length; i++) {
+      var l = String(list[i] || '').toLowerCase();
+      if (/^gu([-_]|$)/.test(l)) return 'gu';
+      if (/^hi([-_]|$)/.test(l)) return 'hi';
+    }
+    return 'ia';
+  }
+  try {
+    nameSet(scriptNow());
+  } catch (e) {
+    /* the static Gujarati names stay */
+  }
+  window.YMSiteName = { on: on, set: nameSet, names: NAMES };
 }());
