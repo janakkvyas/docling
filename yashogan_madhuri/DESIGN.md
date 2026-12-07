@@ -14,7 +14,7 @@ What is being made, from one verified text:
    marks: `śrī vallabha sukhakārī`). These are *script conversions* (lipyantar), made by rule from the verified
    Gujarati; the words are never changed and nothing is translated or paraphrased.
 3. **A searchable PDF book** in each script, typeset afresh, with contents, first-line index and bookmarks.
-4. **An offline Android app (APK)** to browse, search in any of the three scripts, read, mark favourites and share a
+4. **An offline Android app (APK)** to browse, search in any of the scripts, read, mark favourites and share a
    kirtan as text or as an image.
 5. **The same app on iPhone and iPad**, two ways (contract 4): as a web app that is opened once in Safari, added to
    the home screen and then works offline; and as a native Xcode project for TestFlight and the App Store.
@@ -113,7 +113,7 @@ Translit.toRoman(gu)           Gujarati → Hinglish: plain ASCII Roman as Hindi
 Translit.toIAST(gu)            Gujarati → IAST with diacritics (precise; optional display)
 Translit.convert(gu, script)   script ∈ "gu" | "hi" | "en" | "iast"
 Translit.detectScript(text)    "gu" | "hi" | "en"
-Translit.searchKey(text)       text in any of the three scripts → a folded phonetic key; the same word typed in
+Translit.searchKey(text)       text in any script (IAST included) → a folded phonetic key; the same word typed in
                                Gujarati, in Hindi or in any usual Roman spelling yields the same key
 ```
 
@@ -149,7 +149,7 @@ The host calls `window.onAndroidBack()` on the system back gesture; the app retu
 
 ## Contract 4 — iPhone: the installed web app and the native host
 
-One web app (`web/`), three hosts. Nothing in `web/js` may assume which one it runs in beyond these tests.
+One web app (`web/`), four hosts. Nothing in `web/js` may assume which one it runs in beyond these tests.
 
 | host | how the page knows | sharing, saving, copying |
 |---|---|---|
@@ -215,7 +215,10 @@ So the app and the books have four renderings, not three:
 | `ia` | English | IAST, `Translit.toIAST`: lower case, every letter of the print represented, marks kept | English |
 
 `lib/translit.js` already implements IAST and already reads IAST typed into the search field (its marks fold into
-the same search keys). The IAST text is never simplified, capitalised or "improved"; the Latin font bundled with
+the same search keys). The IAST text is never simplified, capitalised or "improved". One exception, for names
+only: the book's title and the editor's and publisher's names take a capital on each word in both Roman
+renderings (Śrī Vallabha Yaśogāna Mādhurī; Shri Vallabh Yashogaan Maadhuri), in the app and on the title pages of
+the two Roman PDFs, as a name does in English. The Latin font bundled with
 the app and used by the PDF must contain every character `toIAST` produces for this book (ā ī ū ṛ ṃ ḥ ṅ ñ ṭ ḍ ṇ ś ṣ
 ḷ, the combining marks of m̐ and l̥, ï ü ê ô), and a test proves that no line of the book renders a missing glyph
 in the app, on the share card or in the PDF.
@@ -240,13 +243,14 @@ the Hinglish PDF. Nothing in the kirtans themselves changes.
 - Search as you type across all padas, in Gujarati, Hindi or Roman, tolerant of the usual Roman spelling variation
   (shri/shree/sri, vallabh/vallabha, badhai/vadhai is *not* folded). A number finds the pada of that number.
   Results show the matching line with the match highlighted.
-- Reader: the pada in the chosen script (Gujarati / Hindi / Hinglish), optional second script underneath each
+- Reader: the pada in the chosen script (Gujarati / Hindi / Hinglish / English, contract 4), optional second script underneath each
   line, font size control, light / sepia / dark themes, previous / next, favourite toggle.
 - Share: as text (in the script on screen, with the pada number, rāga and book title), or as an image — a
   well-designed card rendered on a canvas with the bundled fonts, previewed before sharing; also copy and save.
-- Interface language follows the chosen script (Gujarati / Hindi / English labels).
-- About screen credits the printed edition (title, editor, publisher, edition) and explains that Hindi and
-  Hinglish are script conversions of the printed Gujarati text. No personal phone numbers or addresses from the
+- Interface language follows the chosen script (Gujarati / Hindi / English labels; English for both Hinglish and
+  English-IAST).
+- About screen credits the printed edition (title, editor, publisher, edition) and explains that Hindi, Hinglish
+  and English (IAST) are script conversions of the printed Gujarati text. No personal phone numbers or addresses from the
   book are reproduced.
 - Everything works offline; nothing leaves the device unless the user shares it.
 
@@ -274,12 +278,15 @@ Navigation (hash routes, real history entries so the system back gesture walks b
 - `#/pad/ID`: the reader.
 - `#/search?q=…`: results while typing (debounced), each with pada number, rāga and the matching line, the match
   highlighted; a bare number offers that pada first. Empty and no-result states are designed, not blank.
-- `#/about`: the printed edition's credits; how this edition was made and verified; what Hindi and Hinglish are
-  (script conversions, by rule, of the printed Gujarati); licences of the fonts.
+- `#/about`: the printed edition's credits; how this edition was made and verified; what Hindi, Hinglish and
+  English are (script conversions, by rule, of the printed Gujarati); licences of the fonts.
+- `#/guide`: how to read the English letters (contract 4). Linked from the home screen when the interface is
+  English, from the settings under the script switch, and from About.
+- First launch: the welcome sheet of contract 4 ("How would you like to read?"), shown once.
 
 Reader: heading (pada number and rāga, both as printed), the text block by block — stanzas with their indented
 continuation lines, centred lines, prose — in the chosen script; an optional second script shown smaller under
-each line; controls for script (ગુજરાતી · हिन्दी · Hinglish), text size (six steps that scale the whole interface, remembered), theme (light,
+each line; controls for script (ગુજરાતી · हिन्दी · Hinglish · English), text size (six steps that scale the whole interface, remembered), theme (light,
 sepia, dark; the phone's dark mode is followed until the reader picks one), favourite, share, previous / next pada (buttons, and a horizontal swipe). Long lines wrap with a
 hanging indent; nothing is ever cut off or horizontally scrolled. The printed page number of the pada is shown
 discreetly so the reader can find it in the book.
@@ -309,10 +316,11 @@ paper, serif type — without kitsch, stock imagery or deity pictures. Ornaments
 
 ## Book specification (book/)
 
-`node book/build.js` reads `data/book.json` and `lib/translit.js` and writes three PDFs to `dist/`:
-Gujarati (the text as printed), Hindi (Devanagari) and Hinglish (Roman). Each has: a title page; a page about
-the edition (the printed source and its credits, how the text was transcribed and verified, the note that Hindi
-and Hinglish are script conversions made by rule from the printed Gujarati, the date); the preface; a table of
+`node book/build.js` reads `data/book.json` and `lib/translit.js` and writes four PDFs to `dist/`:
+Gujarati (the text as printed), Hindi (Devanagari), Hinglish (Roman) and English (IAST). The two Roman editions
+also carry the guide to the English letters after the contents. Each has: a title page; a page about
+the edition (the printed source and its credits, how the text was transcribed and verified, the note that Hindi,
+Hinglish and English are script conversions made by rule from the printed Gujarati, the date); the preface; a table of
 contents by section with page numbers; the padas in the book's order under section headings, each with its
 number and rāga, stanzas kept together across page breaks where possible, indented continuation lines, the
 printed page of the original in the margin or heading; an index of first lines in the alphabetical order of that
@@ -321,7 +329,7 @@ language and metadata set; fonts embedded and subset; page size A5.
 
 "Searchable" is a tested property, not an assumption. The generator is Chromium through Playwright
 (`research/APP_RESEARCH.md` §6: WeasyPrint and PDF.js fail on Indic text). The test is the one of §6.2 and is part
-of the build, for all three editions: every source line (NFC) is found in `pdftotext -raw` output and in PDFium
+of the build, for all four editions: every source line (NFC) is found in `pdftotext -raw` output and in PDFium
 text with all whitespace removed from both sides; PDFium search finds the first three words of every pada;
 `pdffonts` shows every font embedded, subset and with ToUnicode; the MuPDF exact-match count is reported but does
 not gate. Failures are written by pada and line to `dist/pdf-text-check.txt`.

@@ -12,7 +12,7 @@ the result:
 | `pdf-text-check.txt` | | the test report of all four |
 
 The kirtan text, the preface and every heading come only from `data/book.json`; the Hindi, Hinglish and English
-editions are script conversions of it, never edited (the IAST is never capitalised or simplified). Three
+editions are script conversions of it, never edited (the IAST text is never capitalised or simplified). Three
 things the data gives in each language and that are printed as written, not converted: the edition line of the
 printed book (`meta.edition_hi`, `meta.edition_en`), the notes about this digital text (`meta.editionNotes`, on
 the page about the edition) and the editorial notes of this edition (an `n` block with `hi` and `en`; an `n` block
@@ -67,8 +67,9 @@ Serif, regular and bold. The build checks for all of these first and says what i
 
 ### The English (IAST) edition and the guide to the English letters
 
-- **Text**: `Translit.toIAST`, exactly as it returns it: lower case (the title page too), the inherent a always
-  written, anusvara `ṃ`. The edition line and the editorial notes are the data's English ones (`edition_en`, `en`),
+- **Text**: `Translit.toIAST`, exactly as it returns it: lower case, the inherent a always written, anusvara
+  `ṃ`. Only the book's title and the names in its credits (cover, running head, PDF properties) take a capital on
+  each word, as in the Hinglish edition and in the app: Śrī Vallabha Yaśogāna Mādhurī. The edition line and the editorial notes are the data's English ones (`edition_en`, `en`),
   as in the Hinglish edition. The page about the edition says that IAST is the international scholarly spelling,
   a script conversion of the printed Gujarati made by rule, not a translation.
 - **Font**: Noto Serif (regular, bold, italic) has every character `toIAST` writes for this book: ā ī ū ṛ ṃ ḥ ṅ ñ

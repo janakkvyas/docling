@@ -24,7 +24,7 @@ function digitsIn(zero) {
 
 // Title case for the book title and names on the title page of the Hinglish edition (never for kirtan text).
 function titleCase(text) {
-  return text.replace(/(^|[\s(“‘"'–-])([a-z])/g, (m, pre, ch) => pre + ch.toUpperCase());
+  return text.replace(/(^|[\s(“‘"'–-])(\p{Ll})/gu, (m, pre, ch) => pre + ch.toUpperCase());
 }
 
 const GROUPED = (locale) => (n) => new Intl.NumberFormat(locale, { useGrouping: true }).format(n);
@@ -236,8 +236,9 @@ const EDITIONS = {
     sizes: { body: '11pt', small: '8pt', index: '9.6pt', lineHeight: 1.6 },
     charsPerLine: 57, // as en: the same font and size
     charsPerEm: 1.9,
-    displayTitle: (t) => t, // IAST is never capitalised
-    displayName: (t) => t,
+    // the text is never capitalised in IAST; the book's title and the names in its credits are, as in English
+    displayTitle: titleCase,
+    displayName: titleCase,
     s: {
       editionName: 'English',
       scriptLine: 'English letters (IAST)',

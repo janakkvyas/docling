@@ -291,8 +291,24 @@
   function sectionTitle(sec, script) {
     return sec.title ? cv(sec.title, script) : (t('section') + ' ' + num(sec.id, script));
   }
+  // A name (the book's title, its editor and publisher): in English letters each word takes a capital, as a name
+  // does in English. The text of the book itself is never capitalised in IAST.
+  function nameCase(s) {
+    return s.replace(/(^|[\s(\-\u2013])([^\s(\-\u2013])/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }
+  function cvName(gu, script) {
+    script = script || prefs.script;
+    return script === 'ia' || script === 'en' ? nameCase(cv(gu, script, true)) : cv(gu, script);
+  }
   function bookTitle(script) {
-    return cv(str(BOOK.meta && BOOK.meta.title) || 'શ્રી વલ્લભ યશોગાન માધુરી', script);
+    return cvName(str(BOOK.meta && BOOK.meta.title) || 'શ્રી વલ્લભ યશોગાન માધુરી', script);
+  }
+  // The title of a piece of front matter: with the interface in English, the preface is called by its English name
+  // in links and in the top bar (its own heading on the page stays as printed, in the chosen letters).
+  function frontLabel(f, script) {
+    var own = str(f && f.title);
+    if (lang() === 'en' && (!own || own === 'પ્રાક્કથન')) return t('preface');
+    return cv(own || t('preface'), script);
   }
   function rangeOf(pis, script) {
     if (!pis.length) return '';
@@ -561,7 +577,7 @@
     if (meta) meta.setAttribute('content', THEME_BAR[theme]);
     // the name under the Home Screen icon (Safari reads it when "Add to Home Screen" is tapped): in the letters the
     // reader chose, so that a reader of English letters can find the icon again
-    if (appTitleMeta) appTitleMeta.setAttribute('content', cv(APP_TITLE_GU, prefs.script));
+    if (appTitleMeta) appTitleMeta.setAttribute('content', cvName(APP_TITLE_GU, prefs.script));
     lookTheme = theme;
     if (bridgeHas('setTheme')) {
       try { bridge.setTheme(theme); } catch (e) { /* ignore */ }
@@ -679,7 +695,7 @@
     var nRagas = ragaGroups.filter(function (g) { return g.name; }).length;
     var h = '<header class="hero"><div class="top"><a class="ib" href="#/about" aria-label="' + esc(t('about')) + '">' + icon('info') + '</a>' +
       settingsBtn() + '</div>' + LOTUS + invocation(sc) + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
-      (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cv(BOOK.meta.editor, sc)) : '') + '</p></header>';
+      (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cvName(BOOK.meta.editor, sc)) : '') + '</p></header>';
     h += '<main class="page">';
     h += '<button class="search-cta" data-act="open-search">' + icon('search') + '<span>' + esc(t('searchPh')) + '</span></button>';
     h += inviteHtml();
@@ -687,7 +703,7 @@
       tile('#/sections', 'book', t('sections'), t('sectionCount', { n: num(sections.length) })) +
       tile('#/ragas', 'music', t('ragas'), t('ragaCount', { n: num(nRagas) })) +
       tile('#/first', 'lines', t('firstLines'), t('firstLinesSub')) +
-      tile('#/favs', 'heart', t('favs'), favs.length ? t('padas', { n: num(favs.length) }) : '—') +
+      tile('#/favs', 'heart', t('favs'), favs.length ? t('padas', { n: num(favs.length) }) : t('favNone')) +
       '</nav>';
     if (lang() === 'en') h += guideLink('glink');
     if (last && byUid[last.uid] !== undefined) {
@@ -703,10 +719,9 @@
     var fronts = Array.isArray(BOOK.front) ? BOOK.front : [];
     h += '<footer class="foot">' + orn() + '<div class="links">';
     fronts.forEach(function (f, i) {
-      if (f && f.title) h += '<a href="#/front/' + i + '">' + esc(cv(f.title, sc)) + '</a>';
+      if (f && f.title) h += '<a href="#/front/' + i + '">' + esc(frontLabel(f, sc)) + '</a>';
     });
     h += '<a href="#/about">' + esc(t('about')) + '</a>';
-    if (lang() === 'en') h += '<a href="#/guide">' + esc(guideTitle()) + '</a>';
     h += '</div>';
     if (!store.ok) h += '<p class="lead">' + esc(t('noStorage')) + '</p>';
     h += '</footer></main>';
@@ -1190,8 +1205,8 @@
     var h = bar(t('about'), bookTitle(sc), settingsBtn());
     h += '<main class="prose"><div class="cap">' + LOTUS + '<h1>' + esc(bookTitle(sc)) + '</h1></div>';
     h += '<h2>' + esc(t('aboutEdTitle')) + '</h2><dl>';
-    if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cv(m.editor, sc)) + '</dd>';
-    if (m.publisher) h += '<dt>' + esc(t('aboutPublisher')) + '</dt><dd>' + esc(cv(m.publisher, sc)) + '</dd>';
+    if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cvName(m.editor, sc)) + '</dd>';
+    if (m.publisher) h += '<dt>' + esc(t('aboutPublisher')) + '</dt><dd>' + esc(cvName(m.publisher, sc)) + '</dd>';
     // the edition line and the notes on this digital text carry their own Hindi and English wording (contract 1)
     var ek = 'edition_' + ownKey(sc);
     var edition = sc !== 'gu' && typeof m[ek] === 'string' && m[ek] ? m[ek] : cv(m.edition, sc);
@@ -1222,7 +1237,7 @@
           '<p><button class="btn ghost" data-act="install">' + icon('phone') + esc(installLabel()) + '</button></p>';
       }
     }
-    h += orn(true) + '<p class="muted cap"><small>' + esc(t('version')) + ' ' + esc(ver || 'web') + ' · Translit ' + esc(T.version) + '</small></p>';
+    h += orn(true) + '<p class="muted cap"><small>' + esc(ver ? t('version') + ' ' + ver : t('versionWeb')) + ' · Translit ' + esc(T.version) + '</small></p>';
     h += '</main>';
     return { html: h, title: t('about') };
   }
@@ -1233,7 +1248,7 @@
     if (!f) return viewNotFound();
     var sc = prefs.script;
     var title = cv(f.title || t('preface'), sc);
-    var h = bar(title, bookTitle(sc), settingsBtn());
+    var h = bar(frontLabel(f, sc), bookTitle(sc), settingsBtn());
     h += '<main class="reader s-' + sc + '"><header class="pad-head"><h1>' + esc(title) + '</h1></header>' + orn();
     h += '<article class="pad-body" lang="' + textLang(sc) + '">' + bodyHtml(numbered(Lines.padLines(f)), null, []) + '</article>' + orn(true) + '</main>';
     return { html: h, title: title };
@@ -1260,7 +1275,7 @@
     var hiFirst = prefs.script === 'en';
     var cols = hiFirst ? [['roman', E.hinglish, 'g-en'], ['iast', E.english, 'g-ia']] : [['iast', E.english, 'g-ia'], ['roman', E.hinglish, 'g-en']];
     var latin = function (k, s) { return '<span class="' + (k === 'iast' ? 'g-ia' : 'g-en') + '" lang="' + (k === 'iast' ? 'gu-Latn' : 'en') + '">' + esc(s) + '</span>'; };
-    var h = bar(title, bookTitle(), settingsBtn());
+    var h = bar(t('guideShort'), bookTitle(), settingsBtn());
     h += '<main class="prose guide' + (hiFirst ? ' hl-first' : '') + '"><div class="cap"><h1>' + esc(title) + '</h1>' +
       (lang() === 'en' ? '' : '<p class="g-lang">' + esc(t('guideInEnglish')) + '</p>') + '</div>';
     h += '<div lang="en">';

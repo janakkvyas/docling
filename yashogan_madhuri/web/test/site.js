@@ -398,11 +398,11 @@ async function siteTests(c) {
         await page.click('[data-act="settings"]');
         await page.click('.sheet [data-act="set-script"][data-v="ia"]');
         const ia = await appName();
-        const want = await page.evaluate((g) => Translit.toIAST(g), gu);
+        const want = await page.evaluate((g) => Translit.toIAST(g).replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()), gu);
         await page.click('.sheet [data-act="set-script"][data-v="gu"]');
         await page.click('.sheet [data-act="close-sheet"]');
         check('[webkit iPhone] the name offered for the Home Screen icon follows the letters chosen (' + gu + ' → ' + ia + ')',
-          gu === 'યશોગાન માધુરી' && ia === want && /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff\u0300-\u036f ]+$/.test(ia), gu + ' / ' + ia);
+          gu === 'યશોગાન માધુરી' && ia === want && ia === 'Yaśogāna Mādhurī' && /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff\u0300-\u036f ]+$/.test(ia), gu + ' / ' + ia);
       }
       check('[webkit iPhone] Safari 26: the install invitation is on the home screen', (await page.locator('#invite').count()) === 1);
       await page.click('.tile[href="#/sections"]');

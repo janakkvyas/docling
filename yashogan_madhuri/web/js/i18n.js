@@ -105,6 +105,7 @@
       gotoPad: 'પદ {n} ખોલો',
       ragaMatch: 'રાગ',
       favEmpty: 'હજુ કોઈ પદ પસંદમાં નથી',
+      favNone: 'હજુ કોઈ નથી',
       favEmptyHelp: 'પદ વાંચતાં ઉપરનું ♡ દબાવો; તે અહીં સચવાશે.',
       recentEmpty: 'હજુ કોઈ પદ વાંચ્યું નથી',
       recentEmptyHelp: 'જે પદ ખોલશો તે અહીં દેખાશે.',
@@ -118,6 +119,7 @@
       section: 'વિભાગ',
       fromBook: 'શ્રી વલ્લભ યશોગાન માધુરીમાંથી',
       version: 'આવૃત્તિ',
+      versionWeb: 'વેબ આવૃત્તિ',
       aboutEdTitle: 'છાપેલી આવૃત્તિ',
       aboutEditor: 'સંપાદક',
       aboutPublisher: 'પ્રકાશક',
@@ -180,6 +182,7 @@
       welcomeEn: 'મૂળ શબ્દો સાદા અંગ્રેજી અક્ષરોમાં, જેમ લોકો ટાઇપ કરે છે',
       welcomeNote: 'English અને Hinglish માં મૂળ શબ્દો જ અંગ્રેજી અક્ષરોમાં છે; એ અનુવાદ નથી.',
       guideLink: 'દરેક ઉચ્ચાર, પુસ્તકના શબ્દો સાથે',
+      guideShort: 'ઉચ્ચાર માર્ગદર્શન',
       guideInEnglish: 'આ પાનું અંગ્રેજીમાં છે.'
     },
     hi: {
@@ -278,6 +281,7 @@
       gotoPad: 'पद {n} खोलें',
       ragaMatch: 'राग',
       favEmpty: 'अभी कोई पद पसंदीदा में नहीं है',
+      favNone: 'अभी कोई नहीं',
       favEmptyHelp: 'पद पढ़ते समय ऊपर का ♡ दबाएँ; वह यहाँ सहेजा जाएगा।',
       recentEmpty: 'अभी कोई पद नहीं पढ़ा',
       recentEmptyHelp: 'जो पद खोलेंगे वह यहाँ दिखेगा।',
@@ -291,6 +295,7 @@
       section: 'विभाग',
       fromBook: 'श्री वल्लभ यशोगान माधुरी से',
       version: 'संस्करण',
+      versionWeb: 'वेब संस्करण',
       aboutEdTitle: 'मुद्रित संस्करण',
       aboutEditor: 'संपादक',
       aboutPublisher: 'प्रकाशक',
@@ -353,6 +358,7 @@
       welcomeEn: 'मूल शब्द सादे अंग्रेज़ी अक्षरों में, जैसे लोग टाइप करते हैं',
       welcomeNote: 'English और Hinglish में मूल शब्द ही अंग्रेज़ी अक्षरों में हैं; यह अनुवाद नहीं है।',
       guideLink: 'हर ध्वनि, पुस्तक के शब्दों के साथ',
+      guideShort: 'उच्चारण मार्गदर्शन',
       guideInEnglish: 'यह पृष्ठ अंग्रेज़ी में है।'
     },
     en: {
@@ -451,6 +457,7 @@
       gotoPad: 'Open pada {n}',
       ragaMatch: 'Raga',
       favEmpty: 'No favourites yet',
+      favNone: 'None yet',
       favEmptyHelp: 'While reading a pada, tap ♡ at the top; it will be kept here.',
       recentEmpty: 'Nothing read yet',
       recentEmptyHelp: 'Padas you open will appear here.',
@@ -464,6 +471,7 @@
       section: 'Section',
       fromBook: 'from śrī vallabha yaśogāna mādhurī',
       version: 'Version',
+      versionWeb: 'Web version',
       aboutEdTitle: 'The printed edition',
       aboutEditor: 'Editor',
       aboutPublisher: 'Publisher',
@@ -526,6 +534,7 @@
       welcomeEn: 'The original words in plain English letters, as people type them',
       welcomeNote: 'English and Hinglish give the original words in English letters. They are not a translation.',
       guideLink: 'Every sound, with words from the book',
+      guideShort: 'Reading guide',
       guideInEnglish: 'This page is in English.'
     }
   };

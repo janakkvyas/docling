@@ -96,7 +96,7 @@
           "iast": "e",
           "roman": "e",
           "gu": ["એ", "ે"],
-          "sound": "like the ay in say, held steady without sliding into ee. Never silent, also at the end of a word: che sounds like chay.",
+          "sound": "like the ay in say, held steady without sliding into ee. Never silent, also at the end of a word: kahe ends in the ay of say.",
           "examples": [
             { "gu": "પ્રેમ", "iast": "prema", "roman": "prem" },
             { "gu": "સેવા", "iast": "sevā", "roman": "seva" },
@@ -568,7 +568,7 @@
     }
   ],
   "cautions": [
-    "c is always the ch of church: caraṇa is said charaṇa. ch is the same sound with a puff of air (Hinglish chh): chabi.",
+    "c is always the ch of church: caraṇa begins like church (Hinglish charan). ch is the same sound with a puff of air (Hinglish chh): chabi.",
     "A dot under a letter (ṭ ḍ ṇ ṣ ḷ) means the tip of the tongue curls back. Without the dot, t, d and n touch the teeth.",
     "ṛ is a vowel, not a curled-back r: it is said ri (kṛpā is kripa); in Gujarati speech ru.",
     "ś and ṣ are both close to the sh of shop: śrī, kṛṣṇa.",
