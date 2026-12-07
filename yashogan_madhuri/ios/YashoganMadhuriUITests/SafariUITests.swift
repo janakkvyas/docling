@@ -85,6 +85,9 @@ final class SafariUITests: XCTestCase {
         sleep(2) // the bundled Latin font is swapped in when it has loaded
         screenshot("home in English (IAST title, bundled serif)")
         tree("home in English", of: safari)
+        // run 47797454556 showed the update message on the first visit; recorded for the web side
+        note("update message on the first visit",
+             "\(pageText("A new version of the book is ready").exists ? "shown" : "not shown")")
     }
 
     /// Gujarati from the reading settings: the title and pada 1 in the bundled Noto Serif Gujarati; then English again.
@@ -213,8 +216,8 @@ final class SafariUITests: XCTestCase {
         waitUntil(10, "the page's install steps") { steps.count > 0 }
         sleep(1)
         screenshot("the page's install steps")
-        let sheet = web.otherElements.matching(label(["Add to Home Screen"], exactly: true)).firstMatch
-        let texts = (sheet.exists ? sheet : web).staticTexts.allElementsBoundByIndex.map { $0.label }
+        // every text of the page on screen (the sheet's texts are not grouped under one element)
+        let texts = web.staticTexts.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }.map { $0.label }
         note("the page's install steps", texts.joined(separator: "\n"))
         let close = web.buttons.matching(label(Self.close, exactly: true)).firstMatch
         XCTAssertTrue(close.exists, "the install sheet's Close button")
@@ -250,11 +253,12 @@ final class SafariUITests: XCTestCase {
         let icon = springboard.icons.matching(name.isEmpty ? label(["gāna", "gaan", "યશોગાન"]) : label([name], exactly: true))
             .firstMatch
         if !icon.waitForExistence(timeout: 5) {
-            // a new icon goes to the first free place, possibly on a later page
-            for _ in 0..<4 where !icon.exists { springboard.swipeLeft(); sleep(1) }
+            // a new icon goes to the first free place, possibly on a later page (not as far as the App Library)
+            note("Home Screen icons", springboard.icons.allElementsBoundByIndex.map { $0.label }.joined(separator: "\n"))
+            for _ in 0..<2 where !icon.exists { springboard.swipeLeft(); sleep(1) }
         }
         XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(name)' on the Home Screen")
-        for _ in 0..<5 where !icon.isHittable { springboard.swipeLeft(); sleep(1) }
+        for _ in 0..<2 where !icon.isHittable { springboard.swipeLeft(); sleep(1) }
         screenshot("Home Screen with the icon")
         note("Home Screen icon", "label '\(icon.label)', hittable \(icon.isHittable)")
         icon.tap()
@@ -262,7 +266,7 @@ final class SafariUITests: XCTestCase {
         screenshot("the Home Screen app opened")
 
         // The Home Screen app runs in its own process, not in Safari. Look for it among the hosts iOS uses.
-        let hosts = ["com.apple.webapp", "com.apple.WebSheet", "com.apple.mobilesafari"]
+        let hosts = ["com.apple.webapp", "com.apple.WebSheet", "com.apple.SafariViewService", "com.apple.mobilesafari"]
         let states = hosts.map { id -> String in "\(id): state \(XCUIApplication(bundleIdentifier: id).state.rawValue)" }
         note("Home Screen app host", states.joined(separator: "\n") + "\n(4 = in front, 3 = background, 1 = not running)")
         guard let host = hosts.first(where: { XCUIApplication(bundleIdentifier: $0).state == .runningForeground }) else {
@@ -280,9 +284,17 @@ final class SafariUITests: XCTestCase {
         let address = webApp.descendants(matching: .any).matching(NSPredicate(
             format: "identifier CONTAINS[c] 'URL' OR label ==[c] 'Address' OR label CONTAINS[c] %@", Self.site)).firstMatch
         XCTAssertFalse(address.exists, "an address bar in the Home Screen app: \(address.exists ? address.label : "")")
+        // as in Safari, the first tap in a newly opened app may be lost: spend it on the sheet's title
+        let sheetTitle = page.staticTexts.matching(label(["How would you like to read?"], exactly: true)).firstMatch
+        if sheetTitle.exists && sheetTitle.isHittable { sheetTitle.tap(); sleep(1) }
         english.tap()
-        XCTAssertTrue(page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", Self.titleEnglish))
-            .firstMatch.waitForExistence(timeout: 15), "the title in the Home Screen app")
+        let title = page.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", Self.titleEnglish))
+            .firstMatch
+        if !title.waitForExistence(timeout: 8) && english.exists {
+            note("Home Screen app, welcome", "the tap on English did not close the sheet; tapped again")
+            english.tap()
+        }
+        XCTAssertTrue(title.waitForExistence(timeout: 15), "the title in the Home Screen app")
         sleep(1)
         screenshot("Home Screen app, home in English")
         let about = page.links.matching(label(["About this edition"], exactly: true)).firstMatch
@@ -385,7 +397,11 @@ final class SafariUITests: XCTestCase {
     /// The name Safari offers and the switches of the dialog; returns the name.
     @discardableResult
     func recordDialog() -> String {
-        let fields = safari.textFields.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
+        // Safari's own address field (identifier TabBarItemTitle, label "Address") stays in the tree under the
+        // dialog; the dialog's name field has no label (run 47797454556)
+        let fields = safari.textFields.allElementsBoundByIndex.filter {
+            $0.exists && !isInPage($0) && $0.identifier != "TabBarItemTitle" && $0.label != "Address"
+        }
         let switches = safari.switches.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
         let name = fields.compactMap { $0.value as? String }.first { !$0.isEmpty } ?? ""
         let text = "name fields: " + fields.map { "'\($0.label)' value '\(String(describing: $0.value))'" }.joined(separator: "; ") +
