@@ -178,7 +178,8 @@ and notes), **safari-test-results**.
 
 ## What was verified, and what was not
 
-**The app** (yashogan-ios): run 47790977529 (2026-12-07, commit 1b7e4df, Xcode 26.6, iOS 26.5 simulators) passed:
+**The app** (yashogan-ios): run 47811561053 (2026-12-07, commit 89fa0a0, Xcode 26.6, iOS 26.5 simulators, the
+web app as of that commit) passed, as did run 47790977529 before it:
 35 unit tests; on the iPhone 17, 13 UI tests (the iPad test skips itself there), then the Photos-refused test on its
 own; on the iPad (A16), the popover test and the walk-through in landscape; the unsigned device archive built. Its
 screenshots show the welcome sheet and its one tap; English (IAST) chosen in it, pada 1 and the guide in IAST, and
