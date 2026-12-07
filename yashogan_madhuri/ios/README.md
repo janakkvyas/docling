@@ -145,8 +145,8 @@ tests passed (the iPad test is skipped there); on the iPad (A16) the iPad test p
 (arm64, iOS 15.0 and later) was built. The screenshots of that run show the Gujarati text in the bundled Noto Serif
 Gujarati font, the top bar under the Dynamic Island with the clock readable, nothing under the home indicator, no
 white strips, the dark appearance, the share sheet with the card's thumbnail, the file name
-`yashogan-pada-1.png` and *Save Image*, the Photos permission alert with the Gujarati-free English text of the
-simulator, the "saved" message, and the iPad popover.
+`yashogan-pada-1.png` and *Save Image*, the Photos permission alert with the English usage text (the
+simulator is set to English), the "saved" message, and the iPad popover.
 
 Everything above was checked only in simulators on GitHub's Macs. **Nothing here has run on a
 real iPhone or iPad.** In particular these have not been seen on a device: the real Photos permission flow, sharing
