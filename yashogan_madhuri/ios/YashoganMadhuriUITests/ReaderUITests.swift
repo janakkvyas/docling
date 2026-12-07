@@ -162,8 +162,7 @@ final class ReaderUITests: PageTestCase {
         app.terminate()
         app.launchEnvironment["YM_UITEST_RESET"] = "0" // keep the website data this time
         app.launch()
-        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 30))
-        chooseGujaratiIfWelcomed()
+        arriveHome()
         openPada1()
         XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
             .waitForExistence(timeout: 10), "still a favourite after the restart")

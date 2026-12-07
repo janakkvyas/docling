@@ -55,27 +55,42 @@ class PageTestCase: XCTestCase {
         if let appearance = appearance { app.launchEnvironment["YM_UITEST_APPEARANCE"] = appearance }
         XCUIDevice.shared.orientation = .portrait
         app.launch()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
-        let search = element(.button, containing: L.searchPlaceholder)
-        XCTAssertTrue(search.waitForExistence(timeout: 30), "the home screen")
-        chooseGujaratiIfWelcomed()
+        arriveHome()
     }
 
-    /// The first-launch welcome sheet (if this version of the page has one) offers three languages: take
-    /// Gujarati, so the screenshots show Gujarati text, then close whatever is left of the sheet.
+    /// Waits for the page, answers the first-launch welcome sheet if it shows, and waits for the home screen.
+    /// While the sheet is open the page marks it `aria-modal`, so the home screen behind it is not in the element
+    /// tree: wait for either.
+    func arriveHome() {
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
+        let search = element(.button, containing: L.searchPlaceholder)
+        let choice = welcomeChoice()
+        waitUntil(30, "the home screen or the welcome sheet") { search.exists || choice.exists }
+        chooseGujaratiIfWelcomed()
+        XCTAssertTrue(search.waitForExistence(timeout: 15), "the home screen")
+    }
+
+    /// The welcome sheet's ગુજરાતી choice (a toggle button, which the accessibility tree calls a switch).
+    func welcomeChoice() -> XCUIElement {
+        let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)
+        return app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate(["ગુજરાતી"], exactly: true)])).firstMatch
+    }
+
+    /// The first-launch welcome sheet (if this version of the page has one) offers the scripts: take Gujarati, so
+    /// the screenshots show Gujarati text, then close whatever is left of the sheet.
     func chooseGujaratiIfWelcomed() {
-        // the search button's placeholder also names the scripts ("પદ શોધો · ગુજરાતી, हिन्दी, Roman"): not that one
-        let notSearch = NSCompoundPredicate(notPredicateWithSubpredicate: predicate(L.searchPlaceholder))
-        let gujarati = app.webViews.firstMatch.buttons.matching(
-            NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(["ગુજરાતી"]), notSearch])).firstMatch
+        let gujarati = welcomeChoice()
         // tap() scrolls the sheet if the button is below its fold
-        guard gujarati.waitForExistence(timeout: 4) else { return }
+        guard gujarati.waitForExistence(timeout: 2) else { return }
         screenshot("welcome")
         gujarati.tap()
-        sleep(1)
+        let home = element(.button, containing: L.searchPlaceholder)
+        if home.waitForExistence(timeout: 5) { return }
+        let notSearch = NSCompoundPredicate(notPredicateWithSubpredicate: predicate(L.searchPlaceholder))
         let finish = ["શરૂ કરો", "આગળ", "ચાલુ રાખો", "બરાબર", "બંધ કરો", "Start", "Continue", "Done", "OK", "Close"]
         for _ in 0..<3 {
-            let home = element(.button, containing: L.searchPlaceholder)
             if home.exists && home.isHittable { break }
             let next = app.webViews.firstMatch.buttons.matching(
                 NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(finish, exactly: true), notSearch])).firstMatch

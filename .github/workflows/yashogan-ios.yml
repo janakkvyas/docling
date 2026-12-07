@@ -106,6 +106,7 @@ jobs:
       - name: Test summaries and screenshots
         if: always()
         run: |
+          rm -rf out/screenshots out/summary
           mkdir -p out/screenshots out/summary
           for r in iphone photos-refused ipad; do
             [ -d "out/$r.xcresult" ] || continue
