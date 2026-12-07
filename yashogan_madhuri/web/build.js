@@ -442,11 +442,12 @@ function serviceWorker(version, files) {
  * sw.js: written by web/build.js --site; do not edit. The offline copy of the site (DESIGN.md contract 4).
  *
  * install   fetches every file of this version (bypassing the HTTP cache) into the cache "ym-${version}";
- *           a file that fails, or that comes back as an HTML page under another name (a host's not-found
- *           fallback), fails the install, and the version in use stays.
+ *           a file that fails, or that comes back as an HTML page under another name, or as the book's page
+ *           under the name of another page (a host's not-found fallback), fails the install, and the version
+ *           in use stays.
  * activate  deletes the caches of other versions; the first version also takes control of the open page.
  * fetch     cache first: a page load gets the cached page ("./", never a redirected response; /privacy gets
- *           privacy.html, the address Cloudflare Pages redirects it to), any other
+ *           privacy.html, the address static Cloudflare Pages hosting redirects it to), any other
  *           file of the site its cached copy; the network only for what the cache lacks. A page that began
  *           loading under an older worker whose cache is gone gets the files of the newer cache (offline too).
  * update    a new version waits until the page asks it to take over (message "SKIP_WAITING", see js/app.js)
@@ -460,12 +461,18 @@ var FILES = ${JSON.stringify(files, null, 0).replace(/","/g, '",\n  "').replace(
 function store(cache, file) {
   return fetch(new Request(file, { cache: 'reload' })).then(function (res) {
     if (!res.ok) throw new Error(file + ': HTTP ' + res.status);
-    var type = res.headers.get('Content-Type') || '';
-    if (file !== './' && !/\\.html$/.test(file) && /^text\\/html/i.test(type)) throw new Error(file + ': served as an HTML page');
-    if (!res.redirected) return cache.put(file, res);
-    // a redirected response must never answer a page load (Safari refuses it): store a plain copy
-    return res.blob().then(function (body) {
-      return cache.put(file, new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
+    var html = /^text\\/html/i.test(res.headers.get('Content-Type') || '');
+    if (file !== './' && html && !/\\.html$/.test(file)) throw new Error(file + ': served as an HTML page');
+    // another page of the site (privacy.html) that is missing comes back from static hosting as the book's page
+    var own = file !== './' && html ? res.clone().text().then(function (text) {
+      if (/<meta name="ym-sw"/.test(text)) throw new Error(file + ': served as the page of the book');
+    }) : Promise.resolve();
+    return own.then(function () {
+      if (!res.redirected) return cache.put(file, res);
+      // a redirected response must never answer a page load (Safari refuses it): store a plain copy
+      return res.blob().then(function (body) {
+        return cache.put(file, new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
+      });
     });
   });
 }
@@ -514,7 +521,7 @@ self.addEventListener('fetch', function (event) {
   var page = new URL('./', self.registration.scope).href;
   event.respondWith(lookup(req).then(function (hit) {
     if (req.mode === 'navigate' && !hit && /\\/[^\\/.]+$/.test(url.pathname)) {
-      // Cloudflare Pages answers /privacy.html with a redirect to /privacy: that is the cached privacy.html
+      // static Cloudflare Pages hosting answers /privacy.html with a redirect to /privacy: the cached privacy.html
       return lookup(new Request(url.pathname + '.html')).then(function (p) {
         return p || lookup(page).then(function (q) { return q || fetch(req); });
       });

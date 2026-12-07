@@ -1,12 +1,16 @@
 /*
  * web/test/site.js: tests of the published web site (DESIGN.md contract 4), run by web/test/run.js.
  *
- *   serveSite(dir)   a small static server that behaves like Cloudflare Pages for what matters here: it applies
- *                    the site's _headers file, answers /index.html with a 308 redirect to /, /privacy.html with one
- *                    to /privacy (which is answered with privacy.html), and answers a missing
- *                    path with the root page and status 200. srv.offline = true drops every connection, which is
- *                    how the tests take the network away (Playwright WebKit's setOffline(true) also breaks pages
- *                    served by the service worker, research/IOS_RESEARCH.md §3).
+ *   serveSite(dir)   a small static server that behaves like static Cloudflare Pages hosting (what
+ *                    `wrangler pages deploy` publishes) for what matters here: it applies the site's _headers file,
+ *                    answers /index.html with a 308 redirect to /, /privacy.html with one to /privacy (which is
+ *                    answered with privacy.html), and answers a missing path with the root page and status 200.
+ *                    That is the harder host for the service worker. The published site is not served this way:
+ *                    tools/deploy_site.py publishes a worker that answers /index.html and /privacy.html directly
+ *                    (200), and a missing path, /privacy included, with 404 (checked live: web/README.md).
+ *                    srv.offline = true drops every connection, which is how the tests take the network away
+ *                    (Playwright WebKit's setOffline(true) also breaks pages served by the service worker,
+ *                    research/IOS_RESEARCH.md §3); srv.state.drop(path) drops the connections of some paths only.
  *   envUnit(check)   js/env.js on fixed user-agent strings of real browsers (Playwright's iPhone presets send user
  *                    agents no iPhone sends, so the branches are tested here).
  *   siteTests(ctx)   the built site in WebKit with iPhone and iPad emulation, and in Chromium.
@@ -57,12 +61,16 @@ function serveSite(dir) {
       return;
     }
     state.hits.push(u);
+    if (state.drop && state.drop(u)) {
+      req.socket.destroy();
+      return;
+    }
     if (u === '/index.html' || u === '/index') {
       res.writeHead(308, { Location: '/' });
       res.end();
       return;
     }
-    // Cloudflare Pages: /name.html is redirected to /name, and /name is answered with name.html
+    // static Cloudflare Pages hosting: /name.html is redirected to /name, and /name is answered with name.html
     if (/\.html$/.test(u) && fs.existsSync(path.join(dir, u))) {
       res.writeHead(308, { Location: u.replace(/\.html$/, '') });
       res.end();
@@ -70,7 +78,7 @@ function serveSite(dir) {
     }
     let file = path.join(dir, u.endsWith('/') ? u + 'index.html' : (/\/[^/.]+$/.test(u) && fs.existsSync(path.join(dir, u + '.html')) ? u + '.html' : u));
     if (!file.startsWith(dir) || path.basename(file) === '_headers' || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-      file = path.join(dir, 'index.html'); // no 404.html: the root page, status 200, as Cloudflare Pages does
+      file = path.join(dir, 'index.html'); // no 404.html: the root page, status 200, as static Pages hosting does
     }
     const headers = {};
     rules.forEach((r) => {
@@ -243,11 +251,11 @@ async function siteTests(c) {
       if (fs.existsSync(path.join(c.WEB, 'privacy.html'))) bad.push('web/privacy.html exists (the apps would carry it)');
       if (/privacy\.html/.test(fs.readFileSync(path.join(c.WEB, 'js', 'app.js'), 'utf8'))) bad.push('the reader links to it');
       if (!built.files.includes('privacy.html')) bad.push('not saved by the worker');
-      check('[site] privacy.html: English, Gujarati and Hindi, the web and the apps\' statements and the host, a link back, noindex, no address or placeholder, saved by the worker, not in web/ (Cloudflare-style: ' + red2.status + ' to ' + red2.headers.location + ')',
+      check('[site] privacy.html: English, Gujarati and Hindi, the web and the apps\' statements and the host, a link back, noindex, no address or placeholder, saved by the worker, not in web/ (as static Pages hosting: ' + red2.status + ' to ' + red2.headers.location + ')',
         !bad.length && red2.status === 308 && pr.status === 200, bad.join('; '));
     }
     const red = await fetchRaw(origin, '/index.html');
-    check('[site] test server behaves like Cloudflare (308 for /index.html, root page for a missing path)', red.status === 308 && (await fetchRaw(origin, '/nope.js')).status === 200);
+    check('[site] test server behaves like static Cloudflare Pages hosting (308 for /index.html, root page for a missing path)', red.status === 308 && (await fetchRaw(origin, '/nope.js')).status === 200);
   }
 
   const browser = await webkit.launch();
@@ -322,6 +330,10 @@ async function siteTests(c) {
       const dir2 = path.join(c.OUT, 'site-update');
       fs.rmSync(dir2, { recursive: true, force: true });
       fs.cpSync(dir, dir2, { recursive: true });
+      // the reader starts from a version without privacy.html (as the one published before it was added, 91090b3f687b)
+      const swFile = path.join(dir2, 'sw.js');
+      fs.rmSync(path.join(dir2, 'privacy.html'));
+      fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/,\n  "privacy\.html"/, '').replace(/VERSION = '\w+'/, "VERSION = '000000000001'"));
       const srv2 = await serveSite(dir2);
       const origin2 = 'http://127.0.0.1:' + srv2.address().port;
       const base2 = origin2 + '/';
@@ -337,11 +349,18 @@ async function siteTests(c) {
         fs.writeFileSync(swPath, sw.split(v).join(tag));
       };
       const state = () => page.evaluate(async () => ({ v2: !!window.__V2, sw: window.YM_SW.state, notice: !!document.querySelector('.notice'),
-        hero: !!document.querySelector('.hero'), caches: (await caches.keys()).sort() }));
+        hero: !!document.querySelector('.hero'), caches: (await caches.keys()).sort(),
+        privacy: !!(await caches.match(new URL('privacy.html', location.href).href)) }));
       try {
         await open(page, base2);
         await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 60000 });
-        deploy('000000000002', () => fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V2 = 1;\n'));
+        const s0 = await state();
+        // the next deployment changes a file and adds privacy.html, as the one that brought it did
+        deploy('000000000002', () => {
+          fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V2 = 1;\n');
+          fs.copyFileSync(path.join(dir, 'privacy.html'), path.join(dir2, 'privacy.html'));
+          fs.writeFileSync(swFile, fs.readFileSync(swFile, 'utf8').replace(/(var FILES = \[\n  "\.\/",)/, '$1\n  "privacy.html",'));
+        });
         await page.reload();
         await page.waitForSelector('.hero');
         await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 });
@@ -393,8 +412,8 @@ async function siteTests(c) {
         await page.waitForSelector('.hero');
         await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 30000 }).catch(() => null);
         const s3 = await state();
-        check('[webkit update] back after an hour (the page was frozen when put aside): the new version is loaded, one cache left, no notice',
-          s3.v2 && !s3.notice && s3.caches.length === 1 && s3.caches[0] === 'ym-000000000002', JSON.stringify(s3));
+        check('[webkit update] back after an hour (the page was frozen when put aside): the new version is loaded, one cache left, no notice; privacy.html, new in it, is saved',
+          !s0.privacy && s3.v2 && !s3.notice && s3.caches.length === 1 && s3.caches[0] === 'ym-000000000002' && s3.privacy, JSON.stringify(s3));
         // another deployment; this time the page is put aside and not frozen: the switch happens off screen
         deploy('000000000004', () => fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V4 = 1;\n'));
         await page.reload();
@@ -425,6 +444,38 @@ async function siteTests(c) {
         const found = await page.waitForSelector('#rlist .row', { timeout: 10000 }).then(() => true, () => false);
         check('[webkit update] a half-deployed version (a file missing) is refused: the version in use stays whole, no notice, search works',
           s4.v2 && !v3 && !s4.notice && s4.caches.length === 1 && s4.caches[0] === 'ym-000000000004' && found, JSON.stringify(s4) + ' v3 ' + v3);
+        fs.copyFileSync(path.join(dir, 'js', 'search.js'), path.join(dir2, 'js', 'search.js'));
+        await page.goto(base2 + '#/');
+        await page.waitForSelector('.hero');
+        // privacy.html missing: static hosting answers it with the book's page (status 200, HTML), which must not be saved
+        deploy('000000000005', () => {
+          fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V5 = 1;\n');
+          fs.rmSync(path.join(dir2, 'privacy.html'));
+        });
+        await page.reload();
+        await page.waitForSelector('.hero');
+        await page.waitForTimeout(3000);
+        const s5 = await state();
+        const v5 = await page.evaluate(() => !!window.__V5);
+        check('[webkit update] a version whose privacy.html is missing (the host sends the book\'s page instead) is refused: the version in use stays whole, no notice',
+          !v5 && !s5.notice && s5.caches.length === 1 && s5.caches[0] === 'ym-000000000004' && s5.privacy, JSON.stringify(s5) + ' v5 ' + v5);
+        // the connection is lost half-way through an update (privacy.html never arrives); online again, it installs
+        fs.copyFileSync(path.join(dir, 'privacy.html'), path.join(dir2, 'privacy.html'));
+        deploy('000000000006', () => fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V6 = 1;\n'));
+        srv2.state.drop = (u) => /^\/privacy(\.html)?$/.test(u);
+        await page.reload();
+        await page.waitForSelector('.hero');
+        await page.waitForTimeout(3000);
+        const s6 = await state();
+        srv2.state.drop = null;
+        await page.reload();
+        await page.waitForSelector('.hero');
+        const waited = await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 }).then(() => true, () => false);
+        const s7 = await state();
+        const fresh = await page.evaluate(async () => !!(await (await caches.open('ym-000000000006')).match(new URL('privacy.html', location.href).href)));
+        check('[webkit update] the connection lost half-way through an update: nothing half-installed, the version in use stays; online again the whole new version installs and waits',
+          !s6.notice && s6.caches.length === 1 && s6.caches[0] === 'ym-000000000004' && waited && s7.notice && s7.caches.join() === 'ym-000000000004,ym-000000000006' && fresh,
+          JSON.stringify([s6, s7, fresh]));
       } catch (e) {
         check('[webkit update] update test run completed', false, e.stack);
       }

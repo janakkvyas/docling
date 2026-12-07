@@ -640,8 +640,10 @@
   // controls count (the page behind it is dimmed), so a message rises above the sheet's buttons, and above the
   // sheet when there is room; without a sheet it rises above the reader's buttons and the next-pada card when they
   // are in view. It never goes under the top bar or the status bar. If no place is free (a sheet as tall as the
-  // screen), it takes the place that covers least. Placed again when the page or a sheet scrolls, the window resizes,
-  // an animation (a sheet sliding up) ends, a picture loads or the card's pager appears.
+  // screen, a list of rows), it stays at its own place unless another hides at most half as much; what a place hides
+  // is counted as the share of each control it covers, so a small button (a sheet's Close) hidden whole counts as
+  // much as a whole row. Placed again when the page or a sheet scrolls, the window resizes, an animation (a sheet
+  // sliding up) ends, a picture loads or the card's pager appears.
   var CONTROLS = 'button, a[href], input, textarea, select, [role="button"], .notice';
   function placeToast() {
     var el = toastEl;
@@ -666,7 +668,7 @@
       var a = 0;
       boxes.forEach(function (b) {
         var dy = Math.min(y + gap, b.bottom) - Math.max(y - h - gap, b.top);
-        if (dy > 0) a += dy * (Math.min(r.right, b.right) - Math.max(r.left, b.left));
+        if (dy > 0) a += Math.min(dy, b.height) * (Math.min(r.right, b.right) - Math.max(r.left, b.left)) / (b.width * b.height);
       });
       return a;
     };
@@ -675,19 +677,23 @@
     ys.sort(function (a, b) { return b - a; });
     var best = r.bottom;
     var least = Infinity;
+    var own = -1;
     for (var k = 0; k < ys.length; k++) {
       if (ys[k] - h < ceil) break;
       var c = cover(ys[k]);
+      if (own < 0) own = c;
       if (c < least) { least = c; best = ys[k]; }
       if (!c) break;
     }
+    // nowhere free: moving is worth it only where the message hides at most half as much
+    if (least > 0 && least * 2 > own) best = r.bottom;
     if (best !== r.bottom) el.style.bottom = Math.round(vh - best) + 'px';
   }
   var placeQueued = false;
   function placeToastSoon() {
     if (placeQueued || !toastEl || !toastEl.parentNode) return;
     placeQueued = true;
-    requestAnimationFrame(function () { placeQueued = false; placeToast(); });
+    (window.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(function () { placeQueued = false; placeToast(); });
   }
   window.addEventListener('scroll', placeToastSoon, true);
   window.addEventListener('resize', placeToastSoon);

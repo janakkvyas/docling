@@ -148,7 +148,8 @@ Results of share, save and copy come back through `window.onAndroidResult(action
 allowed) gives the translated message `photosDenied` ("Photos access is off. Turn it on in Settings › {app} › Photos,
 then save again."), with "Yashogan" when no name follows. A message is placed where it covers no control: the lowest
 free place above the foot of the screen; with a sheet open only the sheet's controls count, so it sits above the
-sheet's buttons (js/app.js `placeToast`).
+sheet's buttons; where no place is free it stays at the foot unless another place hides at most half as much
+(js/app.js `placeToast`).
 
 The host calls `window.onAndroidBack()` on the system back gesture; the app returns `true` if it consumed it
 (closed a sheet, went up one level) and `false` to let the activity finish.

@@ -2239,7 +2239,12 @@ async function messages(browserType, label, base, origin, opts) {
     await page.waitForSelector('.toast');
     // a sheet slides up for 0.22 s; the message is placed again when that ends (and after a scroll or a picture loads)
     await page.waitForTimeout(350);
-    const m = await toastFaults(page);
+    // the card's pager can appear later still (WebKit draws the first card slowly): a fault must outlast 1.5 s
+    let m = await toastFaults(page);
+    for (let i = 0; i < 6 && m.faults.length; i++) {
+      await page.waitForTimeout(250);
+      m = await toastFaults(page);
+    }
     seen.push(what + ': ' + JSON.stringify(m.box) + ' ' + m.controls + ' controls');
     if (m.faults.length) bad.push(what + ': ' + m.faults.join(', ') + ' [' + m.text + ']');
     return m;
@@ -2286,6 +2291,41 @@ async function messages(browserType, label, base, origin, opts) {
   }
   check(tag + 'no message covers a control: "saved", the Photos refusal and a long failure over the card sheet, "copied" and a long failure at the end of a pada; Gujarati and English, default and largest text; on screen, under the bar, at most 86 % wide, nothing cut off (' + seen.length + ' placements)',
     !bad.length, bad.slice(0, 4).join(' | '));
+
+  // 2b. a message already on screen is placed again: when the page scrolls the reader's buttons and the next-pada card
+  // under it, and when a sheet slides up over it. On a list of rows, where no place is free, it keeps its own place
+  // at the foot of the screen (it once jumped to the top of the list, still over a row).
+  {
+    const wrong = [];
+    await setPrefs(page, base, { script: 'gu', size: 2 });
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(80);
+    await page.evaluate(() => window.onAndroidResult('shareText', false, 'io-error'));
+    await page.waitForSelector('.toast');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const scrolled = await measure('gu scrolled to the end under a message');
+    if (scrolled.faults.length) wrong.push('after a scroll: ' + scrolled.faults.join(', '));
+    await hide();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => window.onAndroidResult('copyText', true, ''));
+    await page.waitForSelector('.toast');
+    await page.click('#app .bar [data-act="share"]');
+    await page.waitForSelector('.sheet');
+    const opened = await measure('gu share sheet opened under a message');
+    if (opened.faults.length) wrong.push('a sheet opened: ' + opened.faults.join(', '));
+    await hide();
+    await page.evaluate(() => window.onAndroidBack());
+    await page.waitForFunction(() => !document.querySelector('.sheet'));
+    await goto(page, base, '#/ragas', true);
+    await page.evaluate(() => window.onAndroidResult('shareText', false, 'io-error'));
+    await page.waitForSelector('.toast');
+    const foot = await page.evaluate(() => Math.round(window.innerHeight - document.querySelector('.toast').getBoundingClientRect().bottom));
+    if (foot > 60) wrong.push('on the list of ragas the message rose to ' + foot + ' px above the foot');
+    await hide();
+    check(tag + 'a message is placed again when the page scrolls under it and when a sheet opens; on a list of rows it stays at the foot of the screen',
+      !wrong.length, wrong.join(' | '));
+  }
 
   // 3. what the Photos refusal says in each language, with the app's name or without it; other failures as before
   {

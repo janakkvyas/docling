@@ -69,17 +69,29 @@ node web/build.js --site            # writes dist/site/ (git-ignored); or --site
 ```
 
 `dist/site/` is the folder to put on a static host (made for Cloudflare Pages: upload the folder, or point a
-Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`, `build.js`), and:
+Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`, `build.js`), and the files below.
+
+**How the site is served.** The published site (https://yashogan-madhuri.pages.dev) is put up by
+`tools/deploy_site.py` as a Pages deployment made of one worker that carries every file: it answers `/` and
+`/index.html` with the page (200, no redirect), every other file at its own name (`/privacy.html` 200), and any
+other path with `404 Not found` (text/plain; `/privacy` too), each with the headers of `_headers` (checked with
+curl, 2026-12-07). Cloudflare adds `Report-To` and `NEL` headers to every response (network error logging:
+`success_fraction` 0, so a browser that honours them reports only failed connections, to `a.nel.cloudflare.com`);
+it sets no cookie. Static Pages hosting (`npx wrangler pages deploy dist/site`) serves the same folder
+differently: `/index.html` is answered with a 308 redirect to `/`, `/privacy.html` with one to `/privacy`
+(answered with `privacy.html`), and a missing path with the root page and status 200 (there is no 404.html). The
+service worker works with both; the tests (`test/site.js`) serve the site the static way, the harder one for it.
 
 - `index.html` with one extra line, `<meta name="ym-sw" content="sw.js">`: only the published page registers the
   service worker. The page registers it only over https (or http on localhost) and only when there is no host bridge,
   so nothing changes from `file://`, in the Android app, in the iOS app, or when `web/` itself is served for
   development.
-- `sw.js`: precaches every file of the site, the page as `./` (Cloudflare answers `/index.html` with a 308 redirect,
-  and Safari refuses a redirected response for a page load), under the cache `ym-<hash of every file's content>`.
-  It serves cache first: every page load gets the cached page (hash routes), every other file its cached copy, the
-  network only for what the cache lacks. An install fails, and the version in use stays, if a file does not come
-  back or a file other than an `.html` page comes back as an HTML page (Cloudflare's not-found fallback); there is no 404.html.
+- `sw.js`: precaches every file of the site, the page as `./` (static Pages hosting answers `/index.html` with a 308
+  redirect, and Safari refuses a redirected response for a page load), under the cache
+  `ym-<hash of every file's content>`. It serves cache first: every page load gets the cached page (hash routes),
+  every other file its cached copy, the network only for what the cache lacks. An install fails, and the version in
+  use stays, if a file does not come back, if a file other than an `.html` page comes back as an HTML page, or if
+  `privacy.html` comes back as the book's page (both are static hosting's answer for a missing file).
 - `privacy.html`: the privacy statement in English, Gujarati and Hindi on one plain page in the site's look (the
   bar and `.prose` of `css/app.css`, `js/boot.js` for the theme): About's web wording (`aboutPrivacyWeb`), that the
   site is delivered by Cloudflare Pages, which like any web host handles the technical details of each request
@@ -87,9 +99,11 @@ Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`,
   noindex. Written by `build.js` (it is not a file of `web/`, so the apps do not carry it) and saved by the worker
   like every other file. The reader never links to it (an installed web app has no back button); it is the address
   an App Store listing gives as its privacy policy: https://yashogan-madhuri.pages.dev/privacy.html (the deployment
-  of `tools/deploy_site.py` serves it at that name). Static Pages hosting (Wrangler) redirects `/privacy.html` to
-  `/privacy`; the service worker stores what comes back and answers a page load of `/privacy` with the cached
-  `privacy.html`, and the test server does the same redirect.
+  of `tools/deploy_site.py` serves it at that name; `/privacy` is 404 there). Static Pages hosting redirects
+  `/privacy.html` to `/privacy`; the service worker stores what comes back and answers a page load of `/privacy`
+  with the cached `privacy.html`, on either host. A reader who still has a worker from before privacy.html
+  (91090b3f687b) gets the book's page at `/privacy.html` until the new version takes over (that worker answers
+  every page load with the book).
 - `_headers` (Cloudflare Pages): the same Content-Security-Policy as the page's meta tag (read from it at build
   time) plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow`, and `Cache-Control: no-cache` for everything (file
@@ -305,7 +319,9 @@ again."
 (button, link, field, the update notice), starting from its own place above the foot of the screen, never under the
 top bar or the status bar. With a sheet open only the sheet's controls count (the page behind is dimmed), so on the
 card sheet a message sits above Cancel / Save / Share and the pager; at the end of a pada it sits above the reader's
-buttons and the previous / next cards. If no place is free it takes the place that covers least. It is placed
+buttons and the previous / next cards. If no place is free (a list of rows, a sheet as tall as the screen) it
+stays at its own place unless another place hides at most half as much, counting the share of each control it
+covers (so a small button hidden whole, such as a sheet's Close, weighs as much as a whole row). It is placed
 again when the page or a sheet scrolls, the window resizes, a sheet finishes sliding up, a picture loads or the
 card's pager appears. Long messages wrap at 86 % of the width (30 em at most). Optional methods are called only after a `typeof … ===
 "function"` check. The top bar and the page bottom are opaque.
@@ -396,27 +412,33 @@ Messages are tested by `messages()` in `test/run.js`, with the bridge, in Chromi
 and in WebKit with iPhone 15 emulation (393 pt, as the iOS app): in Gujarati and English, at the default and the
 largest text size, "Image saved", the Photos refusal and a long failure over the card sheet, and "Copied" and a long
 failure at the end of a pada, each measured against the boxes of the controls a reader could tap (the sheet's, or
-every one on screen): no overlap, on screen, not under the bar, at most 86 % wide, nothing cut off. Also the Photos
+every one on screen): no overlap, on screen, not under the bar, at most 86 % wide, nothing cut off. A message on
+screen is placed again when the page scrolls the reader's buttons under it and when a sheet opens over it; on a
+list of rows, where no place is free, it stays at the foot of the screen. Also the Photos
 refusal's wording in four renderings with and without a name, other failures as "<failed> (<message>)", a cancel
 silent, the fragments the iOS UI test looks for, a failure lasting about 6 s and a confirmation about 2.6 s, and
 About's privacy wording inside the app. Screenshots: `screens/{phone,ios}-msg-*.png`.
 
 The web site is tested by `test/site.js` (called at the end of `run.js`). It builds the site into
-`test/out/site`, serves it with a small server that applies `_headers` and behaves like Cloudflare Pages (308 for
-`/index.html`, the root page with status 200 for a missing path), and checks:
+`test/out/site`, serves it with a small server that applies `_headers` and behaves like static Cloudflare Pages
+hosting (308 for `/index.html` and `/privacy.html`, the root page with status 200 for a missing path; not like the
+published worker, see "How the site is served"), and checks:
 
 - the folder (no tests or notes; `sw.js` precaches exactly the site's files), `privacy.html` (three languages with
   the web and the apps' statements and the host, a link back, noindex, no address or placeholder, not in `web/`,
-  not linked from the reader; `/privacy.html` redirected to `/privacy` as Cloudflare does), the headers (CSP equal to the meta
+  not linked from the reader; `/privacy.html` redirected to `/privacy` as static hosting does), the headers (CSP equal to the meta
   tag, noindex, `sw.js` not cached, `_headers` limits);
 - `js/env.js` on 21 fixed user agents of real browsers (Safari 17/26/27 on iPhone, iPad in both modes, a Mac,
   Chrome/Firefox/Edge on iOS, Instagram, Facebook and Google app, the three Home Screen tests, the bridge, a file,
   http on localhost and on a LAN address), in Node: Playwright's iPhone presets send user agents no iPhone sends;
-- a new deployment, simulated on a copy of the site (one file changed, the version in `sw.js` changed): the update
-  waits and the notice is offered, the next-pada button scrolls clear of the notice, a reload with no network still
-  opens the book from the cache, two more reloads keep the old version whole, coming back after an hour (a frozen
-  page) loads the new one, a further deployment is found and taken when the page is put aside, and a deployment
-  with a file missing is refused while the version in use keeps working;
+- a new deployment, simulated on a copy of the site that starts, like the version published before it
+  (91090b3f687b), without `privacy.html` (one file changed, `privacy.html` added, the version in `sw.js` changed):
+  the update waits and the notice is offered, the next-pada button scrolls clear of the notice, a reload with no
+  network still opens the book from the cache, two more reloads keep the old version whole, coming back after an
+  hour (a frozen page) loads the new one with `privacy.html` saved, a further deployment is found and taken when the
+  page is put aside, a deployment with a file missing is refused while the version in use keeps working, so is one
+  whose `privacy.html` is missing (the host sends the book's page in its place), and one whose `privacy.html` is
+  cut off by a lost connection, which installs whole once the network is back;
 - in Playwright's WebKit with iPhone 15 emulation and a real Safari 26 user agent: the worker installs and controls
   the first page; with the server dropping every connection, a reload and every kind of screen, search, the three
   fonts and the share card work from the cache, and only the worker's own update check reaches for the network;
