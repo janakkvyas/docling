@@ -2,6 +2,7 @@ package in.pushti.yashoganmadhuri;
 
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
@@ -31,6 +32,9 @@ final class PageClient extends WebViewClient {
     private static final String TAG = "YashoganMadhuri";
 
     interface Host {
+        /** UI thread: the main frame started loading a (new) document of the site. */
+        void onSitePageStarted(@NonNull String url);
+
         /** UI thread: the main frame finished loading a page of the site. */
         void onSitePageFinished(@NonNull String url);
 
@@ -94,6 +98,13 @@ final class PageClient extends WebViewClient {
     public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
         if (Site.isSiteUrl(url)) {
             host.onSiteUrlChanged(url);
+        }
+    }
+
+    @Override
+    public void onPageStarted(WebView view, String url, Bitmap favicon) {
+        if (Site.isSiteUrl(url)) {
+            host.onSitePageStarted(url);
         }
     }
 

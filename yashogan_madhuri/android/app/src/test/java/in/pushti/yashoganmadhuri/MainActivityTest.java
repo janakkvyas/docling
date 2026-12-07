@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -57,7 +58,14 @@ public class MainActivityTest {
     private MainActivity activity;
 
     @Before
-    public void setUp() {
+    public void setUp() throws Exception {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            // The manifest opts in with android:enableOnBackInvokedCallback="true"; Robolectric's manifest parsing
+            // does not carry that flag over, so set it as the platform's package parser would (hidden API).
+            android.content.pm.ApplicationInfo info =
+                    org.robolectric.RuntimeEnvironment.getApplication().getApplicationInfo();
+            info.getClass().getMethod("setEnableOnBackInvokedCallback", boolean.class).invoke(info, true);
+        }
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
     }
@@ -85,6 +93,40 @@ public class MainActivityTest {
             Thread.sleep(10);
         }
         throw new AssertionError("timed out");
+    }
+
+    /**
+     * The callbacks registered with the window's back dispatcher (Android 13+), with their priorities, read through
+     * the hidden ViewRootImpl API as the system does; the activity itself only exposes a forwarding proxy.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<OnBackInvokedCallback, Integer> windowBackCallbacks() throws Exception {
+        Object viewRoot = android.view.View.class.getMethod("getViewRootImpl")
+                .invoke(activity.getWindow().getDecorView());
+        Object dispatcher = viewRoot.getClass().getMethod("getOnBackInvokedDispatcher").invoke(viewRoot);
+        java.lang.reflect.Field all = dispatcher.getClass().getDeclaredField("mAllCallbacks");
+        all.setAccessible(true);
+        return new java.util.HashMap<>((Map<OnBackInvokedCallback, Integer>) all.get(dispatcher));
+    }
+
+    /**
+     * The app's own back callback as registered with the window, or null when there is none. (The window may also
+     * hold framework callbacks, such as ViewRootImpl's compatibility callback that turns back into KEYCODE_BACK.)
+     */
+    private OnBackInvokedCallback appBackCallback() throws Exception {
+        OnBackInvokedCallback found = null;
+        for (Map.Entry<OnBackInvokedCallback, Integer> e : windowBackCallbacks().entrySet()) {
+            if (e.getKey().getClass().getName().startsWith(MainActivity.class.getName())) {
+                assertEquals(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, (int) e.getValue());
+                assertNull("more than one app callback", found);
+                found = e.getKey();
+            }
+        }
+        return found;
+    }
+
+    private boolean keepsScreenOn() {
+        return (activity.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
     }
 
     private Intent awaitStartedActivity() throws InterruptedException {
@@ -270,21 +312,111 @@ public class MainActivityTest {
 
     @Test
     public void systemBackOnAndroid15GoesThroughTheRegisteredCallback() throws Exception {
-        // Android 13+ invokes the top callback of the window's dispatcher (reached here through the hidden
-        // ViewRootImpl API, as the system does; the activity only exposes a forwarding proxy).
-        Object viewRoot = android.view.View.class.getMethod("getViewRootImpl")
-                .invoke(activity.getWindow().getDecorView());
-        Object dispatcher = viewRoot.getClass().getMethod("getOnBackInvokedDispatcher").invoke(viewRoot);
-        OnBackInvokedCallback top = (OnBackInvokedCallback) dispatcher.getClass().getMethod("getTopCallback")
-                .invoke(dispatcher);
-        assertNotNull(top);
-        top.onBackInvoked();
+        // Android 13+ invokes the app's OnBackInvokedCallback registered with the window's dispatcher.
+        OnBackInvokedCallback callback = appBackCallback();
+        assertNotNull(callback);
+        callback.onBackInvoked();
         assertEquals(Js.ASK_BACK, webView().getLastEvaluatedJavascript());
 
         // No handler in the page and no history: the task moves to the background, as Android 12+ does by default.
         shadowOf(activity).setIsTaskRoot(true);
         webView().getLastEvaluatedJavascriptCallback().onReceiveValue("-1");
         assertTrue(shadowOf(activity).isTaskMovedToBack());
+    }
+
+    @Test
+    public void setCanGoBackFalseHandsBackToTheSystemUntilThePageCanGoBackAgain() throws Exception {
+        assertNotNull(appBackCallback()); // the page has said nothing yet: it is asked on every back gesture
+
+        bridge().setCanGoBack(false); // home screen
+        shadowOf(Looper.getMainLooper()).idle();
+        // No app callback: the system handles back itself (to home, with its own animation).
+        assertNull(appBackCallback());
+
+        bridge().setCanGoBack(false); // repeated calls change nothing
+        bridge().setCanGoBack(true); // a pada or a sheet is open
+        bridge().setCanGoBack(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        OnBackInvokedCallback callback = appBackCallback();
+        assertNotNull(callback);
+        callback.onBackInvoked();
+        assertEquals(Js.ASK_BACK, webView().getLastEvaluatedJavascript());
+        webView().getLastEvaluatedJavascriptCallback().onReceiveValue("1");
+        assertFalse(shadowOf(activity).isTaskMovedToBack());
+        assertFalse(activity.isFinishing());
+    }
+
+    @Test
+    @Config(sdk = 36)
+    public void onAndroid16TheBackCallbackFollowsSetCanGoBack() throws Exception {
+        assertNotNull(appBackCallback());
+        bridge().setCanGoBack(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(appBackCallback());
+        bridge().setCanGoBack(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        appBackCallback().onBackInvoked();
+        assertEquals(Js.ASK_BACK, webView().getLastEvaluatedJavascript());
+    }
+
+    @Test
+    public void aNewDocumentIsAskedAgainUntilItCallsSetCanGoBack() {
+        bridge().setCanGoBack(false);
+        bridge().setKeepScreenOn(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(activity.isBackCallbackRegisteredForTest());
+        assertTrue(keepsScreenOn());
+
+        pageClient().onPageStarted(activity.webViewForTest(), Site.START_URL, null); // reload
+        assertTrue(activity.isBackCallbackRegisteredForTest()); // asked again until it says otherwise
+        assertFalse(keepsScreenOn());
+    }
+
+    @Test
+    @Config(sdk = 28)
+    public void setCanGoBackFalseBeforeAndroid13LeavesWithoutAskingThePage() {
+        bridge().setCanGoBack(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        activity.onBackPressed();
+        assertEquals(Js.ASK_BACK, webView().getLastEvaluatedJavascript());
+        webView().getLastEvaluatedJavascriptCallback().onReceiveValue("1");
+        assertFalse(activity.isFinishing());
+
+        bridge().setCanGoBack(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        String before = webView().getLastEvaluatedJavascript();
+        assertFalse(activity.isFinishing());
+        activity.onBackPressed();
+        assertTrue(activity.isFinishing()); // Activity.onBackPressed: the platform's default
+        assertEquals(before, webView().getLastEvaluatedJavascript()); // the page was not asked
+    }
+
+    @Test
+    public void keepScreenOnFollowsThePageAndOnlyWhileTheActivityIsInUse() {
+        assertFalse(keepsScreenOn()); // never asked: the device sleeps as usual
+
+        bridge().setKeepScreenOn(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(keepsScreenOn());
+
+        controller.pause().stop(); // the user switched away
+        assertFalse(keepsScreenOn());
+        controller.restart().resume(); // and came back to the same pada
+        assertTrue(keepsScreenOn());
+
+        bridge().setKeepScreenOn(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(keepsScreenOn());
+    }
+
+    @Test
+    public void keepScreenOnFromAnotherOriginIsIgnored() {
+        activity.webViewForTest().loadUrl("https://example.org/");
+        bridge().setKeepScreenOn(true);
+        bridge().setCanGoBack(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(keepsScreenOn());
+        assertTrue(activity.isBackCallbackRegisteredForTest());
     }
 
     @Test

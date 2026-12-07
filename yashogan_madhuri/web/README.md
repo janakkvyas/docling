@@ -98,8 +98,8 @@ all of them.
 
 ```bash
 npm install --prefix web/test --no-save acorn    # optional: enables the ES2017 syntax check
-node web/test/run.js            # everything, about 10 minutes; screenshots in web/test/screens/
-node web/test/run.js --quick    # without the Hindi/Hinglish sweeps and the screenshot gallery, about 1.5 minutes
+node web/test/run.js            # everything, about 2 minutes; screenshots in web/test/screens/
+node web/test/run.js --quick    # without the Hindi/Hinglish sweeps and the screenshot gallery, about 1 minute
 ```
 
 Uses the Playwright and Chromium already installed (`require('playwright')`). The report is written to
@@ -109,11 +109,17 @@ context with a mocked `AndroidBridge` and in a 1280×900 desktop context without
 error, page error, CSP violation or request that leaves the page. What it checks is listed at the top of
 `test/run.js` and printed line by line.
 
+Last run (2026-12-07, development data, 724 padas, desktop Chromium on the build machine): 189 checks passed.
+First contentful paint (the splash) 56–64 ms, first screen rendered from the data 112–116 ms, search keys loaded
+135 ms after navigation start; search 14 queries, matching ≤ 9.3 ms and matching plus rendering the first 50 rows
+5.6–6.1 ms median, 11.1 ms at most; every pada opened in 2.5 ms on average. A phone is several times slower.
+
 ## Known limits
 
 - Nothing has run on a real Android WebView here: the tests use desktop Chromium (with touch emulation). The CSS
   avoids features newer than Chrome 80 (no flex `gap`, `:is()`, `aspect-ratio`, `inset`), and the scripts parse as
   ES2017, but layout on an old WebView has not been seen.
+- The prose piece at the end of the book becomes about two dozen cards; sharing it as text is the sensible choice.
 - Through the bridge only one card is shared per tap; a pada split into several cards is shared card by card.
 - The Web Share API with files is not available in headless Chromium, so in the tests the browser path ends in a
   download; on Android browsers it would open the share sheet.

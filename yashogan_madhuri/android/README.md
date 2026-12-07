@@ -9,20 +9,24 @@ It has no INTERNET permission and no permissions at all.
 |---|---|
 | Application id | `in.pushti.yashoganmadhuri` (debug build: `in.pushti.yashoganmadhuri.debug`, installs side by side) |
 | Version | versionName `1.0.0`, versionCode `1` |
-| SDK | minSdk 24 (Android 7.0), targetSdk 35, compileSdk 35, build-tools 35.0.0 |
+| SDK | minSdk 24 (Android 7.0), targetSdk 36 (Android 16), compileSdk 36, build-tools 36.0.0 |
 | Language | Java 17 source, no Kotlin; dependencies `androidx.core:core:1.16.0` and `androidx.webkit:webkit:1.18.0` only |
 | Label | English "Vallabh Yashogan Madhuri" (default), Gujarati "શ્રી વલ્લભ યશોગાન માધુરી", Hindi "श्री वल्लभ यशोगान माधुरी" |
 
 ## Building
 
-Needs a JDK (17 or newer; built here with OpenJDK 21) and the Android SDK with `platforms;android-35` and
-`build-tools;35.0.0`. Point Gradle at the SDK with `sdk.dir=…` in `android/local.properties` (git-ignored) or the
+Needs a JDK (17 or newer; built here with OpenJDK 21) and the Android SDK with `platforms;android-36` and
+`build-tools;36.0.0` (`sdkmanager "platforms;android-36" "build-tools;36.0.0"`; behind an HTTP proxy add
+`--proxy=http --proxy_host=… --proxy_port=…`). Point Gradle at the SDK with `sdk.dir=…` in `android/local.properties` (git-ignored) or the
 `ANDROID_HOME` variable. Gradle itself comes through the wrapper (Gradle 8.14.3, distribution pinned by SHA-256).
 
 ```bash
-cd yashogan_madhuri/android
+cd yashogan_madhuri
+python3 tools/build_data.py                 # only after the data changed: data/book.json, web/data/book.js
+node web/build.js                           # web/data/keys.js, fonts, lib (idempotent; run it whenever the data changed)
+cd android
 ./gradlew assembleRelease assembleDebug     # the two APKs
-./gradlew testDebugUnitTest                 # Robolectric tests (25)
+./gradlew testDebugUnitTest                 # Robolectric tests (31)
 ./gradlew lintDebug lintRelease             # lint; aborts the build on any error
 ```
 
@@ -47,7 +51,8 @@ Gradle copies one directory into the APK's `assets/www/` on every build (task `b
 3. otherwise `android/testpage/`, the bridge test page, with a warning in the build log.
 
 The build log always says which one it took: `YashoganMadhuri: bundling the site from …`. Dot files, `*.md`,
-`*.map`, `node_modules/`, `test/` and `tests/` are left out; everything else is copied as is. **Rebuild the APK
+`*.map`, `node_modules/`, `test/`, `tests/` and the top-level `build.js` (web/'s Node build script) are left out;
+everything else is copied as is. **Rebuild the APK
 after every change to `web/`** — the APK holds a copy.
 
 The page is served from `https://appassets.androidplatform.net/www/index.html` by `WebViewAssetLoader`
@@ -91,6 +96,8 @@ AndroidBridge.saveImage(base64Png, fileName)             saves the image (see be
 AndroidBridge.copyText(text)                             clipboard
 AndroidBridge.appVersion()                               "1.0.0" (synchronous)
 AndroidBridge.setTheme("light" | "sepia" | "dark")       optional: tell the host the page theme changed
+AndroidBridge.setCanGoBack(boolean)                      optional: can the page still go back? (see Back)
+AndroidBridge.setKeepScreenOn(boolean)                   optional: keep the screen awake while reading
 ```
 
 - All calls except `appVersion()` return at once; the work happens in the background and the outcome is
@@ -117,20 +124,32 @@ AndroidBridge.setTheme("light" | "sepia" | "dark")       optional: tell the host
   needed; it appears in Gallery/Photos at once). Android 7–9 opens the system "Save as" dialog instead, so no
   storage permission is ever requested; the user picks the folder. That flow survives the app being killed while
   the dialog is open.
-- **Back**: on the system back gesture the host calls **`window.onAndroidBack()`**. Return `true` when the page
+- **Back**: while the page may still want it, on the system back gesture the host calls **`window.onAndroidBack()`**. Return `true` when the page
   handled it (closed a sheet, went up a level), `false` to leave the app. If the page defines no
   `onAndroidBack`, the host goes back in the WebView's history, and leaves when there is none. If the page has not
   answered a back press within 2 s, the next press leaves, so a hung page can never trap the user. "Leaving" is
   the platform's own behaviour: from Android 12 the app goes to the background (and keeps its place), below 12
   it closes.
+- **`setCanGoBack(false)`** (the page is on its home screen with nothing open) makes the host stop intercepting
+  back: on Android 13+ its `OnBackInvokedCallback` is unregistered, so the system handles the gesture itself with its
+  own predictive back-to-home animation; on Android 7–12 `onBackPressed` falls through to `Activity.onBackPressed()`.
+  `setCanGoBack(true)` registers the callback again. Until the page calls it, and again from every newly loaded
+  document (reload, renderer restart), the host behaves as above and asks the page on every back gesture. Repeated
+  calls with the same value change nothing.
+- **`setKeepScreenOn(true)`** sets `FLAG_KEEP_SCREEN_ON` on the window; `false` clears it. The flag is also cleared
+  whenever the activity stops (another app, home screen, screen off) and set again when the user comes back, as long
+  as the page's last request was `true`; a newly loaded document starts with it off. A page that never calls it
+  leaves the screen timeout alone.
 - **Theme and bars**: the status bar and navigation bar take the page's own background colour at its top and
   bottom edge (sampled after each page load and after `setTheme`), with dark or light icons to match. Below
   Android 8, where navigation bar icons are always white, a light page gets a black navigation bar instead.
   The page should call `AndroidBridge.setTheme(...)` whenever it changes theme. The WebView's own algorithmic
   darkening is switched off; the page's `prefers-color-scheme` follows the system's dark mode.
 
-Recommended in `web/`: define `window.onAndroidBack` and `window.onAndroidResult`, call `setTheme` on load and on
-every theme change, and give the top and bottom of the page an opaque background.
+Recommended in `web/` (and done by the real app, `web/js/app.js`): define `window.onAndroidBack` and
+`window.onAndroidResult`, call `setTheme` on load and on every theme change, `setCanGoBack` after every screen and
+sheet change, `setKeepScreenOn` when a pada opens or closes, and give the top and bottom of the page an opaque
+background. Optional methods are called only after a `typeof AndroidBridge.x === "function"` check.
 
 ## Behaviour summary
 
@@ -140,7 +159,7 @@ every theme change, and give the top and bottom of the page an opaque background
 - **Links**: links inside the bundled site navigate normally. A tapped `http(s)` link to anywhere else opens in
   the browser and a `mailto:` link in the mail app; navigations the page starts without a tap, and every other
   scheme (`file:`, `content:`, `intent:`, `market:` …), are ignored.
-- **Edge to edge**: the app draws behind transparent system bars (required for targetSdk 35 on Android 15) and
+- **Edge to edge**: the app draws behind transparent system bars (enforced from targetSdk 35, no opt-out at 36) and
   pads the WebView by the bars, the display cutout and the on-screen keyboard, so nothing is hidden under them.
 - **Rotation and other configuration changes** are handled without recreating the activity, so the page is not
   reloaded and keeps its scroll position and state. If Android does recreate the activity (after the process was
@@ -186,37 +205,73 @@ keytool -genkeypair -keystore my-release-key.jks -storetype PKCS12 -alias mykey 
 Without any properties file the release APK is built unsigned (with a warning), for signing elsewhere with
 `apksigner sign`. An APK signed with a different key cannot update an installed copy signed with this one.
 
-## What was verified (2026-12-06, without a device)
+## Target SDK 36
+
+Google Play requires targetSdk 36 for new apps and updates (research §5.2), so the app targets and compiles
+against Android 16 (API 36). The Android 16 list of behaviour changes for apps targeting 36
+(developer.android.com/about/versions/16/behavior-changes-16) was checked item by item against the host:
+
+| Change at targetSdk 36 | Effect on this app |
+|---|---|
+| Edge-to-edge opt-out (`windowOptOutEdgeToEdgeEnforcement`) disabled | none: the app never opted out; it already draws edge to edge and insets the WebView itself |
+| Predictive back: system animations on by default; `onBackPressed` no longer called, `KEYCODE_BACK` not dispatched | none: the manifest already opts in (`enableOnBackInvokedCallback="true"`) and Android 13+ back already goes through `OnBackInvokedCallback`; `onBackPressed` is only for Android 7–12. Wanted side effect: at the home screen (`setCanGoBack(false)`) the system's back-to-home animation plays |
+| `elegantTextHeight` ignored | none for the page (WebView text); the only native text, the "WebView unavailable" message, already used the elegant default at 35 |
+| `scheduleAtFixedRate` catch-up | not used |
+| Orientation, resizability and aspect-ratio limits ignored on screens ≥ 600 dp | none: the app sets none, and handles rotation and resizing in place |
+| Health permissions, Bluetooth bond intents, MediaStore `getVersion`, Safer Intents (opt-in), local-network permission (opt-in), app-owned photos | not used (no permissions at all, no INTERNET) |
+
+Lint, the build and all tests are clean at 36, and the Back tests also run on Android 16 under Robolectric.
+
+## What was verified (2026-12-07, without a device)
 
 There is no emulator in the build environment, so the checks below are on the build outputs and on the real
-Android framework classes under Robolectric (Android 15, plus Android 9 where behaviour differs).
+Android framework classes under Robolectric (Android 15, plus Android 9 and Android 16 where behaviour differs).
 
 - `./gradlew clean assembleDebug assembleRelease lintDebug lintRelease testDebugUnitTest testReleaseUnitTest`:
-  BUILD SUCCESSFUL; 25 tests in each variant, 0 failures; lint 0 errors and 0 warnings in both variants.
+  BUILD SUCCESSFUL; 31 tests in each variant, 0 failures; lint "No issues found" in both variants. The build log
+  says `bundling the site from …/yashogan_madhuri/web`.
 - `apksigner verify --print-certs` on the release APK: verifies; v1 false, v2 true, v3 true; one signer, the
-  certificate above, RSA 4096.
+  certificate above, RSA 4096. The debug APK verifies with the local debug key.
 - `aapt2 dump badging`: package `in.pushti.yashoganmadhuri`, versionCode 1, versionName 1.0.0, minSdkVersion 24,
-  targetSdkVersion 35, compileSdkVersion 35, labels in English, Gujarati and Hindi, an icon for every density and
-  the adaptive icon. `aapt2 dump permissions`: no permissions in the release or debug APK.
-- Release APK about 0.3 MB (classes.dex ≈ 130 KB; the rest is the bundled site, icons and resources); debug APK
-  about 2.6 MB. `dexdump` shows every `@JavascriptInterface` method kept, with its annotation, on the class
-  registered as `AndroidBridge` after R8.
+  targetSdkVersion 36, compileSdkVersion 36, labels in English, Gujarati and Hindi. `aapt2 dump permissions`: no
+  permissions in the release or debug APK.
+- Release APK 1.0 MB (1 024 217 bytes; classes.dex 133 KB; `assets/www/` 2.55 MB uncompressed, of which
+  `data/book.js` 1.0 MB compresses to 0.2 MB); debug APK 3.4 MB. `dexdump` shows every `@JavascriptInterface`
+  method, `setCanGoBack` and `setKeepScreenOn` included, kept by name on the class registered as `AndroidBridge`
+  after R8.
+- `assets/www/` in the release APK holds exactly 19 files: `index.html`, `css/app.css`, `js/` (app, boot, card,
+  i18n, lines, search), `lib/translit.js`, `data/book.js`, `data/keys.js`, the six Noto Serif fonts with `OFL.txt`,
+  and `icons/icon.svg`; their checksums equal `web/`'s. No tests, screenshots, markdown, source maps or build
+  script.
+- **The APK's own site was tested**: `assets/www/` was extracted from the release APK into a scratch directory, with
+  `web/test/run.js` and `data/book.json` placed next to it as in the repository, and the full web suite
+  (`node web/test/run.js`) ran against that copy, from `file://` and from a local static server, phone context with
+  the mocked bridge and desktop context without it: 189 passed, 0 failed.
 - The tests (`app/src/test/`) check real behaviour: the site loads from the virtual origin and every other
   request gets a 404; non-site navigation is blocked and only tapped http(s)/mailto links go out; `shareImage`
   goes through the real FileProvider and the content URI reads back byte for byte, with the read grant and
   ClipData set on both the share intent and the chooser; invalid images are refused with a message; `shareText`
-  and `copyText`; bridge calls from another origin are dropped; the Android 9 save dialog survives process death;
-  back asks the page on Android 9 (`onBackPressed`) and on Android 15 (through the registered
-  OnBackInvokedCallback), follows the WebView history when the page has no handler, and leaves after the timeout;
-  recreation restores the `#route` and rejects a forged saved URL; bar colours follow the page theme; base64
-  payloads of 6 MB decode exactly in every accepted form, corrupt ones fail without leaving a file; file names
-  cannot escape the share directory and keep Gujarati and Devanagari letters.
-- A deliberate break (the FileProvider path changed) made the share test fail, so the test does catch it.
+  and `copyText`; bridge calls from another origin are dropped (also `setCanGoBack`/`setKeepScreenOn`); the
+  Android 9 save dialog survives process death; back asks the page on Android 9 (`onBackPressed`) and on Android
+  15 and 16 through the `OnBackInvokedCallback` registered with the window; `setCanGoBack(false)` removes that
+  callback (and on Android 9 leaves through `Activity.onBackPressed` without asking the page), `true` restores it,
+  and a reload starts asking again; `setKeepScreenOn` sets and clears `FLAG_KEEP_SCREEN_ON`, which is also
+  cleared when the activity stops and restored when it restarts; back follows the WebView history when the page
+  has no handler and leaves after the timeout; recreation restores the `#route` and rejects a forged saved URL;
+  bar colours follow the page theme; base64 payloads of 6 MB decode exactly in every accepted form, corrupt ones
+  fail without leaving a file; file names cannot escape the share directory and keep Gujarati and Devanagari
+  letters.
+- Robolectric does not carry the manifest's `enableOnBackInvokedCallback="true"` into `ApplicationInfo`, so on
+  Android 13+ it used to drop the app's callback and route back through `KEYCODE_BACK` instead; the tests now set
+  the flag as the platform's package parser does, so they exercise the real Android 13+ path. Deliberate breaks
+  (callback always registered; keep-screen-on flag never set; the FileProvider path changed) make the tests fail.
 
 ## First run on a phone: checklist for the owner
 
-Install `dist/YashoganMadhuri-1.0.0-release.apk` (allow "install unknown apps" for the file manager or browser
-used). Ideally on two phones: one with Android 10 or newer and, if available, one with Android 7, 8 or 9.
+Install `dist/YashoganMadhuri-1.0.0-release.apk` (1.0 MB; allow "install unknown apps" for the file manager or browser
+used). Ideally on two phones: one with Android 13 or newer (Android 16 if possible) and, if available, one with Android
+7, 8 or 9. Before installing over an earlier test build, uninstall the old one only if it was signed with a different
+key (the debug build installs side by side under its own id).
 
 1. The icon is the gold lotus on maroon, not cut off, in the launcher and in Settings › Apps; with Android 13+
    "themed icons" on, the monochrome lotus appears.
@@ -241,6 +296,15 @@ used). Ideally on two phones: one with Android 10 or newer and, if available, on
     own control.
 14. Any link to a website (for example on the About screen) opens in the browser, not inside the app.
 
+15. **Back at the home screen** (Android 13+ with gesture navigation): start a back swipe slowly at the home
+    screen: the system's back-to-home preview (the app shrinking towards the launcher) appears. Inside a pada or
+    with a sheet open there is no such preview and back stays inside the app. On Android 16 this preview is on by
+    default; on 13–15 it may need "Predictive back animations" in Developer options.
+16. **Keep screen on**: turn the reader's keep-screen-on setting on, open a long pada and leave the phone untouched
+    past its screen timeout: the screen stays on. Go back to the list (or switch the setting off): the screen
+    times out normally again. Press Home while a pada is open: the phone sleeps as usual.
+17. On a tablet or a foldable, if available: the app fills the window in both orientations and in split screen.
+
 Report anything that fails with the phone model and Android version.
 
 ## Files
@@ -252,7 +316,7 @@ android/
   app/proguard-rules.pro         keeps the @JavascriptInterface methods
   app/src/main/AndroidManifest.xml
   app/src/main/java/in/pushti/yashoganmadhuri/
-    MainActivity.java            the activity: WebView, back, bars, share/save/copy, lifecycle
+    MainActivity.java            the activity: WebView, back, keep-screen-on, bars, share/save/copy, lifecycle
     WebAppBridge.java            window.AndroidBridge (argument checks; work posted to the UI thread)
     PageClient.java              WebViewClient: asset loader, 404 for everything else, link policy
     Site.java, SiteAssets.java   the virtual origin and the assets/www/ path handler

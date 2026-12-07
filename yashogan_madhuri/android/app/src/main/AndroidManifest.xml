@@ -25,7 +25,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Yashogan"
-        tools:targetApi="35">
+        tools:targetApi="36">
 
         <!-- Nothing is loaded from the web: no Safe Browsing lookups, no WebView usage metrics. -->
         <meta-data

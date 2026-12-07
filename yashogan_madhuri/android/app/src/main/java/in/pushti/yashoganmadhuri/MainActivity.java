@@ -22,6 +22,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -86,6 +87,13 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
     private File pendingSave;
     @Nullable
     private Object backInvokedCallback;
+    private boolean backCallbackRegistered;
+    /** What the page last said through setCanGoBack; null while it has said nothing (then it is always asked). */
+    @Nullable
+    private Boolean pageCanGoBack;
+    /** What the page last asked through setKeepScreenOn; applied to the window only while the activity is started. */
+    private boolean keepScreenOnRequested;
+    private boolean started;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -155,6 +163,7 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
         webView = view;
         bridge = newBridge;
         lastSiteUrl = url;
+        resetPageRequests();
         view.loadUrl(url);
     }
 
@@ -182,6 +191,22 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
             root.removeView(view);
             view.destroy();
         }
+        applyKeepScreenOn();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        applyKeepScreenOn();
+    }
+
+    @Override
+    protected void onStop() {
+        // Off the screen the app is not being read: let the device sleep. Coming back re-applies the page's request.
+        started = false;
+        applyKeepScreenOn();
+        super.onStop();
     }
 
     @Override
@@ -219,8 +244,9 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
 
     @Override
     protected void onDestroy() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallbackRegistered) {
             Api33.unregister(this, backInvokedCallback);
+            backCallbackRegistered = false;
         }
         ui.removeCallbacksAndMessages(null);
         discardWebView();
@@ -234,7 +260,43 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
 
     private void registerBackCallback() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            backInvokedCallback = Api33.register(this, this::onSystemBack);
+            backInvokedCallback = Api33.create(this::onSystemBack);
+        }
+        updateBackCallback();
+    }
+
+    /**
+     * Android 13+: the host's back callback is registered only while the page may still want the gesture. Once the
+     * page has said it cannot go back (its home screen), no app callback is registered, so the system handles back
+     * itself, with its own back-to-home animation (predictive back).
+     */
+    private void updateBackCallback() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backInvokedCallback == null || isDestroyed()) {
+            return;
+        }
+        boolean wanted = !Boolean.FALSE.equals(pageCanGoBack);
+        if (wanted && !backCallbackRegistered) {
+            Api33.register(this, backInvokedCallback);
+        } else if (!wanted && backCallbackRegistered) {
+            Api33.unregister(this, backInvokedCallback);
+        }
+        backCallbackRegistered = wanted;
+    }
+
+    /** A new document (or a new WebView) has not told the host anything yet. */
+    private void resetPageRequests() {
+        backAskedAt = 0;
+        pageCanGoBack = null;
+        updateBackCallback();
+        keepScreenOnRequested = false;
+        applyKeepScreenOn();
+    }
+
+    private void applyKeepScreenOn() {
+        if (keepScreenOnRequested && started && webView != null) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
     }
 
@@ -248,6 +310,10 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
     @SuppressWarnings("deprecation")
     @SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
+        if (Boolean.FALSE.equals(pageCanGoBack)) {
+            super.onBackPressed(); // the page is on its home screen: the platform's own behaviour
+            return;
+        }
         onSystemBack();
     }
 
@@ -301,11 +367,14 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private static final class Api33 {
-        static Object register(Activity activity, Runnable onBack) {
+        static Object create(Runnable onBack) {
             OnBackInvokedCallback callback = onBack::run;
-            activity.getOnBackInvokedDispatcher()
-                    .registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
             return callback;
+        }
+
+        static void register(Activity activity, Object callback) {
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) callback);
         }
 
         static void unregister(Activity activity, Object callback) {
@@ -316,6 +385,11 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
     // ----------------------------------------------------------------------------------------------------------
     // PageClient.Host
     // ----------------------------------------------------------------------------------------------------------
+
+    @Override
+    public void onSitePageStarted(@NonNull String url) {
+        resetPageRequests();
+    }
 
     @Override
     public void onSitePageFinished(@NonNull String url) {
@@ -414,6 +488,18 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
         pageTheme = theme;
         sampleBarColors(0);
         sampleBarColors(400); // again after a CSS colour transition, if the page animates the change
+    }
+
+    @Override
+    public void setPageCanGoBack(boolean canGoBack) {
+        pageCanGoBack = canGoBack;
+        updateBackCallback();
+    }
+
+    @Override
+    public void setPageKeepsScreenOn(boolean keepOn) {
+        keepScreenOnRequested = keepOn;
+        applyKeepScreenOn();
     }
 
     @Override
@@ -618,6 +704,11 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
         } catch (RejectedExecutionException e) {
             Log.w(TAG, "Activity is closing; background work dropped");
         }
+    }
+
+    @VisibleForTesting
+    boolean isBackCallbackRegisteredForTest() {
+        return backCallbackRegistered;
     }
 
     @VisibleForTesting

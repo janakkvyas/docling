@@ -12,7 +12,8 @@ import java.util.function.Consumer;
 
 /**
  * {@code window.AndroidBridge}: the page's way to the share sheet, the gallery and the clipboard (DESIGN.md,
- * contract 3), plus {@code setTheme} for the bar colours.
+ * contract 3), plus the optional {@code setTheme} (bar colours), {@code setCanGoBack} (system back) and
+ * {@code setKeepScreenOn}.
  *
  * <p>Threading: WebView calls these methods on its "JavaBridge" thread while the page's JavaScript waits for the
  * return. Each method therefore only checks its arguments and posts the work to the UI thread; images are then
@@ -55,6 +56,10 @@ final class WebAppBridge {
         void copyText(@NonNull String text);
 
         void setPageTheme(@NonNull String theme);
+
+        void setPageCanGoBack(boolean canGoBack);
+
+        void setPageKeepsScreenOn(boolean keepOn);
 
         void reportResult(@NonNull String action, boolean ok, @NonNull String message);
     }
@@ -161,6 +166,22 @@ final class WebAppBridge {
         if (SystemBars.isTheme(theme)) {
             post(t -> t.setPageTheme(theme));
         }
+    }
+
+    /**
+     * Optional: whether the page can still go back (a sheet is open, or it is not on its home screen). While it
+     * says false, the host does not intercept the system back gesture, so Android's own back behaviour and
+     * animation take the user out of the app. A page that never calls this is asked on every back gesture.
+     */
+    @JavascriptInterface
+    public void setCanGoBack(boolean canGoBack) {
+        post(t -> t.setPageCanGoBack(canGoBack));
+    }
+
+    /** Optional: keep the screen awake (while a pada is open and the reader asked for it) or let it sleep again. */
+    @JavascriptInterface
+    public void setKeepScreenOn(boolean keepOn) {
+        post(t -> t.setPageKeepsScreenOn(keepOn));
     }
 
     @NonNull

@@ -60,13 +60,15 @@ Serif, regular and bold. The build checks for all of these first and says what i
 
 A5 (148 × 210 mm), margins 16 / 15 / 17 / 15 mm (top, outer, bottom, inner): wide enough for a bound copy, narrow
 enough for a phone. Noto Serif Gujarati 12 pt, Noto Serif Devanagari 11.8 pt, Noto Serif 11 pt, line height 1.6.
-Verse is set flush left, never justified; a stanza is never split; a printed continuation line is indented 2 em;
+Verse is set flush left, never justified; a stanza of up to ten lines is never split; a printed continuation line is indented 2 em;
 a line too long for the measure turns over with a deeper hanging indent (3.5 em, 5.5 em under an indented line),
 so it cannot be mistaken for a printed indent; a daṇḍa or verse number is bound to the word before it. Padas of up
 to three couplets are never split; a longer pada may break only between stanzas, with at least two stanzas on
 each side; the heading, its label, any centred lines and the first stanza or paragraph form one block that never
-splits, so a heading never ends a page. Prose is justified with a first-line indent. Running heads give the
-section (the book title in the front matter); folios use the script's own digits (`counter(page, gujarati)`,
+splits, so a heading never ends a page; a first stanza of more than ten lines stays out of that block and may
+break after its second line (as any long stanza may, but never before its last line or before an indented line),
+so that it does not push a whole page of text ahead and leave a page two-thirds empty. Prose is justified with
+a first-line indent. Running heads give the section (the book title in the front matter); folios use the script's own digits (`counter(page, gujarati)`,
 `devanagari`), and so do the contents and the indexes. Each pada heading shows, small at the right, the page of
 the printed book on which it begins (મૂળ પૃ. / मूल पृ. / orig. p.). In the PDF, page numbers and first lines in
 the contents and indexes are links.

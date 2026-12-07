@@ -45,8 +45,9 @@ abstract class BundleWebAssets extends DefaultTask {
         fs.sync {
             from(webDir)
             into(target)
-            // Working files that must not ship: dot files, notes, source maps, tests, node modules.
-            exclude '**/.*', '**/*.md', '**/*.map', '**/node_modules/**', '**/test/**', '**/tests/**'
+            // Working files that must not ship: dot files, notes, source maps, tests, node modules, and web/'s
+            // Node build script (build.js at the top of the site; the page never loads it).
+            exclude '**/.*', '**/*.md', '**/*.map', '**/node_modules/**', '**/test/**', '**/tests/**', 'build.js'
         }
         if (!new File(target, 'index.html').isFile()) {
             throw new GradleException("The bundled site has no index.html: ${target}")
@@ -65,13 +66,13 @@ boolean hasReleaseKey = keystoreProps.getProperty('storeFile') != null
 
 android {
     namespace = 'in.pushti.yashoganmadhuri'
-    compileSdk = 35
-    buildToolsVersion = '35.0.0'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
 
     defaultConfig {
         applicationId = 'in.pushti.yashoganmadhuri'
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = '1.0.0'
     }
@@ -150,8 +151,8 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = true
-        // The SDK levels and library versions are pinned on purpose (targetSdk 35 by requirement; androidx.core
-        // 1.16 is the last release that compiles against API 35), so the "newer version available" checks are noise.
+        // The SDK levels and library versions are pinned on purpose (targetSdk 36, what Google Play requires for new
+        // releases; androidx.core 1.16 and webkit 1.18 are known-good), so the "newer version available" checks are noise.
         disable += ['OldTargetApi', 'GradleDependency', 'AndroidGradlePluginVersion', 'NewerVersionAvailable']
     }
 }

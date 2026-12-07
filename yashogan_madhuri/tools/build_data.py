@@ -27,8 +27,10 @@ PREFACE_PAGE = 4
 HEADING = re.compile(r"^પદ\s*[-–—]?\s*([૦-૯]+)\s*(?:\(\s*([અબકડ])\s*\))?\s*(.*)$")
 RAGA = re.compile(r"રાગ\s*[:\-–]?\s*(.+)$")
 RAGA_LINE = re.compile(r"^\(?\s*રાગ\s*[:\-–]?\s*([^()]+?)\s*\)?$")
+REFRAIN_CUE = re.compile(r"(?:\.{3,}|…)\s*$")
+RAGA_NOTE = re.compile(r"^રાગ\s*:")
 STANZA_END = re.compile(r"॥\s*[૦-૯]*\s*॥?\s*$")
-NUMBERED_END = re.compile(r"॥\s*[૦-૯]+\s*॥\s*$")
+NUMBERED_END = re.compile(r"॥\s*[૦-૯]+\s*[॥।]\s*$")
 TRAILING = re.compile(r"[\s।॥૦-૯,;:.!?'\"“”‘’\-–]+$")
 
 META = {
@@ -61,7 +63,10 @@ class Pad:
                 return TRAILING.sub("", block["l"][0][0])
         for block in self.body:
             if block["k"] in ("p", "c"):
-                return TRAILING.sub("", block["t"])[:80]
+                text = TRAILING.sub("", block["t"])
+                if len(text) > 80:
+                    text = text[:text.rfind(" ", 0, 81)]  # a prose pada: its opening words, cut between words
+                return text
         return ""
 
     def as_dict(self, groups: dict[str, str]) -> dict:
@@ -89,8 +94,17 @@ class Builder:
         self.kind = None
 
     def page_break(self) -> None:
-        """A stanza that ended with a double daṇḍa does not run on over the page."""
-        if self.kind == "v" and STANZA_END.search(self.blocks[-1]["l"][-1][0]):
+        """A stanza that ended with a double daṇḍa, or with the refrain that ends the pada's earlier stanzas
+        (…–શ્રીમદ્, …રે લોલ), does not run on over the page."""
+        if self.kind != "v":
+            return
+        last = self.blocks[-1]["l"][-1][0]
+        if STANZA_END.search(last):
+            self.close()
+            return
+        tail = letters_only(last)[-8:]
+        earlier = [b["l"][-1][0] for b in self.blocks[:-1] if b["k"] == "v"]
+        if len(tail) == 8 and any(letters_only(end).endswith(tail) for end in earlier):
             self.close()
 
     def verse(self, text: str, indent: int, page: int) -> None:
@@ -127,24 +141,49 @@ class Builder:
             self.verse(line, 0, page)
 
 
+def split_numbered(lines: list, refrains: set[str] = frozenset()) -> list[list]:
+    """Cut a run of verse lines into stanzas at the verse numbers (॥૧॥, also the misprint ॥૧।).
+
+    A stanza ends with its numbered line and the indented lines printed under it (a refrain such as "મૈં તો…");
+    the next line at the margin starts the next stanza. An indented refrain cue ending in dots ("> સખી ચાલોને
+    ભાવથી......", the unnumbered ભાવાનુપદ in pada 711) ends a stanza in the same way, and so does an indented line
+    that ends like the last lines of at least two stanzas the print sets apart by gaps (the refrain "> …જડે રે લોલ"
+    of pada 659, whose first page has no gaps).
+    """
+    pieces: list[list] = [[]]
+    numbered = False
+    for line in lines:
+        if numbered and line[1] == 0:
+            pieces.append([])
+            numbered = False
+        pieces[-1].append(line)
+        if NUMBERED_END.search(line[0]) or (line[1] == 1 and (REFRAIN_CUE.search(line[0])
+                                                              or letters_only(line[0])[-8:] in refrains)):
+            numbered = True
+    return pieces
+
+
 def split_unbroken(blocks: list[dict]) -> list[dict]:
-    """A pada printed without gaps is one long block: split it after every numbered double daṇḍa."""
-    verse = [b for b in blocks if b["k"] == "v"]
-    if len(verse) != 1 or len(verse[0]["l"]) <= 4:
-        return blocks
+    """Split verse blocks that the print set without gaps, where only the verse numbers mark the stanzas.
+
+    The print separates stanzas by a gap on some pages and only by their numbers on others, sometimes within one
+    pada (a gap after the first stanza, none after the rest; or no gaps on one page and gaps on the next). A block
+    that holds more than one numbered stanza is therefore cut after each number. Where the numbered units are
+    single lines (dohā and chaupāī numbered line by line) the block stays whole, as printed.
+    """
+    ends = [letters_only(b["l"][-1][0])[-8:] for b in blocks if b["k"] == "v"]
+    refrains = {end for end in ends if len(end) == 8 and ends.count(end) >= 2}
     out: list[dict] = []
     for block in blocks:
         if block["k"] != "v":
             out.append(block)
             continue
-        current: list = []
-        for line in block["l"]:
-            current.append(line)
-            if NUMBERED_END.search(line[0]):
-                out.append({"k": "v", "l": current})
-                current = []
-        if current:
-            out.append({"k": "v", "l": current})
+        pieces = split_numbered(block["l"], refrains)
+        single = sum(1 for piece in pieces if len(piece) == 1)
+        if len(pieces) < 2 or single * 2 > len(pieces):
+            out.append(block)
+            continue
+        out.extend({"k": "v", "l": piece} for piece in pieces)
     return out
 
 
@@ -207,6 +246,44 @@ def page_lines(path: Path) -> list[str]:
     return lines
 
 
+def section_heading_lines(pages_dir: Path, section_of: dict[str, int], index_titles: list[str]) -> set:
+    """The ## lines of the body that open a section, as (pdf page, line number in page_lines).
+
+    A ## line opens a section when its words are those of a section title of the printed index, or when it is the
+    first ## line after a pada and the next pada belongs to another section of the index than the previous one (the
+    body prints a shorter heading than the index, e.g. માહાત્મ્યના પદો over the section that the index calls
+    શ્રી ગુંસાઈજીના સેવક શ્રી ગોવિંદજી કૃત · સર્વોત્તમસ્તોત્રનાં નામ–માહાત્મ્યનાં પદો).
+    Other ## lines are display headings: the label of the next pada, or a centred line inside the current one.
+    """
+    found: set = set()
+    waiting: list = []  # ## lines since the last pada heading: [where, matches an index title, text follows it]
+    previous = None
+    for page in BODY_PAGES:
+        path = page_path(pages_dir, page)
+        if not path.exists():
+            continue
+        for at, line in enumerate(page_lines(path)):
+            if line.startswith("## "):
+                title = line[3:].strip(" ★*")
+                fuzzy = any(difflib.SequenceMatcher(a=letters_only(title), b=known).ratio() >= 0.8
+                            for known in index_titles)
+                waiting.append([(page, at), fuzzy, False])
+            elif line and not line.startswith(("### ", "= ")):
+                for entry in waiting:
+                    entry[2] = True  # text of a pada follows this ## line: it heads that text, not a section
+            elif line.startswith("### "):
+                match = HEADING.match(re.sub(r"\s+", " ", line[4:].replace(UNCERTAIN, "")).strip())
+                pad_id = f"{to_int(match.group(1))}{SUB.get(match.group(2) or '', '')}" if match else None
+                changes = previous is not None and section_of.get(pad_id) not in (None, section_of.get(previous))
+                if changes and waiting and not any(fuzzy for _, fuzzy, _ in waiting) and not waiting[0][2]:
+                    found.add(waiting[0][0])
+                found.update(where for where, fuzzy, _ in waiting if fuzzy)
+                waiting = []
+                previous = pad_id
+    found.update(where for where, fuzzy, _ in waiting if fuzzy)
+    return found
+
+
 def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
     """Read the body pages into padas; sections come from the printed index when it is there."""
     indexed = index_sections(pages_dir)
@@ -214,6 +291,9 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
     index_titles = [letters_only(part) for section in indexed for part in section["title"].split(" · ")]
     sections: list[dict] = indexed or []
     from_body = not indexed
+    opens_section = section_heading_lines(pages_dir, section_of, index_titles)
+    groups_path = ROOT / "data" / "raga_groups.json"
+    groups = json.loads(groups_path.read_text(encoding="utf-8")) if groups_path.exists() else {}
     pads: list[Pad] = []
     warnings: list[str] = []
     builder = Builder()
@@ -231,21 +311,34 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             if pending_note:
                 current.body.append({"k": "n", "t": pending_note})
                 pending_note = ""
-            opening = current.body[0] if current.body else None
+            # the opening verse block, after any centred lines printed under the heading
+            at = next((n for n, block in enumerate(current.body) if block["k"] != "c"), len(current.body))
+            opening = current.body[at] if at < len(current.body) and current.body[at]["k"] == "v" else None
+            if opening and RAGA_NOTE.match(opening["l"][0][0]):
+                # a rāga and tāla note printed at the margin above the first verse line (pada 433)
+                note = opening["l"].pop(0)[0]
+                if not opening["l"]:
+                    current.body.pop(at)
+                current.body.insert(at, {"k": "c", "t": note})
+                at += 1
+                opening = current.body[at] if at < len(current.body) and current.body[at]["k"] == "v" else None
             wanted = letters_only(INDEX_TEXT.get(current.id, ""))
-            if wanted and opening and opening["k"] == "v":
+            if wanted and opening:
                 flat = [line for block in current.body if block["k"] == "v" for line in block["l"]]
                 if len(flat) >= 2 and not letters_only(flat[0][0]).startswith(wanted[:12]) \
                         and letters_only(flat[1][0]).startswith(wanted[:12]) and "।" not in flat[0][0]:
                     subtitle = opening["l"].pop(0)[0]  # a subtitle set like a verse line; the index starts at the next line
                     if not opening["l"]:
-                        current.body.pop(0)
-                    current.body.insert(0, {"k": "c", "t": subtitle})
-            first = current.body[0] if current.body else None
-            if not current.raga and first and first["k"] == "c":
-                under = RAGA_LINE.match(first["t"])
-                if under:
-                    current.raga = under.group(1).strip()  # the rāga stands on its own line under the heading
+                        current.body.pop(at)
+                    current.body.insert(at, {"k": "c", "t": subtitle})
+            if not current.raga:
+                for block in current.body:
+                    if block["k"] != "c":
+                        break
+                    under = RAGA_LINE.match(block["t"])
+                    if under:
+                        current.raga = under.group(1).strip()  # the rāga stands on its own line under the heading
+                        break
             pads.append(current)
         builder.blocks = []
         builder.close()
@@ -260,7 +353,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             raise SystemExit(f"missing page file {path}")
         printed = page - 27
         builder.page_break()
-        for line in page_lines(path):
+        for at, line in enumerate(page_lines(path)):
             if pending_label and current is not None and line and not line.startswith(("### ", "## ")):
                 builder.single("c", pending_label, printed)  # text follows: the heading belongs to this pada
                 pending_label = ""
@@ -269,8 +362,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                 if from_body:
                     finish()
                     sections.append({"id": len(sections) + 1, "title": title, "pads": [], "listed": []})
-                elif not any(difflib.SequenceMatcher(a=letters_only(title), b=known).ratio() >= 0.8
-                             for known in index_titles):
+                elif (page, at) not in opens_section:
                     pending_label = title  # a display heading: over the next pada, or inside this one
                     continue
                 finish()
@@ -286,7 +378,12 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                     pending_label = heading
                     continue
                 number, sub, rest = match.group(1), match.group(2) or "", match.group(3).strip()
-                raga = RAGA.search(rest)
+                raga_match = RAGA.search(rest)
+                raga, title = (raga_match.group(1).strip(), "") if raga_match else ("", rest)
+                if not raga_match and rest in groups:
+                    raga, title = rest, ""  # a rāga printed without the word રાગ (પદ-૧૭૯ દેવગંધાર)
+                elif rest == "રાગ":
+                    title = ""  # the word રાગ printed with no name after it
                 pad_id = f"{to_int(number)}{SUB.get(sub, '')}"
                 note = ""
                 if not sub and pad_id in used and str(last_number + 1) not in used:
@@ -311,8 +408,7 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
                         warnings.append(f"p-{page:03d}: pada {pad_id} is not in the index; kept in section {section_id}")
                 last_section = section_id
                 current = Pad(id=pad_id, no=number + (f" ({sub})" if sub else ""), section=section_id, heading=heading,
-                              raga=raga.group(1).strip() if raga else "", page=printed, label=pending_label,
-                              title="" if raga else rest)
+                              raga=raga, page=printed, label=pending_label, title=title)
                 pending_label = ""
                 pending_note = note
                 builder.where = f"pada {current.id}"
@@ -346,8 +442,6 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
         front.append({"title": title or "પ્રાક્કથન", "body": fb.blocks})
         builder.uncertain.extend(fb.uncertain)
 
-    groups_path = ROOT / "data" / "raga_groups.json"
-    groups = json.loads(groups_path.read_text(encoding="utf-8")) if groups_path.exists() else {}
     book = {"meta": {**META, "padCount": len(pads)},
             "sections": [{"id": s["id"], "title": s["title"], "pads": s["pads"]} for s in sections],
             "pads": [pad.as_dict(groups) for pad in pads], "front": front}

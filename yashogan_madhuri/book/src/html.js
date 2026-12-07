@@ -171,6 +171,10 @@ function padaWeight(ed, p, label) {
 }
 const KEEP_WHOLE = 10; // body lines: padas of up to three couplets are never split
 const OPENING_MAX = 22; // body lines: the unsplittable opening of a pada is at most most of a page
+const LONG_STANZA = 10; // lines: a stanza longer than this may break across pages
+function isLongStanza(b) {
+  return !!b && Array.isArray(b.l) && b.l.filter((l) => Array.isArray(l) && squash(clean(l[0]))).length > LONG_STANZA;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -295,10 +299,13 @@ function render(book, ed, opts) {
       let open = blocks.findIndex((b) => Array.isArray(b.l) || (b.k !== 'c' && b.k !== 'n'));
       if (open < 0) open = blocks.length - 1;
       while (open >= 0 && padaWeight(ed, { body: blocks.slice(0, open + 1) }, label) > OPENING_MAX) open--;
+      // A long stanza may break (blockHTML keeps its first two lines together), so it stays out of the opening:
+      // inside the opening it could not break, and its whole height would be pushed to the next page.
+      if (open >= 0 && isLongStanza(blocks[open])) open--;
       const opening = blocks.slice(0, open + 1);
       const rest = blocks.slice(open + 1);
       out.push(`<article class="pada${keep ? ' keep' : ''}" id="pa-${p.idx}">`);
-      const holdNext = (!keep && rest.length >= 2) || (opening.length === 0 && rest.length > 0);
+      const holdNext = (!keep && rest.length >= 2) || (rest.length > 0 && (opening.length === 0 || isLongStanza(rest[0])));
       out.push(`<div class="opening${holdNext ? ' ba' : ''}">`);
       out.push('<header class="pada-head">');
       if (label) out.push(`<div class="plabel">${esc(label)}</div>`);
@@ -409,13 +416,15 @@ function blockHTML(ed, b, where, addLine, extraClass) {
   const xc = extraClass ? ' ' + extraClass : '';
   if (Array.isArray(b.l)) {
     const ls = b.l.filter((l) => Array.isArray(l) && squash(clean(l[0])));
-    const long = ls.length > 10;
+    const long = ls.length > LONG_STANZA;
     const rows = ls.map((l, i) => {
       const text = conv(l[0]);
       addLine(`${where} line ${i + 1}`, text);
       const indent = Number(l[1]) > 0 ? ' i1' : '';
-      // a long stanza may break, but never after its first line or before its last
-      const avoid = long && (i === 0 || i === ls.length - 2) ? ' ba' : '';
+      // a long stanza may break, but never after its first line, before its last, or before an indented line
+      // (which continues the printed line above it)
+      const nextIndented = i + 1 < ls.length && Number(ls[i + 1][1]) > 0;
+      const avoid = long && (i === 0 || i === ls.length - 2 || nextIndented) ? ' ba' : '';
       return `<div class="ln${indent}${avoid}">${verseHTML(text)}</div>`;
     });
     return `<div class="st${long ? ' long' : ''}${xc}">${rows.join('')}</div>`;
