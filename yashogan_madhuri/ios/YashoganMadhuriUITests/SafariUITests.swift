@@ -328,9 +328,28 @@ final class SafariUITests: XCTestCase {
         first.tap()
         sleep(2)
         if direct == nil {
+            // the menu offers Share (and, in some versions, Add to Home Screen itself); a tap that did not open
+            // the menu is repeated once
+            let inMenu = { self.outsidePage(["Share", "Add to Home Screen"]).filter { $0.isHittable } }
+            if inMenu().isEmpty {
+                screenshot("Safari menu did not open")
+                note("Safari menu", "nothing after the first tap on '\(first.label)'; tapped again")
+                first.tap()
+                sleep(2)
+            }
             screenshot("Safari menu")
             tree("Safari menu", of: safari)
-            guard let share = outsidePage(["Share"]).first(where: { $0.isHittable }) else {
+            let items = inMenu()
+            note("Safari menu items", items.map { "'\($0.label)' \($0.elementType.rawValue) \($0.frame)" }.joined(separator: "\n"))
+            if let add = items.first(where: { $0.label == "Add to Home Screen" }) {
+                add.tap()
+                let ok = safari.buttons.matching(label(["Add"], exactly: true)).firstMatch.waitForExistence(timeout: 10)
+                sleep(1)
+                screenshot("Safari Add to Home Screen dialog")
+                tree("Safari Add to Home Screen dialog", of: safari)
+                return ok
+            }
+            guard let share = items.first(where: { $0.label == "Share" }) else {
                 XCTFail("no Share in Safari's menu")
                 return false
             }
