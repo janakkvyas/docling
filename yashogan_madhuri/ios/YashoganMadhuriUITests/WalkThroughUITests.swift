@@ -9,9 +9,12 @@ import XCTest
 /// The texts in English letters were computed from the book's data with lib/translit.js (as in
 /// EnglishReaderUITests) and read from web/index.html in a browser with an English locale.
 final class WalkThroughUITests: PageTestCase {
-    static let pada1Hindi = "भोर भयो भाव सो ले श्री वल्लभ नाम"
-    static let pada1Hinglish = "Bhor bhayo bhaav so le shri vallabh naam"
-    static let pada1English = EnglishReaderUITests.pada1FirstLine
+    /// The second line of pada 1 in each rendering (the first carries the search's highlight, which splits it).
+    static let pada1Hindi = "हे रसना तु ओर वृथा बके क्यो निकाम"
+    static let pada1Hinglish = "He rasna tu or vritha bake kyo nikaam"
+    static let pada1English = EnglishReaderUITests.pada1SecondLine
+    /// The first line of pada 1 in IAST, as the favourites list shows it.
+    static let pada1EnglishFirst = EnglishReaderUITests.pada1FirstLine
     /// The first section (its title and range) as the Sections screen shows it in IAST.
     static let firstSection = "prātaḥ smaraṇanā pado"
     static let firstSectionRange = "Padas 1–14"
@@ -32,7 +35,7 @@ final class WalkThroughUITests: PageTestCase {
         screenshot("home")
 
         // pada 1 in English (IAST), then the settings sheet as it opens over it
-        openPada1(firstLine: [Self.pada1English], secondLine: [EnglishReaderUITests.pada1SecondLine])
+        openPada1(firstLine: [Self.pada1EnglishFirst], secondLine: [Self.pada1English])
         screenshot("pada 1, English (IAST)")
         openSettings()
         for label in ["Read in", "Also show under each line", "Text size", "Colours", "Keep screen on"] {
@@ -99,7 +102,7 @@ final class WalkThroughUITests: PageTestCase {
 
         goBackHome()
         openFromHome(link: "Favourites")
-        let favourite = app.webViews.firstMatch.links.matching(NSPredicate(format: "label CONTAINS %@", Self.pada1English)).firstMatch
+        let favourite = app.webViews.firstMatch.links.matching(NSPredicate(format: "label CONTAINS %@", Self.pada1EnglishFirst)).firstMatch
         XCTAssertTrue(favourite.waitForExistence(timeout: 10), "pada 1 among the favourites")
         XCTAssertFalse(exactText("No favourites yet").exists)
         screenshot("favourites with one pada")

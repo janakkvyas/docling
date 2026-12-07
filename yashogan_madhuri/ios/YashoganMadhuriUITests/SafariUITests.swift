@@ -26,6 +26,9 @@ final class SafariUITests: XCTestCase {
     static let titleEnglish = "Śrī Vallabha Yaśogāna Mādhurī"
     static let titleGujarati = "શ્રી વલ્લભ યશોગાન માધુરી"
     static let pada1FirstLine = "bhora bhayo bhāva so le śrī vallabha nāma"
+    /// The part of the first line after the search's highlight ("bhora bhayo" is marked when the pada is opened from
+    /// the results, which splits the line into separate texts).
+    static let pada1FirstLineRest = "bhāva so le śrī vallabha nāma"
     static let pada1SecondLine = "he rasanā tu ora vṛthā bake kyo nikāma"
     static let pada1GujaratiFirst = "ભોર ભયો ભાવ સો લે"
     static let pada1GujaratiSecond = "હે રસના તુ ઓર"
@@ -73,6 +76,9 @@ final class SafariUITests: XCTestCase {
         let on = choices.filter { ["1", "true", "on"].contains(String(describing: $0.value ?? "").lowercased()) }
             .map { $0.label }
         XCTAssertEqual(on, ["English"], "English is the one highlighted choice: \(values)")
+        // On its first launch Safari shows a tip ("View Bookmarks, Share Menu, and Open Tabs") over the page, which
+        // is not in the element tree; the first tap only closes it. bringSafariForward has tapped the sheet's title
+        // for that, so this one tap reaches the page.
         choices[0].tap()
         XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 15), "the title in IAST")
         waitUntil(5, "the welcome sheet closes after one tap") { !welcomeChoice("Hinglish").exists }
@@ -104,7 +110,7 @@ final class SafariUITests: XCTestCase {
         bringSafariForward()
         englishHome()
         search("bhor bhayo", opening: "bhora bhayo bhāva")
-        XCTAssertTrue(pageText(Self.pada1FirstLine).waitForExistence(timeout: 10), "the first line of pada 1")
+        XCTAssertTrue(pageText(Self.pada1FirstLineRest).waitForExistence(timeout: 10), "the first line of pada 1")
         XCTAssertTrue(pageText(Self.pada1SecondLine).exists, "the second line of pada 1")
         screenshot("pada 1")
         goBackHome()
@@ -199,6 +205,11 @@ final class SafariUITests: XCTestCase {
         screenshot("home with the invitation")
         invite.tap()
         let steps = web.staticTexts.matching(label(["Tap the", "Scroll down", "Make sure", "The Home Screen app"]))
+        if !steps.firstMatch.waitForExistence(timeout: 5) {
+            screenshot("no install steps after the first tap")
+            note("invitation", "the first tap on the invitation opened nothing; tapped again")
+            invite.tap()
+        }
         waitUntil(10, "the page's install steps") { steps.count > 0 }
         sleep(1)
         screenshot("the page's install steps")
@@ -394,6 +405,17 @@ final class SafariUITests: XCTestCase {
         }
         if !tapped.isEmpty { note("Safari screens closed", tapped.joined(separator: ", ")) }
         XCTAssertTrue(pageReady(), "the page in Safari")
+        // The first tap after Safari is brought forward does not reach the page or Safari's toolbar (seen in
+        // test07 and test08 of run 47783363333; in test01 it closed Safari's first-launch tip). Spend it on a
+        // text that does nothing when tapped: the welcome sheet's title, or the book's title on the home screen.
+        let quiet = web.staticTexts.matching(label(["How would you like to read?", Self.titleEnglish, Self.titleGujarati],
+                                                   exactly: true)).allElementsBoundByIndex.first { $0.isHittable }
+        if let quiet = quiet {
+            quiet.tap()
+        } else {
+            safari.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01)).tap()
+        }
+        sleep(1)
     }
 
     func welcomeChoice(_ name: String) -> XCUIElement {
@@ -492,8 +514,9 @@ final class SafariUITests: XCTestCase {
         return state.exists ? state.label : "no offline state shown"
     }
 
+    /// A text of the page (not the web area itself, whose label is the document's title).
     func pageText(_ text: String) -> XCUIElement {
-        web.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        web.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     func lowestButton(_ texts: [String], exactly: Bool = false) -> XCUIElement? {

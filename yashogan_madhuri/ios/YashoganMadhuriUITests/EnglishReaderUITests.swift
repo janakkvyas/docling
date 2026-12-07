@@ -15,6 +15,9 @@ final class EnglishReaderUITests: PageTestCase {
     // titles in L.titles; web/index.html opened in a browser with an English locale shows the same texts.
     static let pada1FirstLine = "bhora bhayo bhāva so le śrī vallabha nāma"
     static let pada1SecondLine = "he rasanā tu ora vṛthā bake kyo nikāma"
+    /// Opened from the search results, the reader marks the words searched for ("bhora bhayo"), which splits the
+    /// first line into separate texts: the rest of it is one text.
+    static let pada1FirstLineRest = "bhāva so le śrī vallabha nāma"
     /// lib/roman-guide.json: the first group of the guide and the first example of its first sound.
     static let guideFirstGroup = "Vowels"
     static let guideFirstExample = "amṛta"
@@ -61,7 +64,7 @@ final class EnglishReaderUITests: PageTestCase {
 
         // 3. pada 1, found by typing Roman letters, shows its lines in IAST
         openPada1(firstLine: [Self.pada1FirstLine], secondLine: [Self.pada1SecondLine])
-        XCTAssertTrue(exactText(Self.pada1FirstLine).exists, "the first line of pada 1 in IAST")
+        XCTAssertTrue(exactText(Self.pada1FirstLineRest).exists, "the first line of pada 1 in IAST")
         XCTAssertTrue(exactText(Self.pada1SecondLine).exists, "the second line of pada 1 in IAST")
         screenshot("pada 1 in English")
 
