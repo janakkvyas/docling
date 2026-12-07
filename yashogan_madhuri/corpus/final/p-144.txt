@@ -12,8 +12,8 @@
 સુભગ મૂરતિ બિન ઔર ન સુહાત કછુ પ્રેમ ઉદધિ મધ્ય મગન
 > ભયો મન ॥૨॥
 
-મનુષ્ય દેહ પાઈકે⟨?⟩ શ્રીવલ્લભ કે શરણ બિના કોટિક સાધન
-%% the arc of ઈ runs long into the top of ક and only one separate ે stroke stands over ક; the first stroke of ૈ may be merged in the arc
+મનુષ્ય દેહ પાઈકૈ શ્રીવલ્લભ કે શરણ બિના કોટિક સાધન
+%% the first stroke of ૈ is fused with the end of the arc of ઈ; the second stroke stands free over ક
 > કીને વૃથા હોત આયુષધન ।
 
 દૈવીજન જીવન શ્રીવલ્લભપદરજધન શ્રીવિઠ્ઠલ કરુણા તૈં રાખહુ
@@ -23,8 +23,8 @@
 સ્વાર્થોજિઝતાખિલપ્રાણપ્રિય તુમ કરિ કૃષ્ણ સેવાફલ દિનોં ।
 સાધન તૈં સુપને જાતે સો સબ નિજ પ્રમેયબલ કીનોં ॥૧॥
 
-યહ બિધિ અબહિં⟨?⟩ બની આઈ સો સબ દૈવી સૃષ્ટિ મનભાઈ ।
-%% a black dot of anusvāra size stands in the word space after અબહિ, just left of બ: displaced anusvāra of હિ or a speck
+યહ બિધિ અબહિ બની આઈ સો સબ દૈવી સૃષ્ટિ મનભાઈ ।
+%% a black dot stands in the word space above and left of બની, higher than and well right of the end of the િ arc: taken as a speck
 સેવા કરિકૈ આપ સિખાઈ જો નિગમ પુરાન મેં કહું ન બતાઈ ॥૨॥
 
 શિવ સનકાદિ સુરેશ ચતુરાનન કરિ સમાધિ કછુ ન પાયે ।
