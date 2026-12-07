@@ -166,7 +166,8 @@ or after a rotation, and the run's logs do not show which chain each fetch got; 
 Linux, where the comparison is always true, so it cannot reproduce the certificate case: the tests imitate it with
 a `sw.js` of the same version and other bytes). Cloudflare serving the previous deployment to some requests is
 not excluded, but no deployment was made within 16 minutes of that visit; in that case the versions differ and the
-notice is right. A race in the page's own logic was looked for: the first worker's takeover does not announce an
+notice is right. (Seen with curl right after the deployment of 08099aadc94e: for a few seconds `/privacy` already
+came from the new deployment while `sw.js` still came from the old one, so two versions can meet briefly.) A race in the page's own logic was looked for: the first worker's takeover does not announce an
 update, and one that waits behind it is now checked when that takeover happens.
 
 **The name under the Home Screen icon.** Safari's Add to Home Screen offers the name from
@@ -529,7 +530,20 @@ published worker, see "How the site is served"), and checks:
 
 `--quick` checks the iPhone layout at 320 and 390 px and three text sizes only.
 
-Last full run, after the review of the messages and `privacy.html` (2026-12-07, this machine): 445 checks passed,
+Last full run, with the same-version worker, the Home Screen names and `/privacy` (2026-12-07, this machine): 459
+checks passed, 0 failed, 13 min 26 s (`--site-only`: 72 checks, about 3 min 7 s); published as version
+08099aadc94e (deployment b77a8f8d) and checked live in WebKit (iPhone 15) through the proxy: welcome sheet on a first
+visit, no update notice, worker in charge with one cache, the English names at first paint and the Gujarati and
+Hindi ones after switching, the three manifests read through the worker; with curl `/`, `/index.html`,
+`/privacy.html`, `/privacy` and the three manifests 200, `/nope` 404. The run before it on the same code had one
+failure in WebKit (a page load without network from `privacy.html` back to the book ended in "WebKit encountered an
+internal error", and the Chromium part after it then found the test server still without network); it did not
+come back in that run's repeat nor in a `--site-only` run, so it is counted as a fault of the test browser, not
+fixed. An upgrade from the published 2d5b151c9c93 (built from commit a91aacd) to 08099aadc94e on the local server,
+in WebKit and Chromium: the old page shows the notice about 1–2 s after a reload, Reload switches to the new
+version with one cache, and the book opens and searches without network.
+
+Before that, after the review of the messages and `privacy.html` (2026-12-07, this machine): 445 checks passed,
 0 failed, 13 min 5 s (`--messages-only`: 21 checks, about 1 min; `--site-only`: 58, about 2.7 min); published as
 version 2d5b151c9c93 and checked live in WebKit (iPhone 15) through the proxy. Before that, with the messages'
 placement and wording, the privacy wording and `privacy.html`: 440 checks passed, 0 failed, 12 min 39 s.
