@@ -2,14 +2,22 @@
 <html lang="gu">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#6c1826">
 <meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="યશોગાન માધુરી">
+<meta name="application-name" content="યશોગાન માધુરી">
 <title>શ્રી વલ્લભ યશોગાન માધુરી</title>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/app.css">
 <script src="js/boot.js"></script>
 </head>
@@ -23,6 +31,7 @@
   <noscript><div class="fatal"><h1>JavaScript</h1><p>આ પુસ્તક વાંચવા JavaScript ચાલુ હોવું જરૂરી છે. · इस पुस्तक के लिए JavaScript आवश्यक है। · This book needs JavaScript.</p></div></noscript>
 </div>
 <script src="lib/translit.js"></script>
+<script src="js/env.js"></script>
 <script src="js/lines.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/search.js"></script>

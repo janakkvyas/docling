@@ -5,7 +5,9 @@
  * data/book.json and lib/translit.js, never written in by hand, so the test stays valid when the data changes.
  *
  *   node web/test/run.js              all checks and screenshots (web/test/screens/), report in web/test/out/
- *   node web/test/run.js --quick      skips the per-pada sweeps in Hindi and Hinglish and most screenshots
+ *   node web/test/run.js --quick      skips the per-pada sweeps in Hindi and Hinglish and most screenshots, and
+ *                                     checks fewer widths and text sizes on the iPhone
+ *   node web/test/run.js --site-only  only the published site (WebKit iPhone and iPad, Chromium), see test/site.js
  *
  * window.AndroidBridge is mocked (calls recorded); every network request that is not the page's own file or the
  * local server fails the run; console errors, page errors and CSP violations fail it too.
@@ -16,13 +18,15 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const zlib = require('zlib');
-const { chromium } = require('playwright');
+const { chromium, webkit, devices } = require('playwright');
+const Site = require('./site.js');
 
 const WEB = path.resolve(__dirname, '..');
 const ROOT = path.resolve(WEB, '..');
 const SCREENS = path.join(__dirname, 'screens');
 const OUT = path.join(__dirname, 'out');
 const QUICK = process.argv.includes('--quick');
+const SITE_ONLY = process.argv.includes('--site-only');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
 
@@ -1194,7 +1198,7 @@ async function lastPass(browser, mode, base, origin) {
 function es2017() {
   let acorn = null;
   try { acorn = require('acorn'); } catch (e) { acorn = null; }
-  const files = ['js/boot.js', 'js/lines.js', 'js/i18n.js', 'js/search.js', 'js/card.js', 'js/app.js', 'lib/translit.js'];
+  const files = ['js/boot.js', 'js/env.js', 'js/lines.js', 'js/i18n.js', 'js/search.js', 'js/card.js', 'js/app.js', 'lib/translit.js'];
   if (!acorn) {
     check('ES2017 syntax (acorn not installed: npm install --prefix web/test acorn)', true, 'skipped');
     return;
@@ -1218,12 +1222,14 @@ function es2017() {
 (async () => {
   const t0 = Date.now();
   es2017();
+  Site.envUnit(check, require(path.join(WEB, 'js', 'env.js')));
   const srv = await startServer();
   const origin = 'http://127.0.0.1:' + srv.address().port;
   const browser = await chromium.launch();
   try {
     const fileBase = 'file://' + path.join(WEB, 'index.html');
     const httpBase = origin + '/index.html';
+    if (SITE_ONLY) throw new Error('site only');
     await flows(browser, 'file', fileBase, null);
     await flows(browser, 'http', httpBase, origin);
     await regressions(browser, 'file', fileBase, null);
@@ -1236,11 +1242,18 @@ function es2017() {
     await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
-    check('test run completed', false, e.stack);
+    if (!SITE_ONLY) check('test run completed', false, e.stack);
   } finally {
     await browser.close();
     srv.close();
   }
+  // the published site: built into test/out/site, served like Cloudflare Pages, in WebKit (iPhone, iPad) and Chromium
+  await Site.siteTests({
+    check, QUICK, layoutFaults, SCREENS, OUT, WEB, webkit, chromium, devices,
+    buildSite: (dir) => require(path.join(WEB, 'build.js')).buildSite(dir),
+    I18N: (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })(),
+    data: () => ({ title: BOOK.meta.title, uids, mid, longest, withLabel, sectionIds, ragaNames })
+  }).catch((e) => check('site tests completed', false, e.stack));
   const report = { date: new Date().toISOString(), pads: pads.length, failures, seconds: Math.round((Date.now() - t0) / 1000), metrics, results };
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 2));
   process.stdout.write('\n' + JSON.stringify(metrics, null, 1) + '\n');

@@ -1,0 +1,660 @@
+/*
+ * web/test/site.js: tests of the published web site (DESIGN.md contract 4), run by web/test/run.js.
+ *
+ *   serveSite(dir)   a small static server that behaves like Cloudflare Pages for what matters here: it applies
+ *                    the site's _headers file, answers /index.html with a 308 redirect to /, and answers a missing
+ *                    path with the root page and status 200. srv.offline = true drops every connection, which is
+ *                    how the tests take the network away (Playwright WebKit's setOffline(true) also breaks pages
+ *                    served by the service worker, research/IOS_RESEARCH.md §3).
+ *   envUnit(check)   js/env.js on fixed user-agent strings of real browsers (Playwright's iPhone presets send user
+ *                    agents no iPhone sends, so the branches are tested here).
+ *   siteTests(ctx)   the built site in WebKit with iPhone and iPad emulation, and in Chromium.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const http = require('http');
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.ttf': 'font/ttf', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+
+/* ---- the Cloudflare-like server ----------------------------------------------------------------------- */
+
+// _headers rules: [{re, set: [[name, value]], detach: [name]}] (Cloudflare Pages format).
+function parseHeaders(text) {
+  const rules = [];
+  let cur = null;
+  text.split('\n').forEach((line) => {
+    if (!line.trim() || /^\s*#/.test(line)) return;
+    if (!/^\s/.test(line)) {
+      const pat = line.trim();
+      const re = new RegExp('^' + pat.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/:[A-Za-z]\w*/g, '[^/]+') + '$');
+      cur = { pattern: pat, re, set: [], detach: [] };
+      rules.push(cur);
+      return;
+    }
+    const l = line.trim();
+    if (l.startsWith('!')) cur.detach.push(l.slice(1).trim().toLowerCase());
+    else {
+      const i = l.indexOf(':');
+      cur.set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]);
+    }
+  });
+  return rules;
+}
+
+function serveSite(dir) {
+  const rules = parseHeaders(fs.readFileSync(path.join(dir, '_headers'), 'utf8'));
+  const state = { offline: false, hits: [], offlineHits: [] };
+  const srv = http.createServer((req, res) => {
+    const u = decodeURIComponent(req.url.split('?')[0]);
+    if (state.offline) {
+      state.offlineHits.push(u);
+      req.socket.destroy();
+      return;
+    }
+    state.hits.push(u);
+    if (u === '/index.html' || u === '/index') {
+      res.writeHead(308, { Location: '/' });
+      res.end();
+      return;
+    }
+    let file = path.join(dir, u.endsWith('/') ? u + 'index.html' : u);
+    if (!file.startsWith(dir) || path.basename(file) === '_headers' || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      file = path.join(dir, 'index.html'); // no 404.html: the root page, status 200, as Cloudflare Pages does
+    }
+    const headers = {};
+    rules.forEach((r) => {
+      if (!r.re.test(u)) return;
+      r.detach.forEach((n) => { Object.keys(headers).forEach((k) => { if (k.toLowerCase() === n) delete headers[k]; }); });
+      r.set.forEach(([n, v]) => { headers[n] = headers[n] ? headers[n] + ', ' + v : v; });
+    });
+    headers['Content-Type'] = MIME[path.extname(file)] || 'application/octet-stream';
+    res.writeHead(200, headers);
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => srv.listen(0, '127.0.0.1', () => {
+    srv.state = state;
+    resolve(srv);
+  }));
+}
+
+function fetchRaw(origin, p) {
+  return new Promise((resolve, reject) => {
+    http.get(origin + p, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    }).on('error', reject);
+  });
+}
+
+/* ---- user agents ---------------------------------------------------------------------------------------- */
+
+const UA = {
+  // Safari on iOS 26 freezes the OS token (18_6); only Version/26 tells it from 27
+  safari26: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1',
+  safari27: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.1 Mobile/15E148 Safari/604.1',
+  safari17: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+  ipadDesktop: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15',
+  ipad17: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+  chromeIOS: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1',
+  firefoxIOS: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/133.0 Mobile/15E148 Safari/605.1.15',
+  edgeIOS: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/131.2903.68 Mobile/15E148 Safari/605.1.15',
+  instagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 361.0.0.35.82 (iPhone14,5; iOS 18_6; en_GB; en-GB; scale=3.00; 1170x2532; 674117118) NW/3',
+  facebook: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [FBAN/FBIOS;FBAV/490.0.0.40.109;FBBV/671234567;FBDV/iPhone14,5;FBMD/iPhone;FBSN/iOS;FBSV/18.6;FBSS/3;FBID/phone;FBLC/en_GB;FBOP/5]',
+  googleApp: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/350.0.698229410 Mobile/15E148 Safari/604.1',
+  androidChrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+  macSafari: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15'
+};
+
+function envUnit(check, Env) {
+  const web = { protocol: 'https:', hostname: 'yashogan.pages.dev', maxTouchPoints: 5 };
+  const d = (ua, more) => Env.detect(Object.assign({ ua }, web, more || {}));
+  const cases = [
+    ['Safari 26 on iPhone (frozen OS token 18_6)', d(UA.safari26), { ios: true, ipad: false, safari: 26, install: 'ios-safari', standalone: false, secure: true }],
+    ['Safari 27 on iPhone', d(UA.safari27), { safari: 27, install: 'ios-safari' }],
+    ['Safari 17 on iPhone', d(UA.safari17), { safari: 17, install: 'ios-safari' }],
+    ['iPad in desktop mode (Mac UA, touch)', d(UA.ipadDesktop), { ios: true, ipad: true, safari: 26, install: 'ios-safari' }],
+    ['iPad with an iPad UA', d(UA.ipad17), { ios: true, ipad: true, safari: 17 }],
+    ['a Mac (Mac UA, no touch)', d(UA.macSafari, { maxTouchPoints: 0 }), { ios: false, install: 'none' }],
+    ['Chrome on iPhone', d(UA.chromeIOS), { otherBrowser: 'chrome', safari: 0, install: 'ios-other' }],
+    ['Firefox on iPhone', d(UA.firefoxIOS), { otherBrowser: 'firefox', install: 'ios-other' }],
+    ['Edge on iPhone', d(UA.edgeIOS), { otherBrowser: 'edge', install: 'ios-other' }],
+    ['Instagram in-app browser', d(UA.instagram), { inApp: true, install: 'in-app', safari: 0 }],
+    ['Facebook in-app browser', d(UA.facebook), { inApp: true, install: 'in-app' }],
+    ['Google app', d(UA.googleApp), { inApp: true, install: 'in-app' }],
+    ['Home Screen app: navigator.standalone', d(UA.safari26, { standalone: true }), { standalone: true, install: 'none' }],
+    ['Home Screen app: display-mode fullscreen (iOS, WebKit bug 264218)', d(UA.safari26, { displayFullscreen: true }), { standalone: true, install: 'none' }],
+    ['Home Screen app: display-mode standalone', d(UA.safari27, { displayStandalone: true }), { standalone: true, install: 'none' }],
+    ['Chrome on Android', d(UA.androidChrome), { ios: false, install: 'none', secure: true }],
+    ['inside the app (bridge)', d(UA.safari26, { bridge: true }), { host: 'bridge', secure: false, install: 'none' }],
+    ['a file from disk', d(UA.safari26, { protocol: 'file:', hostname: '' }), { host: 'file', secure: false, install: 'none' }],
+    ['http on localhost', d(UA.safari26, { protocol: 'http:', hostname: 'localhost' }), { secure: true }],
+    ['http on 127.0.0.1', d(UA.safari26, { protocol: 'http:', hostname: '127.0.0.1' }), { secure: true }],
+    ['http on a LAN address', d(UA.safari26, { protocol: 'http:', hostname: '192.168.1.5' }), { secure: false }]
+  ];
+  const bad = [];
+  cases.forEach(([name, got, exp]) => {
+    Object.keys(exp).forEach((k) => { if (got[k] !== exp[k]) bad.push(name + ': ' + k + ' = ' + got[k] + ', expected ' + exp[k]); });
+  });
+  check('[env] where the page runs, on ' + cases.length + ' fixed user agents (Safari 17/26/27, iPad, Chrome/Firefox/Edge on iOS, in-app, Home Screen, bridge, file)', !bad.length, bad.join('; '));
+}
+
+/* ---- the site in WebKit and Chromium ------------------------------------------------------------------ */
+
+// Recorded instead of the system share sheet and clipboard: what they were given, and whether the tap's
+// activation was still there at the call (Safari refuses a share without it).
+const STUBS = `
+  window.__shares = [];
+  window.__clip = [];
+  window.__downloads = [];
+  window.__csp = [];
+  document.addEventListener('securitypolicyviolation', function (e) { window.__csp.push(e.violatedDirective + ' ' + e.blockedURI); });
+  var active = function () { return navigator.userActivation ? navigator.userActivation.isActive : null; };
+  Object.defineProperty(navigator, 'share', { configurable: true, value: function (data) {
+    window.__shares.push({ title: data.title, text: data.text, active: active(),
+      files: (data.files || []).map(function (f) { return { name: f.name, type: f.type, size: f.size }; }) });
+    window.__lastFiles = data.files || [];
+    return Promise.resolve();
+  } });
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: function (data) {
+    return !(data && data.files && window.__noFileShare);
+  } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function (t) {
+    window.__clip.push({ text: t, active: active() });
+    return Promise.resolve();
+  } } });
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.hasAttribute('download')) { window.__downloads.push(this.getAttribute('download')); return; }
+    return click.call(this);
+  };
+`;
+const NO_FILE_SHARE = 'window.__noFileShare = true;';
+const STANDALONE = "Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: function () { return true; } });";
+const touchPoints = (n) => "Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: function () { return " + n + '; } });';
+
+async function siteTests(c) {
+  const { check, QUICK, layoutFaults, SCREENS, webkit, chromium, devices, buildSite } = c;
+  const D = c.data();
+  const t0 = Date.now();
+  const dir = path.join(c.OUT, 'site');
+  const built = buildSite(dir);
+  const srv = await serveSite(dir);
+  const origin = 'http://127.0.0.1:' + srv.address().port;
+  const base = origin + '/';
+
+  /* the folder and the headers */
+  {
+    const listed = [];
+    const walk = (d, rel) => fs.readdirSync(d).forEach((n) => {
+      const f = path.join(d, n);
+      const r = rel ? rel + '/' + n : n;
+      if (fs.statSync(f).isDirectory()) walk(f, r); else listed.push(r);
+    });
+    walk(dir, '');
+    const leaked = listed.filter((f) => /(^|\/)test\/|\.md$|^build\.js$|(^|\/)\./.test(f));
+    check('[site] no tests, notes or build script in the site (' + listed.length + ' files)', !leaked.length, leaked.join(' '));
+    const expectPrecache = ['./'].concat(listed.filter((f) => f !== 'index.html' && f !== 'sw.js' && f !== '_headers')).sort();
+    check('[site] sw.js precaches every file of the site (index.html as ./)', JSON.stringify(built.files.slice().sort()) === JSON.stringify(expectPrecache),
+      expectPrecache.filter((f) => !built.files.includes(f)).join(' '));
+    const ht = fs.readFileSync(path.join(dir, '_headers'), 'utf8');
+    const rules = parseHeaders(ht);
+    check('[site] _headers: ' + rules.length + ' rules (≤ 100), every line < 2,000 characters', rules.length <= 100 && ht.split('\n').every((l) => l.length < 2000));
+    const home = await fetchRaw(origin, '/');
+    const html = home.body.toString('utf8');
+    const meta = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+    check('[site] CSP header = the page\'s meta CSP + frame-ancestors', home.headers['content-security-policy'] === meta + "; frame-ancestors 'none'", home.headers['content-security-policy']);
+    check('[site] noindex: X-Robots-Tag header and robots meta', /noindex/.test(home.headers['x-robots-tag'] || '') && /<meta name="robots" content="noindex/.test(html));
+    const swr = await fetchRaw(origin, '/sw.js');
+    check('[site] sw.js is sent with Cache-Control: no-cache', swr.headers['cache-control'] === 'no-cache', swr.headers['cache-control']);
+    check('[site] the site page registers the worker (meta ym-sw); web/index.html does not', /<meta name="ym-sw" content="sw.js">/.test(html) &&
+      !/ym-sw/.test(fs.readFileSync(path.join(c.WEB, 'index.html'), 'utf8')));
+    const red = await fetchRaw(origin, '/index.html');
+    check('[site] test server behaves like Cloudflare (308 for /index.html, root page for a missing path)', red.status === 308 && (await fetchRaw(origin, '/nope.js')).status === 200);
+  }
+
+  const browser = await webkit.launch();
+  const wk = (device, opts) => newSitePage(browser, Object.assign({}, devices[device], opts && opts.ctx), origin, opts);
+  const allLogs = [];
+  try {
+    /* 1. iPhone 15, Safari 26: offline after one load */
+    {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 } });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base);
+      const t1 = Date.now();
+      await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 60000 });
+      const sw = await page.evaluate(async () => ({ controlled: !!navigator.serviceWorker.controller, caches: await caches.keys(),
+        cached: (await (await caches.open((await caches.keys())[0])).keys()).length }));
+      check('[webkit iPhone] the service worker installs and controls the first page (' + (Date.now() - t1) + ' ms): ' + sw.cached + ' files cached',
+        sw.controlled && sw.caches.length === 1 && sw.cached === built.files.length, JSON.stringify(sw));
+      const toastSeen = await page.evaluate(() => { const e = document.querySelector('.toast'); return e ? e.textContent : ''; });
+      check('[webkit iPhone] "ready to use offline" is said once the worker is active', /ઇન્ટરનેટ વિના/.test(toastSeen), toastSeen);
+
+      srv.state.offline = true;
+      srv.state.offlineHits = [];
+      await page.reload();
+      await page.waitForSelector('.hero', { timeout: 15000 });
+      const routes = ['#/sections', '#/section/' + encodeURIComponent(D.sectionIds[0]), '#/ragas', '#/raga/' + encodeURIComponent(D.ragaNames[0]),
+        '#/first', '#/favs', '#/recent', '#/about', '#/front/0', '#/pad/' + encodeURIComponent(D.uids[D.mid]),
+        '#/pad/' + encodeURIComponent(D.uids[D.longest]), '#/search?q=' + encodeURIComponent('shri vallabh')];
+      const bad = [];
+      for (const h of routes) {
+        await page.goto(base + h);
+        await page.waitForSelector('#app .bar', { timeout: 10000 }).catch(() => bad.push(h));
+        if (h.startsWith('#/search')) {
+          await page.waitForSelector('#rlist .row', { timeout: 10000 }).catch(() => bad.push(h + ' (no results)'));
+        }
+        if (await page.locator('.empty h2').count() && !/favs|recent/.test(h)) bad.push(h + ' (empty)');
+      }
+      check('[webkit iPhone, offline] every route loads from the cache (' + routes.length + ' screens, search with results)', !bad.length, bad.join(' '));
+      const fonts = await page.evaluate(async () => {
+        await Promise.all(['YM Gujarati', 'YM Devanagari', 'YM Latin'].map((f) => document.fonts.load('400 20px "' + f + '"', f === 'YM Devanagari' ? 'क' : (f === 'YM Gujarati' ? 'ક' : 'A'))));
+        return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight);
+      });
+      check('[webkit iPhone, offline] Gujarati, Devanagari and Latin fonts load from the cache', ['YM Gujarati 400', 'YM Devanagari 400', 'YM Latin 400'].every((f) => fonts.includes(f)), fonts.join(', '));
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+      await page.waitForSelector('#reader');
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      const card = await page.evaluate(() => ({ w: window.YM_LAST_CARD.width, h: window.YM_LAST_CARD.height }));
+      check('[webkit iPhone, offline] the share card is drawn (' + card.w + '×' + card.h + ')', card.w === 1080 && card.h >= 1350);
+      const hits = srv.state.offlineHits.filter((u) => u !== '/sw.js');
+      check('[webkit iPhone, offline] nothing but the worker\'s own update check asked the network', !hits.length, hits.join(' '));
+      srv.state.offline = false;
+      await P.ctx.close();
+    }
+
+    /* 2. iPhone 15: the main flows, sharing, copying (navigator.share recorded) */
+    {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 } });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base);
+      check('[webkit iPhone] home renders the title', (await page.locator('.hero h1').innerText()) === D.title);
+      check('[webkit iPhone] Safari 26: the install invitation is on the home screen', (await page.locator('#invite').count()) === 1);
+      await page.click('.tile[href="#/sections"]');
+      await page.click('.list .row >> nth=0');
+      await page.click('.list .row >> nth=0');
+      await page.waitForSelector('#reader');
+      const onPad = await page.evaluate(() => location.hash);
+      await page.click('.bar [data-act="back"]');
+      await page.waitForFunction(() => /#\/section\//.test(location.hash));
+      await page.click('.bar [data-act="back"]');
+      await page.waitForFunction(() => location.hash === '#/sections');
+      await page.click('.bar [data-act="back"]');
+      await page.waitForSelector('.hero');
+      check('[webkit iPhone] sections → section → pada and back with the bar\'s own button to home', /#\/pad\//.test(onPad));
+      await page.click('[data-act="open-search"]');
+      const focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      await page.fill('#q', 'shri vallabh');
+      await page.waitForSelector('#rlist .row');
+      const n = await page.locator('#rlist .row').count();
+      check('[webkit iPhone] search: the field is focused inside the tap, results as you type (' + n + ' rows)', focused === 'q' && n > 0);
+      await page.click('#rlist .row >> nth=0');
+      await page.waitForSelector('#reader mark');
+      check('[webkit iPhone] a result opens the pada with the match highlighted', true);
+      await page.click('.bar [data-act="fav"]');
+      await page.click('.bar [data-act="share"]');
+      await page.click('.sheet [data-act="share-text"]');
+      const s1 = await page.evaluate(() => window.__shares[0]);
+      check('[webkit iPhone] share as text: navigator.share with the pada text, inside the tap', !!s1 && /યશોગાન/.test(s1.text) && s1.active !== false && !s1.files.length, s1 && JSON.stringify({ active: s1.active, len: s1.text.length }));
+      await page.click('.bar [data-act="share"]');
+      await page.click('.sheet [data-act="copy"]');
+      await page.waitForSelector('.toast');
+      const c1 = await page.evaluate(() => window.__clip[0]);
+      check('[webkit iPhone] copy: the clipboard API inside the tap, then "copied"', !!c1 && /યશોગાન/.test(c1.text) && c1.active !== false);
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      const labels = await page.locator('.sheet .btnrow .btn').allInnerTexts();
+      const help = await page.locator('#cardhelp').innerText().catch(() => '');
+      check('[webkit iPhone] image sheet: Save is "Photos માં સાચવો" and says to tap Save Image', labels.some((l) => /Photos/.test(l)) && /Save Image/.test(help), labels.join(' | '));
+      await page.click('.sheet [data-act="card-share"]');
+      const s2 = await page.evaluate(() => window.__shares[window.__shares.length - 1]);
+      const cardsN = await page.evaluate(() => window.YM_LAST_CARD.cards.length);
+      check('[webkit iPhone] share image: navigator.share with ' + cardsN + ' PNG file(s) and no text, inside the tap',
+        s2.files.length === cardsN && s2.files.every((f) => f.type === 'image/png' && /\.png$/.test(f.name) && f.size > 20000) && !s2.text && s2.active !== false, JSON.stringify(s2));
+      const png = await page.evaluate(async () => { const b = new Uint8Array(await window.__lastFiles[0].arrayBuffer()); return [b[0], b[1], b[2], b[3], (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19]]; });
+      check('[webkit iPhone] the shared file is a 1080 px wide PNG', png[0] === 137 && png[1] === 80 && png[4] === 1080, png.join(','));
+      await page.click('.sheet [data-act="card-save"]');
+      const s3 = await page.evaluate(() => ({ n: window.__shares.length, d: window.__downloads.length, last: window.__shares[window.__shares.length - 1] }));
+      check('[webkit iPhone] "Save to Photos" opens the share sheet with the PNG (no download)', s3.n === 3 && s3.d === 0 && s3.last.files.length === cardsN, JSON.stringify(s3));
+      await page.evaluate(() => window.onAndroidBack());
+      // theme-color follows the theme
+      await page.click('.bar [data-act="settings"]');
+      await page.click('[data-act="set-theme"][data-v="dark"]');
+      const tc = await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+      await page.click('[data-act="set-theme"][data-v="sepia"]');
+      const tc2 = await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+      check('[webkit iPhone] theme-color follows the theme (night, sepia)', tc === '#24120f' && tc2 === '#5b2816', tc + ' ' + tc2);
+      await page.click('[data-act="set-theme"][data-v="light"]');
+      await P.ctx.close();
+    }
+
+    /* 3. pictures without file sharing (an in-app browser, an old iPhone): touch and hold */
+    {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.instagram }, init: NO_FILE_SHARE });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      const st = await page.evaluate(() => ({ mode: window.YM_TEST.cardMode(), share: !!document.querySelector('.sheet [data-act="card-share"]'),
+        save: !!document.querySelector('.sheet [data-act="card-save"]'), help: (document.getElementById('cardhelp') || {}).textContent || '',
+        callout: getComputedStyle(document.getElementById('cardimg')).webkitTouchCallout }));
+      check('[webkit iPhone] no file sharing: "touch and hold the picture" and no download button', st.mode === 'hold' && !st.share && !st.save && /Save to Photos/.test(st.help) && st.callout !== 'none', JSON.stringify(st));
+      await P.ctx.close();
+    }
+
+    /* 4. the Home Screen app (standalone, emulated) */
+    {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 }, init: STANDALONE });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base);
+      const inv = await page.locator('#invite').count();
+      await page.click('.hero [data-act="settings"]');
+      const inSettings = await page.locator('.sheet [data-act="install"]').count();
+      await page.evaluate(() => window.onAndroidBack());
+      await page.goto(base + '#/about');
+      await page.waitForSelector('.prose');
+      const inAbout = await page.locator('.prose [data-act="install"]').count();
+      check('[webkit standalone] from the Home Screen: no invitation, nothing to install in settings or About', inv === 0 && inSettings === 0 && inAbout === 0, [inv, inSettings, inAbout].join(','));
+      const noBack = [];
+      for (const h of ['#/sections', '#/section/' + encodeURIComponent(D.sectionIds[1] || D.sectionIds[0]), '#/ragas', '#/raga/' + encodeURIComponent(D.ragaNames[1] || D.ragaNames[0]), '#/first', '#/favs', '#/recent', '#/about', '#/front/0', '#/search', '#/pad/' + encodeURIComponent(D.uids[3]), '#/pad/nosuch']) {
+        await page.goto(base + h);
+        await page.waitForSelector('#app .bar');
+        if (!(await page.locator('.bar [data-act="back"]').count())) noBack.push(h);
+      }
+      // opened straight on a pada (no history): back goes up to its section, then to the sections, then home
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[3]));
+      await page.waitForSelector('#reader');
+      const ups = [];
+      for (let i = 0; i < 3; i++) {
+        await page.click('.bar [data-act="back"]');
+        await page.waitForTimeout(60);
+        ups.push(await page.evaluate(() => location.hash));
+      }
+      check('[webkit standalone] every screen has its own back button; up from a pada reaches home', !noBack.length && /^#\/section\//.test(ups[0]) && ups[1] === '#/sections' && ups[2] === '#/',
+        noBack.join(' ') + ' ' + ups.join(' > '));
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      await page.click('.sheet [data-act="card-save"]');
+      const st = await page.evaluate(() => ({ shares: window.__shares.length, downloads: window.__downloads.length }));
+      check('[webkit standalone] saving a card uses the share sheet, never a download (WebKit bug 290847)', st.shares === 1 && st.downloads === 0, JSON.stringify(st));
+      await P.ctx.close();
+    }
+
+    /* 5. the install instruction in each situation */
+    {
+      const cases = [
+        ['Safari 26', 'iPhone 15', UA.safari26, '', 'ios-safari', ['installMore26', 'installAdd', 'installWebApp']],
+        ['Safari 27', 'iPhone 15', UA.safari27, '', 'ios-safari', ['installMenu27', 'installAdd', 'installWebApp']],
+        ['Safari 17', 'iPhone SE (3rd gen)', UA.safari17, '', 'ios-safari', ['installShare', 'installAdd', 'installAddTap']],
+        ['iPad, Safari 17', 'iPad (gen 7)', UA.ipad17, '', 'ios-safari', ['installShareIpad', 'installAdd', 'installAddTap']],
+        ['iPad in desktop mode, Safari 26', 'iPad (gen 7)', UA.ipadDesktop, touchPoints(5), 'ios-safari', ['installMore26', 'installAdd', 'installWebApp']],
+        ['Chrome on iOS', 'iPhone 15', UA.chromeIOS, '', 'ios-other', ['installOther']],
+        ['Instagram in-app browser', 'iPhone 15', UA.instagram, '', 'in-app', ['installInApp', 'installInApp2']],
+        ['Home Screen app', 'iPhone 15', UA.safari26, STANDALONE, 'none', []]
+      ];
+      const S = c.I18N;
+      const bad = [];
+      let shotDone = false;
+      for (const [name, dev, ua, init, mode, steps] of cases) {
+        const P = await wk(dev, { ctx: { userAgent: ua }, init });
+        allLogs.push(P.log);
+        const { page } = P;
+        await open(page, base);
+        const got = await page.evaluate(() => window.YM_TEST.installMode());
+        if (got !== mode) { bad.push(name + ': mode ' + got); await P.ctx.close(); continue; }
+        const inv = await page.locator('#invite').count();
+        if (mode === 'none') {
+          if (inv) bad.push(name + ': invitation shown');
+          await P.ctx.close();
+          continue;
+        }
+        if (!inv) bad.push(name + ': no invitation');
+        await page.click('#invite [data-act="install"]');
+        await page.waitForSelector('.sheet .install');
+        const texts = await page.locator('.sheet .steps li p').allInnerTexts();
+        const want = steps.map((k) => S.gu[k].replace(/\{\w+\}/g, '').replace(/\s+/g, ' ').trim());
+        const norm = (x) => x.replace(/\s+/g, ' ').trim();
+        if (texts.length !== want.length || texts.some((x, i) => norm(x).replace(/ /g, '') !== want[i].replace(/ /g, ''))) bad.push(name + ': steps ' + JSON.stringify(texts));
+        const glyphs = await page.locator('.sheet .steps .gl svg').count();
+        if (glyphs < 1) bad.push(name + ': no glyphs');
+        if (mode !== 'ios-safari') {
+          await page.click('.sheet [data-act="copy-address"]');
+          const clip = await page.evaluate(() => (window.__clip[0] || {}).text);
+          if (clip !== base) bad.push(name + ': copied address ' + clip);
+        }
+        if (!shotDone && name === 'Safari 26') {
+          await shotPage(page, SCREENS, 'ios-install-sheet-gu-light');
+          shotDone = true;
+        }
+        await page.evaluate(() => window.onAndroidBack());
+        // the same instruction from the settings sheet and About
+        await page.click('.hero [data-act="settings"]');
+        if (!(await page.locator('.sheet [data-act="install"]').count())) bad.push(name + ': not in settings');
+        await page.evaluate(() => window.onAndroidBack());
+        await page.goto(base + '#/about');
+        await page.waitForSelector('.prose');
+        if (!(await page.locator('.prose [data-act="install"]').count())) bad.push(name + ': not in About');
+        // dismissed, it stays away
+        await page.goto(base + '#/');
+        await page.click('#invite [data-act="invite-dismiss"]');
+        await page.reload();
+        await page.waitForSelector('.hero');
+        if (await page.locator('#invite').count()) bad.push(name + ': came back after dismissal');
+        await P.ctx.close();
+      }
+      check('[webkit install] the instruction fits the browser: Safari 26 (More), 27 (Page Menu), 17 (Share), iPad, Chrome on iOS, in-app (open in Safari), Home Screen (nothing); also in settings and About; dismissible', !bad.length, bad.join('; '));
+    }
+
+    /* 6. layout on iPhones at every text size, and no zoom when the search field takes focus */
+    {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 } });
+      allLogs.push(P.log);
+      const { page } = P;
+      const widths = QUICK ? [320, 390] : [320, 375, 390, 430];
+      const sizes = QUICK ? [0, 2, 5] : [0, 1, 2, 3, 4, 5];
+      const faults = [];
+      const zoom = [];
+      let screens = 0;
+      await open(page, base);
+      for (const w of widths) {
+        await page.setViewportSize({ width: w, height: w === 320 ? 568 : (w === 375 ? 667 : (w === 390 ? 664 : 739)) });
+        for (const size of sizes) {
+          for (const sc of (size === 5 || size === 0 ? ['gu', 'hi', 'en'] : ['gu'])) {
+            await page.evaluate(([s, z, u]) => { localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: s, theme: 'light', size: z })); localStorage.setItem('ym.last.v1', JSON.stringify({ uid: u, y: 0 })); localStorage.removeItem('ym.invite.v1'); }, [sc, size, D.uids[D.mid]]);
+            const lab = 'iPhone ' + w + ' ' + sc + ' size ' + size + ' ';
+            for (const h of ['#/', '#/pad/' + encodeURIComponent(D.uids[D.withLabel >= 0 ? D.withLabel : D.mid]), '#/sections', '#/search?q=' + encodeURIComponent('shri vallabh'), '#/about']) {
+              await page.goto(base + h);
+              await page.waitForSelector('#app .bar, #app .hero');
+              faults.push(...(await layoutFaults(page, lab + h)));
+              screens++;
+            }
+            await page.goto(base + '#/');
+            await page.waitForSelector('.hero');
+            await page.click('#invite [data-act="install"]');
+            await page.waitForSelector('.sheet .install');
+            await page.waitForTimeout(240);
+            faults.push(...(await layoutFaults(page, lab + 'install sheet')));
+            await page.evaluate(() => window.onAndroidBack());
+            await page.click('.hero [data-act="settings"]');
+            await page.waitForTimeout(240);
+            faults.push(...(await layoutFaults(page, lab + 'settings sheet')));
+            await page.evaluate(() => window.onAndroidBack());
+            screens += 2;
+            // the search field: 16 px or more, and focusing it does not zoom the page
+            await page.click('[data-act="open-search"]');
+            await page.waitForSelector('#q');
+            const z = await page.evaluate(() => ({ fs: parseFloat(getComputedStyle(document.getElementById('q')).fontSize), scale: window.visualViewport ? window.visualViewport.scale : 1, focus: document.activeElement.id }));
+            if (z.fs < 16 || Math.abs(z.scale - 1) > 0.001 || z.focus !== 'q') zoom.push(lab + JSON.stringify(z));
+          }
+        }
+      }
+      check('[webkit iPhone] layout at ' + widths.join(', ') + ' px and text sizes ' + sizes.join(',') + ': no text cut off, overlap, small target or sideways scroll (' + screens + ' screens and sheets)', !faults.length, faults.slice(0, 8).join('; '));
+      check('[webkit iPhone] the search field is 16 px or more and focusing it does not zoom, at every size', !zoom.length, zoom.slice(0, 4).join('; '));
+      // the share sheet and image sheet at the narrowest phone, largest size
+      await page.setViewportSize({ width: 320, height: 568 });
+      await page.evaluate(() => localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: 'gu', theme: 'light', size: 5 })));
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+      await page.waitForSelector('#reader');
+      const f2 = [];
+      await page.click('.bar [data-act="share"]');
+      await page.waitForTimeout(240);
+      f2.push(...(await layoutFaults(page, '320 share sheet')));
+      await page.click('.sheet [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      await page.waitForTimeout(240);
+      f2.push(...(await layoutFaults(page, '320 image sheet')));
+      check('[webkit iPhone 320] share and image sheets at the largest size', !f2.length, f2.slice(0, 6).join('; '));
+      await P.ctx.close();
+    }
+
+    /* 7. iPad */
+    {
+      const P = await wk('iPad (gen 7)', { ctx: { userAgent: UA.ipadDesktop }, init: touchPoints(5) });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base);
+      const faults = [];
+      for (const h of ['#/', '#/sections', '#/pad/' + encodeURIComponent(D.uids[D.mid]), '#/search?q=' + encodeURIComponent('radha'), '#/about']) {
+        await page.goto(base + h);
+        await page.waitForSelector('#app .bar, #app .hero');
+        faults.push(...(await layoutFaults(page, 'iPad ' + h)));
+      }
+      const env = await page.evaluate(() => window.YM_TEST.env);
+      check('[webkit iPad] a desktop-mode iPad is an iPad; screens lay out at 810 px', env.ipad && !faults.length, faults.slice(0, 4).join('; '));
+      await P.ctx.close();
+    }
+
+    /* 8. screenshots for a person to look at: home, pada, install sheet, image sheet, light and dark */
+    for (const theme of ['light', 'dark']) {
+      const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26, colorScheme: theme } });
+      allLogs.push(P.log);
+      const { page } = P;
+      await open(page, base);
+      await page.evaluate((u) => { localStorage.setItem('ym.recent.v1', JSON.stringify(u)); localStorage.setItem('ym.last.v1', JSON.stringify({ uid: u[0], y: 0 })); }, [D.uids[D.mid], D.uids[3]]);
+      await page.reload();
+      await page.waitForSelector('.hero');
+      await page.waitForTimeout(300);
+      await shotPage(page, SCREENS, 'ios-home-gu-' + theme);
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.withLabel >= 0 ? D.withLabel : D.mid]));
+      await page.waitForSelector('#reader');
+      await shotPage(page, SCREENS, 'ios-pad-gu-' + theme);
+      await page.goto(base + '#/');
+      await page.click('#invite [data-act="install"]');
+      await page.waitForSelector('.sheet .install');
+      await shotPage(page, SCREENS, 'ios-install-' + theme);
+      await page.evaluate(() => window.onAndroidBack());
+      await page.evaluate(() => localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: 'en', size: 2 })));
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+      await page.waitForSelector('#reader');
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      await shotPage(page, SCREENS, 'ios-image-sheet-en-' + theme);
+      await page.click('.sheet [data-act="close-sheet"] >> nth=0');
+      await page.click('.bar [data-act="share"]');
+      await shotPage(page, SCREENS, 'ios-share-sheet-en-' + theme);
+      await page.evaluate(() => window.onAndroidBack());
+      await page.click('.hero [data-act="settings"]').catch(() => null);
+      await P.ctx.close();
+    }
+  } catch (e) {
+    check('[webkit] site test run completed', false, e.stack);
+  } finally {
+    await browser.close();
+  }
+
+  const errs = [];
+  allLogs.forEach((l) => errs.push(...l.errors, ...l.offsite.map((u) => 'off-site request ' + u)));
+  check('[webkit] no console errors, page errors, CSP violations or requests to another origin', !errs.length, errs.slice(0, 5).join('; '));
+
+  /* 9. Chromium: the same site offline, and the browser's own install prompt */
+  {
+    const cb = await chromium.launch();
+    try {
+      const P = await newSitePage(cb, { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true, userAgent: UA.androidChrome }, origin, {});
+      const { page } = P;
+      await open(page, base);
+      await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 30000 });
+      srv.state.offline = true;
+      await page.reload();
+      await page.waitForSelector('.hero', { timeout: 15000 });
+      await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.longest]));
+      await page.waitForSelector('#reader');
+      await page.goto(base + '#/search?q=' + encodeURIComponent('radha'));
+      await page.waitForSelector('#rlist .row');
+      check('[chromium] offline after one load: home, a pada and search from the cache', true);
+      srv.state.offline = false;
+      check('[chromium] no install invitation until the browser offers to install', (await page.evaluate(() => window.YM_TEST.installMode())) === 'none');
+      await page.goto(base + '#/');
+      await page.waitForSelector('.hero');
+      await page.evaluate(() => {
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        window.__prompted = 0;
+        e.prompt = function () { window.__prompted++; return Promise.resolve(); };
+        e.userChoice = Promise.resolve({ outcome: 'accepted' });
+        window.dispatchEvent(e);
+      });
+      await page.waitForSelector('#invite');
+      const label = await page.locator('#invite b').innerText();
+      await page.click('#invite [data-act="install"]');
+      await page.waitForFunction(() => !document.getElementById('invite'));
+      check('[chromium] beforeinstallprompt: an Install button that calls prompt(), gone once accepted', (await page.evaluate(() => window.__prompted)) === 1 && /ઇન્સ્ટૉલ/.test(label), label);
+      const errs2 = P.log.errors.concat(P.log.offsite);
+      check('[chromium site] no console errors or requests to another origin', !errs2.length, errs2.slice(0, 4).join('; '));
+      await P.ctx.close();
+    } catch (e) {
+      check('[chromium] site test run completed', false, e.stack);
+    } finally {
+      await cb.close();
+    }
+  }
+  srv.close();
+  check('[site] tests took ' + Math.round((Date.now() - t0) / 1000) + ' s', true);
+}
+
+async function newSitePage(browser, ctxOpts, origin, opts) {
+  const ctx = await browser.newContext(Object.assign({}, ctxOpts));
+  await ctx.addInitScript(STUBS);
+  if (opts && opts.init) await ctx.addInitScript(opts.init);
+  const page = await ctx.newPage();
+  const log = { errors: [], offsite: [] };
+  page.on('console', (m) => { if (m.type() === 'error') log.errors.push('console: ' + m.text()); });
+  page.on('pageerror', (e) => log.errors.push('pageerror: ' + e.message));
+  ctx.on('request', (r) => {
+    const u = r.url();
+    if (!(u.startsWith(origin) || u.startsWith('data:') || u.startsWith('blob:') || u === 'about:blank')) log.offsite.push(u);
+  });
+  page.on('close', () => null);
+  const csp = async () => {
+    try { return await page.evaluate(() => window.__csp || []); } catch (e) { return []; }
+  };
+  page.on('framenavigated', async () => { /* CSP violations are read before each navigation below */ });
+  const origGoto = page.goto.bind(page);
+  page.goto = async (u, o) => {
+    (await csp()).forEach((v) => log.errors.push('CSP: ' + v));
+    return origGoto(u, o);
+  };
+  return { ctx, page, log };
+}
+
+async function open(page, url) {
+  await page.goto(url);
+  await page.waitForSelector('#app .bar, #app .hero', { timeout: 20000 });
+}
+
+async function shotPage(page, dir, name) {
+  await page.waitForTimeout((await page.locator('.sheet').count()) ? 400 : 120);
+  await page.screenshot({ path: path.join(dir, name + '.png'), caret: 'initial', animations: 'disabled' });
+}
+
+module.exports = { serveSite, fetchRaw, parseHeaders, envUnit, siteTests, UA, MIME };

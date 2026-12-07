@@ -24,4 +24,9 @@
     }
   }
   document.documentElement.className = 't-' + theme;
+  // the browser's bar (and an installed web app's status bar) take the colour of the app's own bar from the start;
+  // app.js THEME_BAR holds the same colours
+  var bar = { light: '#6c1826', sepia: '#5b2816', dark: '#24120f' }[theme];
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', bar);
 }());

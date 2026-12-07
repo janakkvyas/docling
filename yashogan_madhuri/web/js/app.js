@@ -20,6 +20,9 @@
   var app = document.getElementById('app');
   var PERF = window.YM_PERF = { navStart: 0 };
   var bridge = window.AndroidBridge || null;
+  // where the page runs (js/env.js, DESIGN.md contract 4); without env.js the page behaves as a plain browser page
+  var env = window.YMEnv ? window.YMEnv.detect(window.YMEnv.facts()) :
+    { host: bridge ? 'bridge' : 'web', secure: false, ios: false, ipad: false, standalone: false, inApp: false, otherBrowser: '', safari: 0, install: 'none' };
 
   function bridgeHas(name) {
     return !!bridge && typeof bridge[name] === 'function';
@@ -321,8 +324,22 @@
     text: '<path d="M6 7h12M6 11h12M6 15h8"/>',
     download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
     home: '<path d="M4 11l8-7 8 7M6.5 9.5V20h11V9.5"/>',
-    preface: '<path d="M7 4h8l3 3v13H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>'
+    preface: '<path d="M7 4h8l3 3v13H7z"/><path d="M10 10h5M10 13.5h5M10 17h3"/>',
+    phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M12 7.5v7M8.8 11.3l3.2 3.2 3.2-3.2M10.5 18.5h3"/>'
   };
+  // Glyphs of Safari's buttons, drawn in the steps of the install instruction ({share} … in js/i18n.js).
+  var GLYPHS = {
+    share: '<path d="M12 3.5v11M8 7.2l4-3.9 4 3.9"/><path d="M8.5 10H6.5v10.5h11V10h-2"/>',
+    more: '<circle cx="12" cy="12" r="9"/><circle cx="7.8" cy="12" r="1.1" class="dot"/><circle cx="12" cy="12" r="1.1" class="dot"/><circle cx="16.2" cy="12" r="1.1" class="dot"/>',
+    menu: '<rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8 9.5h8M8 12.5h8M8 15.5h5"/>',
+    add: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>',
+    toggle: '<rect x="2.5" y="7" width="19" height="10" rx="5" class="on"/><circle cx="16.5" cy="12" r="3.6" class="knob"/>'
+  };
+  function glyphs(html) {
+    return html.replace(/\{(share|more|menu|add|toggle)\}/g, function (all, g) {
+      return '<span class="gl gl-' + g + '"><svg viewBox="0 0 24 24" aria-hidden="true">' + GLYPHS[g] + '</svg></span>';
+    });
+  }
   function icon(name, cls) {
     return '<svg class="ico' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
   }
@@ -610,6 +627,7 @@
       (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cv(BOOK.meta.editor, sc)) : '') + '</p></header>';
     h += '<main class="page">';
     h += '<button class="search-cta" data-act="open-search">' + icon('search') + '<span>' + esc(t('searchPh')) + '</span></button>';
+    h += inviteHtml();
     h += '<nav class="tiles" aria-label="' + esc(t('home')) + '">' +
       tile('#/sections', 'book', t('sections'), t('sectionCount', { n: num(sections.length) })) +
       tile('#/ragas', 'music', t('ragas'), t('ragaCount', { n: num(nRagas) })) +
@@ -905,6 +923,8 @@
     el.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { tracking = false; return; }
       sx = e.touches[0].clientX;
+      // a swipe from the very edge belongs to the system (on an iPhone it goes back), not to previous / next
+      if (sx < 24 || sx > window.innerWidth - 24) { tracking = false; return; }
       sy = e.touches[0].clientY;
       st = Date.now();
       tracking = true;
@@ -1116,6 +1136,14 @@
     if (bridgeHas('appVersion')) {
       try { ver = str(bridge.appVersion()); } catch (e) { ver = ''; }
     }
+    if (installMode() !== 'none' || swState !== 'none') {
+      h += '<h2 id="offline">' + esc(t('offlineTitle')) + '</h2>';
+      if (swState !== 'none') h += '<p class="sw-state">' + esc(swState === 'ready' || swState === 'update' ? t('offlineYes') : t('offlineNot')) + '</p>';
+      if (installMode() !== 'none') {
+        h += '<p>' + esc(installMode() === 'prompt' ? t('installPrompt') : t('inviteSub')) + '</p>' +
+          '<p><button class="btn ghost" data-act="install">' + icon('phone') + esc(installLabel()) + '</button></p>';
+      }
+    }
     h += orn(true) + '<p class="muted cap"><small>' + esc(t('version')) + ' ' + esc(ver || 'web') + ' · Translit ' + esc(T.version) + '</small></p>';
     h += '</main>';
     return { html: h, title: t('about') };
@@ -1294,6 +1322,10 @@
     h += '</div></div>';
     h += '<div class="opt"><button class="tog" role="switch" data-act="keep-on" aria-checked="' + prefs.keepOn + '"><span>' + esc(t('keepOn')) +
       '<small>' + esc(t('keepOnSub')) + '</small></span><span class="sw" aria-hidden="true"></span></button></div>';
+    if (installMode() !== 'none') {
+      h += '<div class="opt"><button class="act wide" data-act="install">' + icon('phone') + '<span>' + esc(installLabel()) +
+        '<small>' + esc(installMode() === 'in-app' ? t('inviteInAppSub') : t('inviteSub')) + '</small></span></button></div>';
+    }
     openSheet(t('settings'), h);
   }
   function refreshSettingsSheet() {
@@ -1340,6 +1372,9 @@
       bridge.shareText(text, subject || '');
       return;
     }
+    // A browser (an iPhone among them): the Web Share API, called at once inside the tap, since the share consumes
+    // the tap's activation (research/IOS_RESEARCH.md §2). If it is refused (no activation left, or no share sheet),
+    // the text goes to the clipboard instead.
     if (navigator.share) {
       navigator.share({ title: subject || '', text: text }).catch(function (e) {
         if (e && e.name === 'AbortError') return;
@@ -1350,6 +1385,9 @@
     copyText(text);
   }
 
+  // Copy: the clipboard API inside the tap; where it is missing or refused, a selected text area and execCommand
+  // (selected with setSelectionRange too, which iOS needs). A copy that fails says so: on iOS before 27.2 the first
+  // copy can fail (research §2), and a second tap then works.
   function copyText(text) {
     if (bridgeHas('copyText')) {
       bridge.copyText(text);
@@ -1359,23 +1397,34 @@
       var ta = document.createElement('textarea');
       ta.value = text;
       ta.setAttribute('readonly', '');
-      ta.className = 'vh';
+      ta.className = 'vh copybox';
       document.body.appendChild(ta);
-      ta.select();
       var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      try {
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
       document.body.removeChild(ta);
-      toast(ok ? t('copied') : t('failed'));
+      toast(ok ? t('copied') : t('copyFailed'));
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { toast(t('copied')); }, fallback);
+      var p;
+      try { p = navigator.clipboard.writeText(text); } catch (e) { p = null; }
+      if (p && p.then) p.then(function () { toast(t('copied')); }, fallback);
+      else fallback();
     } else {
       fallback();
     }
   }
   // for web/test/run.js: the full result list of a query (uids in rank order)
   window.YM_TEST = {
-    search: function (q) { return getSearcher().run(q, ids).rows.map(function (r) { return uids[r.pi]; }); }
+    search: function (q) { return getSearcher().run(q, ids).rows.map(function (r) { return uids[r.pi]; }); },
+    env: env,
+    installMode: function () { return installMode(); },
+    cardMode: function () { return cardMode(); }
   };
 
   function shareSheet() {
@@ -1418,19 +1467,47 @@
       counter: function (a, b) { return t('cardOf', { a: num(a, sc), b: num(b, sc) }); }
     };
   }
+  // How a card leaves the page: 'bridge' (the Android or iOS app); 'share' (the Web Share API can take PNG files:
+  // Safari on iOS 14 and later, Chrome on Android); 'hold' (an iPhone or iPad that cannot share files, such as some
+  // in-app browsers: the reader touches and holds the picture, which offers Save to Photos and Share); 'download'.
+  var canShareFiles = null;
+  function cardMode() {
+    if (bridgeHas('shareImage')) return 'bridge';
+    if (canShareFiles === null) {
+      canShareFiles = false;
+      try {
+        if (navigator.share && navigator.canShare && typeof File === 'function') {
+          canShareFiles = !!navigator.canShare({ files: [new File([new Uint8Array([137, 80, 78, 71])], 'card.png', { type: 'image/png' })] });
+        }
+      } catch (e) {
+        canShareFiles = false;
+      }
+    }
+    if (canShareFiles) return 'share';
+    return env.ios ? 'hold' : 'download';
+  }
   function imageSheet() {
     var pi = currentPi();
     if (pi < 0) return;
-    cardState = { pi: pi, style: prefs.cardStyle, idx: 0, result: null, urls: [] };
+    var mode = cardMode();
+    cardState = { pi: pi, style: prefs.cardStyle, idx: 0, result: null, urls: [], files: [], mode: mode };
     var h = '<div class="seg" role="group" aria-label="' + esc(t('cardStyle')) + '">';
     [['pothi', 'stylePothi'], ['maroon', 'styleMaroon'], ['plain', 'stylePlain']].forEach(function (s) {
       h += '<button data-act="card-style" data-v="' + s[0] + '" aria-pressed="' + (cardState.style === s[0]) + '">' + esc(t(s[1])) + '</button>';
     });
     h += '</div><div class="preview" id="preview"><span class="busy">' + esc(t('preparing')) + '</span></div>' +
-      '<div class="pager" id="pager" hidden></div><p class="cardnote" id="cardnote" hidden></p>' +
-      '<div class="btnrow"><button class="btn ghost" data-act="close-sheet">' + esc(t('cancel')) + '</button>' +
-      '<button class="btn ghost" data-act="card-save">' + icon('download') + esc(t('save')) + '</button>' +
-      '<button class="btn" data-act="card-share">' + icon('share') + esc(t('shareImg')) + '</button></div>';
+      '<div class="pager" id="pager" hidden></div><p class="cardnote" id="cardnote" hidden></p>';
+    // what Save does, said on the button: into the phone's pictures through the app; on an iPhone through the share
+    // sheet's "Save Image" (a web page cannot write to Photos, and downloads from a Home Screen app are broken,
+    // research §2); elsewhere a download
+    var save = '';
+    if (mode === 'bridge') save = '<button class="btn ghost" data-act="card-save">' + icon('download') + esc(t('save')) + '</button>';
+    else if (mode === 'share' && env.ios) save = '<button class="btn ghost" data-act="card-save">' + icon('download') + esc(t('savePhotos')) + '</button>';
+    else if (mode !== 'hold') save = '<button class="btn ghost" data-act="card-save">' + icon('download') + esc(t('download')) + '</button>';
+    if (mode === 'share' && env.ios) h += '<p class="cardhelp" id="cardhelp">' + esc(t('savePhotosNote')) + '</p>';
+    if (mode === 'hold') h += '<p class="cardhelp" id="cardhelp">' + esc(t('holdToSave')) + '</p>';
+    h += '<div class="btnrow"><button class="btn ghost" data-act="close-sheet">' + esc(t('cancel')) + '</button>' + save +
+      (mode === 'hold' ? '' : '<button class="btn" data-act="card-share">' + icon('share') + esc(t('shareImg')) + '</button>') + '</div>';
     openSheet(t('asImage'), h, function () { cardState = null; });
     drawCards();
   }
@@ -1439,10 +1516,17 @@
     if (!cs) return;
     var mine = cs;
     var t0 = now();
+    cs.result = null;
+    cs.files = [];
     YMCard.make(cardSpec(cs.pi, cs.style)).then(function (res) {
       if (cardState !== mine) return;
       cs.result = res;
       cs.urls = res.cards.map(function (c) { return c.canvas.toDataURL('image/png'); });
+      // the PNG files are made now, before the tap on Share: the share must start inside the tap (research §2)
+      if (cs.mode === 'share') {
+        var n = cs.urls.length;
+        cs.files = cs.urls.map(function (u, i) { return new File([dataUrlToBlob(u)], cardFileName(i, n), { type: 'image/png' }); });
+      }
       cs.idx = Math.min(cs.idx, cs.urls.length - 1);
       PERF.lastCard = { ms: now() - t0, cards: res.cards.length, size: res.size, height: res.height };
       window.YM_LAST_CARD = res;
@@ -1499,37 +1583,47 @@
     var cs = cardState;
     if (!cs || !cs.urls.length) return;
     var n = cs.urls.length;
-    var caption = padHeading(cs.pi) + ' — ' + bookTitle();
-    if (bridgeHas('shareImage')) {
-      bridge.shareImage(cs.urls[cs.idx], cardFileName(cs.idx, n), caption);
+    if (cs.mode === 'bridge') {
+      bridge.shareImage(cs.urls[cs.idx], cardFileName(cs.idx, n), padHeading(cs.pi) + ' — ' + bookTitle());
       return;
     }
-    if (navigator.share && navigator.canShare && typeof File === 'function') {
-      var files = cs.urls.map(function (u, i) { return new File([dataUrlToBlob(u)], cardFileName(i, n), { type: 'image/png' }); });
-      var data = { files: files, text: caption };
-      var can = false;
-      try { can = navigator.canShare(data); } catch (e) { can = false; }
-      if (can) {
-        navigator.share(data).catch(function (e) {
-          if (e && e.name === 'AbortError') return;
-          cardSave(true);
-        });
-        return;
-      }
+    if (cs.mode === 'share' && cs.files.length) {
+      shareFiles(cs.files);
+      return;
     }
     cardSave(true);
+  }
+  // Files only, no text beside them: text and an image in one share have failed on iOS (WebKit bug 244408).
+  function shareFiles(files) {
+    var p;
+    try { p = navigator.share({ files: files }); } catch (e) { p = Promise.reject(e); }
+    p.catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      // the tap's activation was used up or the sheet could not open: a new tap is needed
+      if (env.ios) toast(t('holdToSave'));
+      else toast(t('tapAgain'));
+    });
   }
   function cardSave(all) {
     var cs = cardState;
     if (!cs || !cs.urls.length) return;
     var n = cs.urls.length;
-    var which = all || !bridgeHas('saveImage') ? cs.urls.map(function (u, i) { return i; }) : [cs.idx];
-    if (bridgeHas('saveImage')) {
+    if (cs.mode === 'bridge' && bridgeHas('saveImage')) {
+      var which = all ? cs.urls.map(function (u, i) { return i; }) : [cs.idx];
       which.forEach(function (i) { bridge.saveImage(cs.urls[i], cardFileName(i, n)); });
       return;
     }
-    which.forEach(function (i, k) {
-      setTimeout(function () { download(cs.urls[i], cardFileName(i, n)); }, k * 250);
+    // an iPhone: the share sheet, whose "Save Image" puts the pictures into Photos
+    if (cs.mode === 'share' && env.ios && cs.files.length) {
+      shareFiles(cs.files);
+      return;
+    }
+    if (cs.mode === 'hold') {
+      toast(t('holdToSave'));
+      return;
+    }
+    cs.urls.forEach(function (u, k) {
+      setTimeout(function () { download(u, cardFileName(k, n)); }, k * 250);
     });
     toast(t('downloaded'));
   }
@@ -1576,6 +1670,182 @@
     }
     out.push('(' + (ver ? 'app ' + ver + ', ' : '') + 'translit ' + T.version + ')');
     return out.join('\n');
+  }
+
+  /* ---- the web app: installing, offline copy, updates (DESIGN.md contract 4) ---------------------------- */
+
+  // A browser that can install the page itself (Chrome, Edge) fires beforeinstallprompt: keep it for the Install
+  // button. Safari never fires it.
+  var installEvent = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    if (env.host !== 'web' || env.standalone) return;
+    e.preventDefault();
+    installEvent = e;
+    if (route.name === 'home' || route.name === 'about') render();
+  });
+  window.addEventListener('appinstalled', function () {
+    installEvent = null;
+    if (route.name === 'home' || route.name === 'about') render();
+  });
+
+  // 'none' (the Android or iOS app, a file, a Home Screen app, a browser with nothing to offer), 'prompt' (the
+  // browser's own install), 'ios-safari', 'ios-other' (Chrome, Firefox, Edge on an iPhone), 'in-app'.
+  function installMode() {
+    if (env.host !== 'web' || env.standalone) return 'none';
+    if (installEvent) return 'prompt';
+    return env.install;
+  }
+  function installLabel() {
+    var m = installMode();
+    if (m === 'prompt') return t('installApp');
+    if (m === 'in-app') return t('inviteInApp');
+    return t('installTitle');
+  }
+  function inviteHtml() {
+    var m = installMode();
+    if (m === 'none' || (store.get('ym.invite.v1') || {}).dismissed) return '';
+    var title = m === 'prompt' ? t('installApp') : (m === 'in-app' ? t('inviteInApp') : t('installTitle'));
+    var sub = m === 'in-app' ? t('inviteInAppSub') : t('inviteSub');
+    return '<div class="invite" id="invite"><button class="it" data-act="install"><span class="ti">' + icon('phone') + '</span>' +
+      '<span class="tt"><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></span></button>' +
+      '<button class="ib" data-act="invite-dismiss" aria-label="' + esc(t('dismiss')) + '">' + icon('close') + '</button></div>';
+  }
+
+  // The address to open in Safari: the site's own page, without the screen's route.
+  function siteAddress() {
+    return location.href.split('#')[0].replace(/index\.html$/, '');
+  }
+
+  function installSheet() {
+    var m = installMode();
+    if (m === 'none') return;
+    if (m === 'prompt') {
+      var ev = installEvent;
+      try {
+        ev.prompt();
+        if (ev.userChoice && ev.userChoice.then) {
+          ev.userChoice.then(function (c) {
+            if (c && c.outcome === 'accepted') {
+              installEvent = null;
+              if (route.name === 'home' || route.name === 'about') render();
+            }
+          }, function () { /* nothing */ });
+        }
+      } catch (e) {
+        toast(t('failed'));
+      }
+      return;
+    }
+    var steps = [];
+    var notes = [];
+    if (m === 'in-app') {
+      steps = ['installInApp', 'installInApp2'];
+    } else if (m === 'ios-other') {
+      steps = ['installOther'];
+      notes = ['installOtherSafari', 'installSeparate'];
+    } else if (env.safari >= 27) {
+      steps = ['installMenu27', 'installAdd', 'installWebApp'];
+      notes = ['installSeparate'];
+    } else if (env.safari === 26) {
+      steps = ['installMore26', 'installAdd', 'installWebApp'];
+      notes = ['installSeparate'];
+    } else {
+      steps = [env.ipad ? 'installShareIpad' : 'installShare', 'installAdd', 'installAddTap'];
+      notes = ['installSeparate'];
+    }
+    var h = '<p class="lead">' + esc(m === 'in-app' ? t('inviteInAppSub') : t('installWhy')) + '</p><ol class="steps">';
+    steps.forEach(function (k, i) {
+      h += '<li><span class="n" aria-hidden="true">' + esc(num(i + 1)) + '</span><p>' + glyphs(esc(t(k))) + '</p></li>';
+    });
+    h += '</ol>';
+    notes.forEach(function (k) { h += '<p class="note">' + esc(t(k)) + '</p>'; });
+    if (m === 'in-app' || m === 'ios-other') {
+      h += '<p class="note">' + esc(t('installCopyHelp')) + '</p><p class="addr" lang="en">' + esc(siteAddress()) + '</p>' +
+        '<div class="btnrow"><button class="btn ghost" data-act="close-sheet">' + esc(t('close')) + '</button>' +
+        '<button class="btn" data-act="copy-address">' + icon('copy') + esc(t('copyAddress')) + '</button></div>';
+    }
+    openSheet(installLabel(), '<div class="install s-' + prefs.script + '" data-mode="' + m + '" data-safari="' + env.safari + '">' + h + '</div>');
+  }
+
+  // Service worker (sw.js, written by "node web/build.js --site"): only on the published site (index.html there
+  // carries <meta name="ym-sw">), over https or on localhost, and never inside the Android or iOS app.
+  // Update flow: a new version installs in the background and waits; the page then offers "Reload" and also
+  // switches over by itself when the reader leaves the app (the page is hidden), so an open page never mixes files
+  // of two versions.
+  var swState = 'none';
+  var swReg = null;
+  var swReloading = false;
+  var noticeEl = null;
+  window.YM_SW = { state: 'none' };
+  function setSw(state) {
+    swState = state;
+    window.YM_SW.state = state;
+  }
+  function notice(msg, btnLabel, act) {
+    closeNotice();
+    noticeEl = document.createElement('div');
+    noticeEl.className = 'notice';
+    noticeEl.setAttribute('role', 'status');
+    noticeEl.innerHTML = '<p>' + esc(msg) + '</p><button class="btn" data-act="' + act + '">' + esc(btnLabel) + '</button>' +
+      '<button class="ib" data-act="notice-close" aria-label="' + esc(t('close')) + '">' + icon('close') + '</button>';
+    document.body.appendChild(noticeEl);
+  }
+  function closeNotice() {
+    if (noticeEl && noticeEl.parentNode) noticeEl.parentNode.removeChild(noticeEl);
+    noticeEl = null;
+  }
+  function applyUpdate() {
+    if (!swReg || !swReg.waiting) return;
+    swReloading = true;
+    swReg.waiting.postMessage('SKIP_WAITING');
+  }
+  function updateFound() {
+    setSw('update');
+    notice(t('updateReady'), t('reload'), 'sw-reload');
+  }
+  function startServiceWorker() {
+    var meta = document.querySelector('meta[name="ym-sw"]');
+    if (!meta || !env.secure || bridge || !('serviceWorker' in navigator)) return;
+    var sw = navigator.serviceWorker;
+    var hadController = !!sw.controller;
+    setSw('installing');
+    sw.addEventListener('controllerchange', function () {
+      if (swReloading) location.reload();
+    });
+    sw.register(meta.getAttribute('content') || 'sw.js', { scope: './' }).then(function (reg) {
+      swReg = reg;
+      if (reg.waiting && sw.controller) updateFound();
+      reg.addEventListener('updatefound', function () {
+        var w = reg.installing;
+        if (!w) return;
+        w.addEventListener('statechange', function () {
+          if (w.state === 'installed' && sw.controller && reg.waiting) updateFound();
+        });
+      });
+      return sw.ready;
+    }).then(function () {
+      // the worker is active, so its install (every file in the cache) has finished
+      if (swState === 'installing') setSw('ready');
+      if (!hadController && !store.get('ym.offline.v1')) toast(t('offlineReady'));
+      store.set('ym.offline.v1', true);
+      if (route.name === 'about') {
+        var p = document.querySelector('.sw-state');
+        if (p) p.textContent = t('offlineYes');
+      }
+      // ask the browser to keep the offline copy (granted by heuristics; WebKit favours Home Screen apps)
+      if (navigator.storage && navigator.storage.persist && env.standalone) navigator.storage.persist().catch(function () { return false; });
+    }).catch(function (e) {
+      setSw('none');
+      if (window.console) console.warn('service worker', e && e.message);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!swReg) return;
+      if (document.hidden) {
+        if (swReg.waiting && sw.controller) applyUpdate();
+      } else {
+        swReg.update().catch(function () { /* offline */ });
+      }
+    });
   }
 
   /* ---- actions ------------------------------------------------------------------------------------------ */
@@ -1689,6 +1959,16 @@
       case 'card-next': if (cardState && cardState.idx < cardState.urls.length - 1) { cardState.idx++; showCard(); } break;
       case 'card-share': cardShare(); break;
       case 'card-save': cardSave(false); break;
+      case 'install': installSheet(); break;
+      case 'invite-dismiss': {
+        store.set('ym.invite.v1', { dismissed: true });
+        var inv = document.getElementById('invite');
+        if (inv && inv.parentNode) inv.parentNode.removeChild(inv);
+        break;
+      }
+      case 'copy-address': copyText(siteAddress()); break;
+      case 'sw-reload': closeNotice(); applyUpdate(); break;
+      case 'notice-close': closeNotice(); break;
       case 'clear-recent':
         recents = [];
         store.set('ym.recent.v1', recents);
@@ -1796,6 +2076,8 @@
     applyLook();
     window.addEventListener('hashchange', onHashChange);
     onHashChange();
+    if (document.readyState === 'complete') startServiceWorker();
+    else window.addEventListener('load', startServiceWorker);
   }
 
   try {

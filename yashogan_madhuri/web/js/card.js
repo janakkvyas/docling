@@ -417,12 +417,15 @@
     // header
     drawLotus(ctx, W / 2, TOP, LOTUS_H, st.gold);
     var hy = TOP + LOTUS_H + AFTER_LOTUS;
-    ctx.textAlign = 'center';
+    // Centred text is placed by its measured width, left-aligned: Safari before 27 misplaces complex-shaped text
+    // (Gujarati, Devanagari) drawn with textAlign 'center' (research/IOS_RESEARCH.md §2).
+    ctx.textAlign = 'left';
     pl.head.rows.forEach(function (r) {
       ctx.font = font(spec.script, r.weight, r.size);
       ctx.fillStyle = r.role === 'head' ? st.head : (r.role === 'label' ? st.label : st.muted);
-      ctx.fillText(r.text, W / 2, hy + r.y);
-      placed.push({ text: r.text, x: W / 2 - r.w / 2, w: r.w, y: hy + r.y, size: r.size });
+      var w = ctx.measureText(r.text).width;
+      ctx.fillText(r.text, W / 2 - w / 2, hy + r.y);
+      placed.push({ text: r.text, x: W / 2 - w / 2, w: w, y: hy + r.y, size: r.size });
     });
     var divY = hy + pl.head.height + AFTER_HEAD;
     drawDivider(ctx, divY, st.gold, 170);
@@ -449,12 +452,10 @@
         ctx.fillStyle = u.k === 'c' ? st.head : (u.k === 'n' ? st.muted : st.ink);
         var x;
         if (r.center) {
-          ctx.textAlign = 'center';
-          x = W / 2;
+          x = W / 2 - ctx.measureText(r.text).width / 2;
           ctx.fillText(r.text, x, baseline);
-          placed.push({ text: r.text, x: x - r.w / 2, w: r.w, y: baseline, size: r.size, k: u.k });
+          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, k: u.k });
         } else {
-          ctx.textAlign = 'left';
           x = left + r.x;
           ctx.fillText(r.text, x, baseline);
           placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, k: u.k });
@@ -466,7 +467,6 @@
     var fy = H - FOOT + 46;
     drawDivider(ctx, fy, st.gold, 120);
     var s = SIZES[spec.script];
-    ctx.textAlign = 'center';
     ctx.fillStyle = st.foot;
     ctx.font = font(spec.script, 700, s.foot);
     var foot = spec.footer || '';
@@ -476,7 +476,7 @@
       ctx.font = font(spec.script, 700, Math.floor(s.foot * (W - 2 * MARGIN) / fw));
       fw = ctx.measureText(foot).width;
     }
-    ctx.fillText(foot, W / 2, fy + 62);
+    ctx.fillText(foot, W / 2 - fw / 2, fy + 62);
     placed.push({ text: foot, x: W / 2 - fw / 2, w: fw, y: fy + 62, size: s.foot });
     return { canvas: canvas, width: W, height: H, size: size, rows: placed };
   }

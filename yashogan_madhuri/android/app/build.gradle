@@ -46,8 +46,11 @@ abstract class BundleWebAssets extends DefaultTask {
             from(webDir)
             into(target)
             // Working files that must not ship: dot files, notes, source maps, tests, node modules, and web/'s
-            // Node build script (build.js at the top of the site; the page never loads it).
-            exclude '**/.*', '**/*.md', '**/*.map', '**/node_modules/**', '**/test/**', '**/tests/**', 'build.js'
+            // Node build script (build.js at the top of the site; the page never loads it). Also the files only the
+            // published web site uses (web app manifest, PNG icons; sw.js and _headers if a built site is bundled):
+            // a WebView never reads them.
+            exclude '**/.*', '**/*.md', '**/*.map', '**/node_modules/**', '**/test/**', '**/tests/**', 'build.js',
+                    'manifest.webmanifest', 'icons/*.png', 'sw.js', '_headers'
         }
         if (!new File(target, 'index.html').isFile()) {
             throw new GradleException("The bundled site has no index.html: ${target}")

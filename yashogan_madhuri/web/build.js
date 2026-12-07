@@ -2,7 +2,8 @@
 /*
  * web/build.js: prepares everything web/ needs besides data/book.js (which tools/build_data.py writes).
  *
- *   node web/build.js            (from the project directory or from anywhere)
+ *   node web/build.js                 (from the project directory or from anywhere)
+ *   node web/build.js --site [DIR]    the same, then writes the deployable web site into DIR (default dist/site)
  *
  * 1. copies ../lib/translit.js to lib/translit.js;
  * 2. copies Noto Serif Gujarati and Noto Serif Devanagari (Regular, Bold) into fonts/, and Noto Serif (Latin,
@@ -12,6 +13,10 @@
  *    SIL Open Font License 1.1);
  * 3. writes data/keys.js: the search key (Translit.wordKeys, word breaks kept) of every line of every pada of
  *    ../data/book.json, in the order of js/lines.js, loaded by the page after its first paint.
+ *
+ * 4. with --site: the folder put on a web server (DESIGN.md contract 4, "The site"): every runtime file of web/
+ *    (what the APK bundles: no test/, no *.md, no build.js), index.html marked for the service worker, sw.js
+ *    (precaches every file under a cache named after a hash of their content) and _headers (Cloudflare Pages).
  *
  * Re-run after the data or lib/translit.js changes. Fonts are looked for in $YM_FONT_DIR, then in the usual
  * system directories; if none is found and fonts/ already holds them, they are kept.
@@ -243,6 +248,172 @@ function writeKeys() {
     ' lines, ' + chars + ' key characters, ' + (js.length / 1024).toFixed(0) + ' KB, ' + (Date.now() - t0) + ' ms');
 }
 
+/* 4. the web site ------------------------------------------------------------------------------------------- */
+
+// Files of web/ that are not part of the app: tests, notes, this script, dot files, editor and package litter.
+function isRuntime(rel) {
+  const parts = rel.split('/');
+  if (parts.some((x) => x.startsWith('.') || x === 'node_modules' || x === 'test' || x === 'tests')) return false;
+  if (rel === 'build.js' || /\.(md|map)$/i.test(rel)) return false;
+  return true;
+}
+
+function runtimeFiles() {
+  const out = [];
+  const walk = (dir, rel) => {
+    for (const name of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, name);
+      const r = rel ? rel + '/' + name : name;
+      if (fs.statSync(full).isDirectory()) {
+        if (isRuntime(r + '/x')) walk(full, r);
+      } else if (isRuntime(r)) {
+        out.push(r);
+      }
+    }
+  };
+  walk(WEB, '');
+  return out;
+}
+
+// The page's Content-Security-Policy, read from index.html so that the meta tag and _headers never disagree.
+function pageCsp(html) {
+  const m = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/.exec(html);
+  if (!m) throw new Error('index.html has no Content-Security-Policy meta tag');
+  return m[1];
+}
+
+function headersFile(csp) {
+  // Cloudflare Pages format: a path pattern, then indented "Name: value" lines (at most 100 rules, lines under
+  // 2,000 characters). File names carry no hash, so nothing is cached for long: every load revalidates, and the
+  // service worker keeps the offline copy. sw.js in particular must never come from an HTTP cache.
+  const lines = [
+    '# Written by web/build.js --site. Cloudflare Pages headers (https://developers.cloudflare.com/pages/configuration/headers/).',
+    '# X-Robots-Tag keeps the site out of search engines; delete that line (and the robots meta tag in',
+    '# web/index.html) to let it be listed.',
+    '/*',
+    '  Content-Security-Policy: ' + csp + "; frame-ancestors 'none'",
+    '  X-Content-Type-Options: nosniff',
+    '  Referrer-Policy: no-referrer',
+    '  X-Frame-Options: DENY',
+    '  Cross-Origin-Opener-Policy: same-origin',
+    '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    '  X-Robots-Tag: noindex, nofollow',
+    '  Cache-Control: no-cache',
+    ''
+  ];
+  const long = lines.filter((l) => l.length >= 2000);
+  if (long.length) throw new Error('_headers: a line is 2,000 characters or longer');
+  return lines.join('\n');
+}
+
+function serviceWorker(version, files) {
+  return `/*
+ * sw.js: written by web/build.js --site; do not edit. The offline copy of the site (DESIGN.md contract 4).
+ *
+ * install   fetches every file of this version (bypassing the HTTP cache) into the cache "ym-${version}";
+ *           a file that fails, or that comes back as an HTML page under another name (a host's not-found
+ *           fallback), fails the install, and the version in use stays.
+ * activate  deletes the caches of other versions and takes control of open pages.
+ * fetch     cache first: a page load gets the cached page ("./", never a redirected response), any other
+ *           file of the site its cached copy; the network only for what the cache lacks.
+ * update    a new version waits until the page asks it to take over (message "SKIP_WAITING", see js/app.js)
+ *           or until every page of the site is closed.
+ */
+'use strict';
+var VERSION = '${version}';
+var CACHE = 'ym-' + VERSION;
+var FILES = ${JSON.stringify(files, null, 0).replace(/","/g, '",\n  "').replace(/^\[/, '[\n  ').replace(/\]$/, '\n]')};
+
+function store(cache, file) {
+  return fetch(new Request(file, { cache: 'reload' })).then(function (res) {
+    if (!res.ok) throw new Error(file + ': HTTP ' + res.status);
+    var type = res.headers.get('Content-Type') || '';
+    if (file !== './' && /^text\\/html/i.test(type)) throw new Error(file + ': served as an HTML page');
+    if (!res.redirected) return cache.put(file, res);
+    // a redirected response must never answer a page load (Safari refuses it): store a plain copy
+    return res.blob().then(function (body) {
+      return cache.put(file, new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }));
+    });
+  });
+}
+
+self.addEventListener('install', function (event) {
+  event.waitUntil(caches.open(CACHE).then(function (cache) {
+    return Promise.all(FILES.map(function (f) { return store(cache, f); }));
+  }).catch(function (err) {
+    return caches.delete(CACHE).then(function () { throw err; });
+  }));
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(caches.keys().then(function (keys) {
+    return Promise.all(keys.filter(function (k) { return k.indexOf('ym-') === 0 && k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+  }).then(function () { return self.clients.claim(); }));
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
+  if (req.method !== 'GET') return;
+  var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(caches.open(CACHE).then(function (cache) {
+    return cache.match(req, { ignoreSearch: true }).then(function (hit) {
+      if (req.mode === 'navigate' && (!hit || /\\/(index\\.html)?$/.test(url.pathname))) {
+        return cache.match('./').then(function (page) { return page || fetch(req); });
+      }
+      return hit || fetch(req);
+    });
+  }));
+});
+`;
+}
+
+function buildSite(outArg) {
+  const crypto = require('crypto');
+  const out = path.resolve(outArg || path.join(ROOT, 'dist', 'site'));
+  // the site may not be written over the app itself (web/test/ is fine: the tests build into web/test/out/site)
+  const inWeb = out === WEB || (out.startsWith(WEB + path.sep) && !out.startsWith(path.join(WEB, 'test') + path.sep));
+  if (inWeb || out === ROOT) throw new Error('--site: ' + out + ' is not a separate folder');
+  if (fs.existsSync(out)) {
+    const left = fs.readdirSync(out);
+    if (left.length && !left.includes('sw.js') && !left.includes('index.html')) {
+      throw new Error('--site: ' + out + ' holds other files; give an empty or earlier site folder');
+    }
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+  const files = runtimeFiles();
+  for (const need of ['index.html', 'manifest.webmanifest', 'data/book.js', 'data/keys.js', 'icons/apple-touch-icon.png']) {
+    if (!files.includes(need)) throw new Error('--site: web/' + need + ' is missing');
+  }
+  let html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+  const csp = pageCsp(html);
+  // the service worker is registered only by a page that says where it is (js/app.js startServiceWorker)
+  if (html.indexOf('name="ym-sw"') < 0) {
+    html = html.replace('<meta name="viewport"', '<meta name="ym-sw" content="sw.js">\n<meta name="viewport"');
+  }
+  const hash = crypto.createHash('sha256');
+  let bytes = 0;
+  for (const rel of files) {
+    const dst = path.join(out, rel);
+    mkdirp(path.dirname(dst));
+    const buf = rel === 'index.html' ? Buffer.from(html, 'utf8') : fs.readFileSync(path.join(WEB, rel));
+    fs.writeFileSync(dst, buf);
+    hash.update(rel + '\0').update(buf).update('\0');
+    bytes += buf.length;
+  }
+  const version = hash.digest('hex').slice(0, 12);
+  // the page is cached as "./": a host may answer index.html with a redirect to "/" (Cloudflare Pages does)
+  const precache = ['./'].concat(files.filter((f) => f !== 'index.html'));
+  fs.writeFileSync(path.join(out, 'sw.js'), serviceWorker(version, precache));
+  fs.writeFileSync(path.join(out, '_headers'), headersFile(csp));
+  log('site written to ' + out + ': ' + (files.length + 2) + ' files, ' + (bytes / 1048576).toFixed(1) + ' MB, version ' + version);
+  return { out, version, files: precache };
+}
+
 function main() {
   if (!fs.existsSync(path.join(WEB, 'data', 'book.js'))) {
     log('warning: web/data/book.js is missing; run python3 tools/build_data.py first');
@@ -250,11 +421,20 @@ function main() {
   copyTranslit();
   copyFonts();
   writeKeys();
+  const at = process.argv.indexOf('--site');
+  if (at >= 0) {
+    const dir = process.argv[at + 1] && !process.argv[at + 1].startsWith('--') ? process.argv[at + 1] : '';
+    buildSite(dir);
+  }
 }
 
-try {
-  main();
-} catch (e) {
-  process.stderr.write('web/build.js: ' + (e && e.message ? e.message : e) + '\n');
-  process.exit(1);
+if (require.main === module) {
+  try {
+    main();
+  } catch (e) {
+    process.stderr.write('web/build.js: ' + (e && e.message ? e.message : e) + '\n');
+    process.exit(1);
+  }
 }
+
+module.exports = { buildSite, runtimeFiles };
