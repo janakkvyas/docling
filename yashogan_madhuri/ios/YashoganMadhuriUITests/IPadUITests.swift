@@ -49,11 +49,11 @@ final class IPadUITests: PageTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         screenshot("share popover, picture, after turning")
-        let sheet = systemShareSheet()
-        XCTAssertTrue(sheet.exists, "the popover after turning")
+        let turned = systemShareSheet()
+        XCTAssertTrue(turned.exists, "the popover after turning")
         let window = app.windows.firstMatch.frame
-        print("YM: after turning, popover \(app.popovers.firstMatch.frame), share sheet item \(sheet.frame), window \(window)")
-        XCTAssertTrue(window.contains(CGPoint(x: sheet.frame.midX, y: sheet.frame.midY)), "the popover is on screen")
+        print("YM: after turning, popover \(app.popovers.firstMatch.frame), share sheet item \(turned.frame), window \(window)")
+        XCTAssertTrue(window.contains(CGPoint(x: turned.frame.midX, y: turned.frame.midY)), "the popover is on screen")
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
         screenshot("share popover, picture, portrait again")
