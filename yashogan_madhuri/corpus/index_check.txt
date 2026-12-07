@@ -28,9 +28,6 @@ spelling 0.96  pada 19 (p-005 L26, body page 7)
 spelling 0.91  pada 21 (p-005 L28, body page 8)
       index: જય જય જય શ્રી વલ્લભનાથ સકલ
       body : જય જય જય શ્રી વલ્લભનાય સકલ પદારથ જાકે હાથ
-spelling 0.95  pada 23 (p-005 L30, body page 8)
-      index: વંદોશ્રી વલ્લભ પદ કમલ
-      body : વંદો શ્રી વંલ્લભ પદ કમલ
 spelling 0.88  pada 24 (p-005 L31, body page 9)
       index: જય જયં કારુણિક અપાર
       body : જય જય કારુણિક અપાર
@@ -95,8 +92,8 @@ spelling 0.90  pada 78 (p-007 L18, body page 35)
       index: કાંકરવાર તૈલંગ તિલક દ્વિજ વંદ્વો શ્રીમદ્ લછમન
       body : કાંકરવાર તૈલંક તિલક દ્વિજ, વંદો શ્રીમદ્ લછમન નંદ
 spelling 0.97  pada 79 (p-007 L19, body page 35)
-      index: સુંદરતાકી રાસ શ્રી વલ્લભ જાયો ઈલમા માઈ
-      body : સુંદરતા કી રાસ શ્રી વલ્લભ જાયો ઈલંમા માઈ
+      index: સુંદરતાકી રાસ શ્રી વલ્લભ જાયો ઇલમા માઈ
+      body : સુંદરતા કી રાસ શ્રી વલ્લભ જાયો ઇલંમા માઈ
 spelling 0.90  pada 82 (p-007 L22, body page 36)
       index: પ્રગટ ભયે શ્રી વલ્લભ રાજ
       body : પ્રકટ ભયે શ્રીવલ્લભ રાજ
@@ -109,6 +106,9 @@ spelling 0.94  pada 84 (p-007 L24, body page 37)
 spelling 0.97  pada 87 (p-007 L27, body page 38)
       index: માસ માધવ શુભ સુખદ એકાદશી પ્રકટ લછમન
       body : માસ માધવ શુભ સુખદ એકકાદશી પ્રકટ લછમન સદન વલ્લભાધીશ્વર
+spelling 0.94  pada 89 (p-007 L29, body page 38)
+      index: પ્રગટ્યા એ મા વલ્લભદેવ શ્રી લછમન ભંટ ગૃહે
+      body : પ્રગટ્યા એ મા વલ્લભદેવ
 spelling 0.94  pada 90 (p-007 L30, body page 39)
       index: સોહિલો આજ સુણવનો બધાઈ બાજે શ્રીલછમન
       body : સોહિલો આજ સુહાવનો બધાઈ બાજે શ્રી લછમનભટ કે દ્વાર
@@ -127,9 +127,6 @@ FIRST LINE 0.76  pada 98 (p-008 L6, body page 44)
 spelling 0.89  pada 103 (p-008 L11, body page 45)
       index: શ્રી લમન ગૃહ ઢોટા જાય્રો ઘર ઘર બજત
       body : શ્રીલછમન ગૃહ ઢોટા જાયો, ઘર ઘર બાજત બધાઈ
-spelling 0.94  pada 108 (p-008 L17, body page 47)
-      index: શ્રી લછમન કુલચંદ ઉદિત જગ ઉદ્યોતકારી
-      body : શ્રીલછમન ફુલચંદ ઉદિત જગ ઉદ્યોતકારી
 spelling 0.89  pada 111 (p-008 L20, body page 48)
       index: જબ તેં ભૂતલ પ્રકટ ભયે
       body : જબતે ભૂતલ પ્રકટ ભયે
@@ -141,7 +138,7 @@ spelling 0.81  pada 116 (p-008 L25, body page 50)
       body : પ્રકટે શ્રી લક્ષ્મણકુલ ભૂપ
 spelling 0.92  pada 117 (p-008 L26, body page 51)
       index: આજ વધાયો શ્રી લક્ષ્મણરાય કે
-      body : આજ વધાવો શ્રી લક્ષ્મણરાય કે ઈલંમા જાયો શ્રી વલ્લભ લાલ
+      body : આજ વધાવો શ્રી લક્ષ્મણરાય કે ઇલંમા જાયો શ્રી વલ્લભ લાલ
 spelling 0.91  pada 119 (p-008 L28, body page 52)
       index: માધવ કૃષ્ણ વાર રવિ ગ્યારસી
       body : માધવ કૃષ્ણ વાર રવિ ગ્યારસિ, ત્રિભુવન આજ બધાઈ હો
@@ -269,14 +266,14 @@ FIRST LINE 0.56  pada 234 (p-012 L14, body page 91)
       index: શ્રીમદ્ વલ્લભાધીશ–મારા શિર પર ગાજે છે
       body : શ્રીમદ્ વલ્લભાધીશ–મારા શિર પર ગાજે છે
 spelling 0.92  pada 239 (p-012 L19, body page 93)
-      index: મંગલ આજ સુન્યૌ ઈન કાનત, મોદ ભયૌ
-      body : મંગલ આજ સુન્યૌ ઈન કાનન, મોદ ભયૌ, તત ક્ષણ અતિ ભારી
+      index: મંગલ આજ સુન્યૌ ઇન કાનત, મોદ ભયૌ
+      body : મંગલ આજ સુન્યૌ ઇન કાનન, મોદ ભયૌ, તત ક્ષણ અતિ ભારી
 spelling 0.92  pada 246 (p-012 L29, body page 96)
       index: વિદુષ જન દેષ્ટિ કલિકાલ મહાતિમિર નૈ નિમીનવનીત
       body : વિદુષ જન દ્રષ્ટિ કલિકાલ મહા તિમિર નૈ નિમિ નવનીત
 spelling 0.94  pada 247 (p-012 L31, body page 96)
-      index: જબ શ્રી ભઈ યહ ઈચ્છા નિજ મહિમા પ્રગટ બે કાજ
-      body : જબ શ્રીહરિ ભઈ યહ ઈચ્છા નિજ મહિમા પ્રગટબે કાજ
+      index: જબ શ્રી ભઈ યહ ઇચ્છા નિજ મહિમા પ્રગટ બે કાજ
+      body : જબ શ્રીહરિ ભઈ યહ ઇચ્છા નિજ મહિમા પ્રગટબે કાજ
 spelling 0.92  pada 248 (p-012 L32, body page 97)
       index: અતિ તદુક્ત દુર્બોધ જાનિ જીય
       body : અતિ તદુક્ત દુર્બોધ જાનિ જિય કિયૌ સુબોધ શ્રી વિઠ્ઠલેસ
@@ -342,13 +339,7 @@ spelling 0.93  pada 280 (p-013 L30, body page 107)
       body : સ્વાનંદતુદિલ નિજ્જન સ્વાનંદ દેત
 spelling 0.98  pada 282 (p-013 L32, body page 108)
       index: કૃપાદગ્વૃષ્ટિસંહ્યષ્ટ દાસદાસી પ્રિય સુનૌ બાત
-      body : કૃપાદગ્વૃષ્ટિસંહ્યંષ્ટ દાસદાસી પ્રિય સુનૌ બાત
-spelling 0.92  pada 287 (p-014 L3, body page 110)
-      index: દુરારાધ્ય સ્ત્રવન નામ સુનિકૈ અસુરન ઉપજ્યો
-      body : દુરારાધ્ય સ્રવન નામ સુનિકૈ અસુરન ઉપજ્યો ત્રાસ
-spelling 0.93  pada 289 (p-014 L5, body page 110)
-      index: ઉગ્રપ્રતાપ અવનિતલ પ્રગટભએ સ્ત્રવનનિ સુનિ દૈવીજન
-      body : ઉગ્રપ્રતાપ અવનિતલ પ્રગટભએ સ્રવનનિ સુનિ દૈવીજન
+      body : કૃપાદગ્વૃષ્ટિસંહ્યષ્ટં દાસદાસી પ્રિય સુનૌ બાત
 spelling 0.94  pada 290 (p-014 L6, body page 111)
       index: વાક્સીધુપૂરિતાશેષસેવક વિનતી સુનૌ
       body : વાકસીધુપૂરિતાશેષસેવક વિનતી સુનૌ
@@ -514,7 +505,7 @@ spelling 0.95  pada 426 (p-018 L17, body page 165)
 PAGE  pada 427 (p-018 L18): index says page 165, body starts on 166
 FIRST LINE 0.60  pada 430 (p-018 L21, body page 168)
       index: શ્રી વલ્લભરસની તરસી હું તો, શ્રી વલ્લભ રસની તરસી
-      body : શ્રી વલ્લભનું પદ ધોળ
+      body : શ્રી વલ્લભરસની તરસી હું તો, શ્રી વલ્લભ રસની તરસી
 spelling 0.80  pada 431 (p-018 L22, body page 169)
       index: શ્રીવલ્લભ ચરન શરન ચિત્ત લાજે
       body : શ્રીવલ્લભ ચરન શરન ચિત્ત લાજે
@@ -566,6 +557,9 @@ spelling 0.95  pada 462 (p-019 L24, body page 179)
 spelling 0.92  pada 466 (p-019 L28, body page 180)
       index: આશરો એક દૃઢ શ્રી વલ્લભાધીશ કો
       body : આશરો એક દ્રઢ શ્રી વલ્લભાધીશકો
+spelling 0.90  pada 467 (p-019 L29, body page 181)
+      index: ભરોંસો દ્રઢ ઈન ચરનન કેરો
+      body : ભરોંસો દ્રઢ ઇન ચરનન કેરો
 spelling 0.92  pada 468 (p-019 L30, body page 181)
       index: ભરોંસો શ્રી વલ્લભ જુ કો ભારી
       body : ભરોંસો શ્રી વલ્લભ જૂ કો ભારી
@@ -629,9 +623,6 @@ spelling 0.91  pada 555 (p-022 L16, body page 214)
 spelling 0.95  pada 556 (p-022 L19, body page 215)
       index: નિજજન નિરખ નિરખ સબ ફૂલે
       body : નિજ્જન નિરખ નિરખ સબ ફૂલે
-spelling 0.92  pada 558 (p-022 L21, body page 215)
-      index: ઈલંમા શ્રીવલ્લભલાલ હી ઝુલાવે
-      body : ઇલંમા શ્રીવલ્લભલાલ હી ઝુલાવે
 spelling 0.93  pada 570 (p-022 L33, body page 219)
       index: શ્રી વલ્લભ જેવંત અતીરસ રંગભીને
       body : શ્રી વલ્લભ જેંવત અતીરસ રંગભીને
@@ -647,9 +638,6 @@ spelling 0.94  pada 591 (p-023 L21, body page 224)
 spelling 0.94  pada 598 (p-023 L28, body page 227)
       index: શ્રી વલ્લભ કે શરણ ન આયો જન્મ આપનો ખોયો રે
       body : શ્રી વલ્લભ કે શશણ ન આયો જન્મ આપનો ખોયો રે
-spelling 0.86  pada 614 (p-024 L10, body page 231)
-      index: મનારે તેંને બહુ વિદ્યવાત વિચારી
-      body : મનારે તેંને બહુ વિઘવાત વિચારી
 spelling 0.89  pada 622 (p-024 L18, body page 234)
       index: રે મન તોસ ગનાહી અભાગી
       body : રે મન તોસમ નાહી અભાગી
@@ -672,9 +660,6 @@ FIRST LINE 0.67  pada 660 (p-025 L25, body page 247)
 FIRST LINE 0.66  pada 661 (p-025 L26, body page 248)
       index: શ્રી વલ્લભ દમલા, દોઉં મેરે સર્વસ્વ
       body : શ્રી વલ્લભ દમલા, દોઉં મેરે સર્વસ્વ
-spelling 0.90  pada 670 (p-025 L36, body page 251)
-      index: હોં વારી ઇન વલ્લભીયન પર
-      body : હોં વારી ઈન વલ્લભીયન પર
 spelling 0.97  pada 671 (p-026 L2, body page 251)
       index: તાદશીજન તેને જાણીએરે, જેમાં એવા ગુણ હોય રે
       body : તાદૃશીજન તેને જાણીએરે, જેમાં એવા ગુણ હોય રે
@@ -708,9 +693,6 @@ FIRST LINE 0.32  pada 694 (p-026 L28, body page 266)
 FIRST LINE 0.60  pada 695 (p-026 L29, body page 267)
       index: શ્રી વલ્લભ ચાહે સોઈ કરે
       body : શ્રી વલ્લભ ચાહે સોઈ કરે
-spelling 0.90  pada 697 (p-026 L31, body page 271)
-      index: અહો ઇન ‘જુઠ’ને મોહી ભૂલાયો
-      body : અહો ઈન ‘જુઠ’ને મોહી ભૂલાયો
 FIRST LINE 0.67  pada 699 (p-026 L33, body page 272)
       index: મન કી બાત કહા કહું પ્યારે
       body : મન કી બાત કહા કહું પ્યારે
@@ -729,4 +711,4 @@ FIRST LINE 0.08  pada 721 (p-027 L23, body page 288)
 DUPLICATE IN INDEX  pada 515 listed 2 times
 MISSING IN INDEX  pada 76 (body page 35): આજ ભલો દિન હેરી માઈ, પ્રગટે શ્રી વલ્લભ જગ ભૂપ
 MISSING IN INDEX  pada 514 (body page 195): કૃપા કરિ નાદ સૃષ્ટિ અપનાઈ
-723 index rows, 724 padas in body, 483 first lines identical, 214 spelling differences, 37 structural problems
+723 index rows, 724 padas in body, 489 first lines identical, 208 spelling differences, 37 structural problems

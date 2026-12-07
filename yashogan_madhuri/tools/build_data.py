@@ -152,6 +152,7 @@ INDEX_ROW = re.compile(r"^([૦-૯]+) \| (.+) \| ([૦-૯]+)$")
 INDEX_SUB = re.compile(r"^\(\s*([અબકડ])\s*\)")
 
 
+INDEX_TEXT: dict[str, str] = {}  # pada id -> its first line as the printed index gives it
 FALLBACK: Path | None = None
 TAKEN_FROM_FALLBACK: list[int] = []
 
@@ -186,7 +187,9 @@ def index_sections(pages_dir: Path) -> list[dict]:
             match = INDEX_ROW.match(line.replace("⟨?⟩", ""))
             if match and sections:
                 sub = INDEX_SUB.match(match.group(2))
-                sections[-1]["listed"].append(f"{to_int(match.group(1))}{SUB[sub.group(1)] if sub else ''}")
+                pad_id = f"{to_int(match.group(1))}{SUB[sub.group(1)] if sub else ''}"
+                sections[-1]["listed"].append(pad_id)
+                INDEX_TEXT.setdefault(pad_id, match.group(2)[sub.end():].strip() if sub else match.group(2))
     return sections
 
 
@@ -228,6 +231,16 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             if pending_note:
                 current.body.append({"k": "n", "t": pending_note})
                 pending_note = ""
+            opening = current.body[0] if current.body else None
+            wanted = letters_only(INDEX_TEXT.get(current.id, ""))
+            if wanted and opening and opening["k"] == "v":
+                flat = [line for block in current.body if block["k"] == "v" for line in block["l"]]
+                if len(flat) >= 2 and not letters_only(flat[0][0]).startswith(wanted[:12]) \
+                        and letters_only(flat[1][0]).startswith(wanted[:12]) and "।" not in flat[0][0]:
+                    subtitle = opening["l"].pop(0)[0]  # a subtitle set like a verse line; the index starts at the next line
+                    if not opening["l"]:
+                        current.body.pop(0)
+                    current.body.insert(0, {"k": "c", "t": subtitle})
             first = current.body[0] if current.body else None
             if not current.raga and first and first["k"] == "c":
                 under = RAGA_LINE.match(first["t"])

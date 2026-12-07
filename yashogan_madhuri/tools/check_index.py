@@ -79,10 +79,17 @@ def similarity(index_text: str, pad: dict) -> float:
 
 
 def main(argv: list[str]) -> int:
+    argv = list(argv)
+    options: dict[str, Path] = {}
+    for name in ("--report", "--hints"):
+        if name in argv:
+            at = argv.index(name)
+            options[name] = Path(argv[at + 1])
+            del argv[at:at + 2]
     args = [a for a in argv[1:] if not a.startswith("--")]
     pages_dir = Path(args[0]) if args else ROOT / "corpus" / "final"
-    report_path = Path(argv[argv.index("--report") + 1]) if "--report" in argv else None
-    hints_dir = Path(argv[argv.index("--hints") + 1]) if "--hints" in argv else None
+    report_path = options.get("--report")
+    hints_dir = options.get("--hints")
     hints: dict[int, list[str]] = {}
     book = json.loads((ROOT / "data" / "book.json").read_text(encoding="utf-8"))
     pads = {pad["id"]: pad for pad in book["pads"]}
