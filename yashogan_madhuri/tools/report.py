@@ -160,8 +160,8 @@ def main() -> int:
                "(body pages 28–317 are printed pages 1–290).")
     out += ["", "## Summary", ""]
     out.append(f"- Pages settled: **{len(pages)}** of 318; words in the settled text: **{total_words}**.")
-    out.append(f"- Words the second reader changed against the first blind reading: **{changed_words}** "
-               f"({100 * changed_words / max(1, total_words):.2f} % of all words).")
+    out.append(f"- Words in which the settled text now differs from the first blind reading, after every round of "
+               f"checking: **{changed_words}** ({100 * changed_words / max(1, total_words):.2f} % of all words).")
     out.append(f"- Words examined individually at high enlargement because no machine reading confirmed them: "
                f"**{examined}**.")
     flags_total = sum(p.read_text(encoding="utf-8").count("⟨?⟩") for p in pages)
@@ -202,7 +202,7 @@ def main() -> int:
     out += ["", "## Suspected misprints in the printed book (printed form kept)", ""]
     out += [f"- {item}" for item in misprints] or ["None."]
     out += ["", "## Page table", "",
-            "| page | words | changed by verifier | report words examined | ⟨?⟩ left | misprints noted |",
+            "| page | words | changed since first reading | report words examined | ⟨?⟩ left | misprints noted |",
             "|---|---|---|---|---|---|"]
     out += rows
     text = "\n".join(out) + "\n"

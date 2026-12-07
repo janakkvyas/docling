@@ -244,10 +244,13 @@ async function flows(browser, mode, base, origin) {
     const fails = [];
     const t0 = performance.now();
     for (let i = 0; i < arg.uids.length; i++) {
-      await new Promise((res) => {
-        window.addEventListener('hashchange', function f() { window.removeEventListener('hashchange', f); res(); });
-        location.hash = '#/pad/' + encodeURIComponent(arg.uids[i]);
-      });
+      const h = '#/pad/' + encodeURIComponent(arg.uids[i]);
+      if (location.hash !== h) {
+        await new Promise((res) => {
+          window.addEventListener('hashchange', function f() { window.removeEventListener('hashchange', f); res(); });
+          location.hash = h;
+        });
+      }
       const els = document.querySelectorAll('#reader .pad-body [data-li]');
       const exp = arg.expect[i];
       if (!document.getElementById('reader')) { fails.push(arg.uids[i] + ': no reader'); continue; }

@@ -107,9 +107,15 @@
     return out;
   }
 
+  // Collapse spaces, then glue a daṇḍa (or Roman |, ||) to the word before it with U+00A0. (Order matters: \s
+  // matches U+00A0 too.)
+  function glueText(text) {
+    return String(text).replace(/[ \t\r\n]+/g, ' ').trim().replace(/ ([\u0964\u0965|])/g, '\u00a0$1');
+  }
+
   // Rows of one source line: [{text, x, w}] with x relative to the block's left edge.
   function wrapLine(ctx, text, ind, size, width) {
-    var glued = String(text).replace(/ +([।॥|])/g, ' $1').replace(/\s+/g, ' ').trim();
+    var glued = glueText(text);
     var words = glued ? glued.split(' ') : [];
     var rows = [];
     var x0 = ind ? IND * size : 0;
@@ -173,7 +179,7 @@
   }
 
   function wrapProse(ctx, text, size, width, centred) {
-    var words = String(text).replace(/ +([।॥|])/g, ' $1').replace(/\s+/g, ' ').trim().split(' ');
+    var words = glueText(text).split(' ');
     var rows = [];
     var cur = '';
     var first = !centred;
