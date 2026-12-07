@@ -581,7 +581,7 @@
 
   function viewSections() {
     var sc = prefs.script;
-    var h = bar(t('sections'), t('padas', { n: num(pads.length) }), searchBtn());
+    var h = bar(t('sections'), t('padas', { n: num(pads.length) }), searchBtn() + settingsBtn());
     h += '<main class="page"><ul class="list">';
     sections.forEach(function (s, i) {
       h += '<li><a class="row" href="#/section/' + enc(s.id) + '"><span class="sn">' + esc(num(i + 1)) + '</span><span class="tx">' +
@@ -596,7 +596,7 @@
     var s = secById[id];
     if (!s) return viewNotFound();
     var sc = prefs.script;
-    var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc), searchBtn());
+    var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc), searchBtn() + settingsBtn());
     h += '<main class="page"><p class="lead"></p><ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
     return { html: h, title: sectionTitle(s, sc) };
   }
@@ -620,7 +620,7 @@
     var cmp = compareFn();
     var named = ragaGroups.filter(function (g) { return g.name; }).map(function (g) { return { g: g, label: cv(g.name, sc) }; });
     named.sort(function (a, b) { return cmp(sortText(a.label).toLowerCase(), sortText(b.label).toLowerCase()); });
-    var h = bar(t('ragas'), t('ragaCount', { n: num(named.length) }), searchBtn());
+    var h = bar(t('ragas'), t('ragaCount', { n: num(named.length) }), searchBtn() + settingsBtn());
     h += '<main class="page"><ul class="list">';
     named.forEach(function (x) {
       h += ragaRow(x.g, x.label);
@@ -641,7 +641,7 @@
     if (!g) return viewNotFound();
     var sc = prefs.script;
     var title = ragaName(g.name, sc);
-    var h = bar(title, t('padas', { n: num(g.pis.length) }), searchBtn());
+    var h = bar(title, t('padas', { n: num(g.pis.length) }), searchBtn() + settingsBtn());
     h += '<main class="page"><p class="lead"></p><ul class="list">' + g.pis.map(function (pi) { return padRow(pi, { section: true }); }).join('') + '</ul></main>';
     return { html: h, title: title };
   }
@@ -672,7 +672,7 @@
       }
       cur.items.push(it);
     });
-    var h = bar(t('firstLines'), t('padas', { n: num(pads.length) }), searchBtn());
+    var h = bar(t('firstLines'), t('padas', { n: num(pads.length) }), searchBtn() + settingsBtn());
     h += '<main class="page"><nav class="letters" aria-label="' + esc(t('firstLines')) + '">';
     groups.forEach(function (g, i) {
       h += '<a href="#/first" data-act="jump" data-to="g' + i + '">' + esc(g.k) + '</a>';
@@ -690,7 +690,7 @@
   function viewList(kind) {
     var list = (kind === 'favs' ? favs : recents).filter(function (u) { return byUid[u] !== undefined; });
     var title = kind === 'favs' ? t('favs') : t('recent');
-    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', searchBtn());
+    var h = bar(title, list.length ? t('padas', { n: num(list.length) }) : '', searchBtn() + settingsBtn());
     h += '<main class="page">';
     if (!list.length) {
       h += kind === 'favs' ? emptyState('heart', t('favEmpty'), t('favEmptyHelp')) : emptyState('clock', t('recentEmpty'), t('recentEmptyHelp'));
@@ -1016,7 +1016,7 @@
   function viewAbout() {
     var sc = prefs.script;
     var m = BOOK.meta || {};
-    var h = bar(t('about'), bookTitle(sc), '');
+    var h = bar(t('about'), bookTitle(sc), settingsBtn());
     h += '<main class="prose"><div class="cap">' + LOTUS + '<h1>' + esc(bookTitle(sc)) + '</h1></div>';
     h += '<h2>' + esc(t('aboutEdTitle')) + '</h2><dl>';
     if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cv(m.editor, sc)) + '</dd>';

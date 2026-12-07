@@ -352,7 +352,7 @@ async function flows(browser, mode, base, origin) {
   for (const qn of [pads[mid].id, T.toDevanagari(String(pads[mid].no || pads[mid].id)), pads[mid].no]) {
     if (!qn || /[^0-9૦-૯०-९]/.test(String(qn).replace(/\s/g, ''))) continue;
     const r = await runQuery(page, String(qn));
-    check(tag + 'number query "' + qn + '" offers pada ' + pads[mid].id, r[0] && r[0].startsWith('#/pad/' + encodeURIComponent(pads[mid].id)), r[0]);
+    check(tag + 'number query "' + qn + '" offers pada ' + pads[mid].id, r[0] === '#/pad/' + encodeURIComponent(pads[mid].id), r[0]);
   }
   // no results, empty state
   await page.fill('#q', 'qqqqxxxzzz');
@@ -573,7 +573,7 @@ async function runQuery(page, q) {
   }
   await page.fill('#q', q);
   await page.waitForFunction((qq) => window.YM_PERF.lastSearch && window.YM_PERF.lastSearch.q === qq, q);
-  return page.locator('#rlist .row').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+  return page.locator('#rlist .row').evaluateAll((els) => els.map((e) => e.getAttribute('href').split('?')[0]));
 }
 async function setScript(page, sc) {
   const cur = await page.evaluate(() => document.body.className);
