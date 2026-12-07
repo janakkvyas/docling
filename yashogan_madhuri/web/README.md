@@ -19,7 +19,8 @@ js/boot.js          in <head>: applies the theme (saved choice, else the phone's
 js/env.js           where the page runs: app, file, browser; iPhone/iPad, Safari version, Home Screen, in-app
                     browser (DESIGN.md contract 4)                                           UMD, YMEnv
 js/lines.js         the lines of a pada in reading order (shared with build.js)        UMD, YMLines
-js/i18n.js          interface strings in Gujarati, Hindi and English (for Hinglish and IAST)  YMI18n
+js/i18n.js          interface strings in Gujarati, Hindi and English (for Hinglish and IAST)  YMI18n (also read by
+                    build.js for privacy.html)
 js/search.js        search over every line, ranked in tiers (lib/TRANSLIT.md "Ranking")    UMD, YMSearch
 js/card.js          the share-image card on <canvas>                                       YMCard
 js/app.js           routing, screens, reader, sheets, storage, bridge
@@ -78,7 +79,15 @@ Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`,
   and Safari refuses a redirected response for a page load), under the cache `ym-<hash of every file's content>`.
   It serves cache first: every page load gets the cached page (hash routes), every other file its cached copy, the
   network only for what the cache lacks. An install fails, and the version in use stays, if a file does not come
-  back or comes back as an HTML page under another name (Cloudflare's not-found fallback); there is no 404.html.
+  back or a file other than an `.html` page comes back as an HTML page (Cloudflare's not-found fallback); there is no 404.html.
+- `privacy.html`: the privacy statement in English, Gujarati and Hindi on one plain page in the site's look (the
+  bar and `.prose` of `css/app.css`, `js/boot.js` for the theme): About's web wording (`aboutPrivacyWeb`), that the
+  site is delivered by Cloudflare Pages, which like any web host handles the technical details of each request
+  (such as the IP address) to deliver the page, and the apps' wording (`aboutPrivacy`); a link back to the book;
+  noindex. Written by `build.js` (it is not a file of `web/`, so the apps do not carry it) and saved by the worker
+  like every other file. The reader never links to it (an installed web app has no back button); it is the address
+  an App Store listing gives as its privacy policy. Cloudflare Pages redirects `/privacy.html` to `/privacy`; the
+  worker answers a page load of `/privacy` with the cached `privacy.html`.
 - `_headers` (Cloudflare Pages): the same Content-Security-Policy as the page's meta tag (read from it at build
   time) plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow`, and `Cache-Control: no-cache` for everything (file
@@ -158,6 +167,13 @@ Gujarati and Devanagari in Safari before 27).
   no buttons; never a download link on an iPhone (downloads trap a Home Screen app, WebKit bug 290847). Elsewhere
   without file sharing the button says "Download" and downloads the PNGs.
 - Inside the Android and iOS apps the bridge is used exactly as before.
+
+**Privacy wording.** About's privacy paragraph (`#privacy`) follows the host. Inside the Android and iOS apps, and
+from a file, "The app does not use the internet. …" (`aboutPrivacy`). On the web (`YMEnv` host `web`): the website
+only sends the book to the device; the page has no accounts, advertising, trackers or cookies; favourites, recent
+padas and settings stay in the device's browser with the copy saved for offline reading; nothing leaves it unless
+the reader shares it (`aboutPrivacyWeb`). Checked against the code: the page stores only `localStorage` (`ym.*.v1`)
+and, on the site, the service worker's cache; it sets no cookie and the site's headers set none.
 
 ## Screens and behaviour
 
@@ -277,7 +293,19 @@ level (pada → its section → sections → home) when the screen was opened di
 `AndroidBridge.setCanGoBack` is called after every screen and sheet change, `setTheme` on load and on every theme
 change, `setKeepScreenOn` when a pada opens or closes and the setting is on. `window.onAndroidResult` turns results
 into short messages (cancelled shares are silent; a successful copy is silent on Android 13 and later, read from
-the user agent, because the system shows its own confirmation). Optional methods are called only after a `typeof … ===
+the user agent, because the system shows its own confirmation). A failure stays about 6 s (a confirmation about
+2.6 s) and reads "<failed> (<message>)", except "photos-denied" or "photos-denied|<name>" (the iOS host when adding
+to Photos is not allowed; the name is the app's as Settings lists it, "Yashogan" when missing), which gives
+`photosDenied` in the interface language: "Photos access is off. Turn it on in Settings › {app} › Photos, then save
+again."
+
+**Where a message sits** (`placeToast` in `js/app.js`): the lowest place on the screen where it covers no control
+(button, link, field, the update notice), starting from its own place above the foot of the screen, never under the
+top bar or the status bar. With a sheet open only the sheet's controls count (the page behind is dimmed), so on the
+card sheet a message sits above Cancel / Save / Share and the pager; at the end of a pada it sits above the reader's
+buttons and the previous / next cards. If no place is free it takes the place that covers least. It is placed
+again when the page or a sheet scrolls, the window resizes, a sheet finishes sliding up, a picture loads or the
+card's pager appears. Long messages wrap at 86 % of the width (30 em at most). Optional methods are called only after a `typeof … ===
 "function"` check. The top bar and the page bottom are opaque.
 
 Without the bridge: text goes to the Web Share API, else to the clipboard; images to the Web Share API with files,
@@ -308,6 +336,7 @@ node web/test/run.js --quick      # without the Hindi/Hinglish sweeps, the galle
 node web/test/run.js --site-only  # only the web site (WebKit and Chromium)
 node web/test/run.js --english-only  # only the English (IAST) checks, Chromium and WebKit iPhone (about 2.5 min)
 node web/test/run.js --welcome-only  # only the first launch and the guide, Chromium and WebKit iPhone (about 2 min)
+node web/test/run.js --messages-only # only the messages: placement, wording, duration (about 1 min)
 ```
 
 Uses the Playwright and Chromium already installed (`require('playwright')`). The report is written to
@@ -361,11 +390,22 @@ for the first launch) and in WebKit with iPhone 15 emulation:
 - Screenshots: `screens/{phone,ios}-welcome-*.png`, `ios-welcome-320-size5.png`, `ios-welcome-gu-320-size5-dark.png`,
   `ios-guide-*.png`, `ios-home-ia-guide-link.png`, `ios-settings-ia-guide-link.png`.
 
+Messages are tested by `messages()` in `test/run.js`, with the bridge, in Chromium at 412×915 and 360×740 (Android)
+and in WebKit with iPhone 15 emulation (393 pt, as the iOS app): in Gujarati and English, at the default and the
+largest text size, "Image saved", the Photos refusal and a long failure over the card sheet, and "Copied" and a long
+failure at the end of a pada, each measured against the boxes of the controls a reader could tap (the sheet's, or
+every one on screen): no overlap, on screen, not under the bar, at most 86 % wide, nothing cut off. Also the Photos
+refusal's wording in four renderings with and without a name, other failures as "<failed> (<message>)", a cancel
+silent, the fragments the iOS UI test looks for, a failure lasting about 6 s and a confirmation about 2.6 s, and
+About's privacy wording inside the app. Screenshots: `screens/{phone,ios}-msg-*.png`.
+
 The web site is tested by `test/site.js` (called at the end of `run.js`). It builds the site into
 `test/out/site`, serves it with a small server that applies `_headers` and behaves like Cloudflare Pages (308 for
 `/index.html`, the root page with status 200 for a missing path), and checks:
 
-- the folder (no tests or notes; `sw.js` precaches exactly the site's files), the headers (CSP equal to the meta
+- the folder (no tests or notes; `sw.js` precaches exactly the site's files), `privacy.html` (three languages with
+  the web and the apps' statements and the host, a link back, noindex, no address or placeholder, not in `web/`,
+  not linked from the reader; `/privacy.html` redirected to `/privacy` as Cloudflare does), the headers (CSP equal to the meta
   tag, noindex, `sw.js` not cached, `_headers` limits);
 - `js/env.js` on 21 fixed user agents of real browsers (Safari 17/26/27 on iPhone, iPad in both modes, a Mac,
   Chrome/Firefox/Edge on iOS, Instagram, Facebook and Google app, the three Home Screen tests, the bridge, a file,
@@ -378,6 +418,7 @@ The web site is tested by `test/site.js` (called at the end of `run.js`). It bui
 - in Playwright's WebKit with iPhone 15 emulation and a real Safari 26 user agent: the worker installs and controls
   the first page; with the server dropping every connection, a reload and every kind of screen, search, the three
   fonts and the share card work from the cache, and only the worker's own update check reaches for the network;
+  About gives the web privacy wording; `privacy.html` and `/privacy` open from the cache;
 - the main flows, back with the bar's own buttons, search focus inside the tap, favourites, theme-color per theme,
   the Home Screen name in the chosen letters;
   sharing with `navigator.share` replaced by a recorder: text, the image as PNG files (no text, the tap's
@@ -461,7 +502,8 @@ First contentful paint (the splash) 56–64 ms, first screen rendered from the d
   `visualViewport.scale` stays 1"), the real share sheet and its "Save Image", the edge swipe back in a Home Screen
   app, where Safari 27's Page Menu button sits and what it looks like (its glyph in the steps is generic), the
   iPad wording in iPadOS 26 and 27, and whether in-app browsers really cannot add to the Home Screen.
-- Toasts let taps through to what lies under them (a toast once sat over a sheet's buttons and swallowed a tap).
+- Messages let taps through to what lies under them (a message once sat over a sheet's buttons and swallowed a tap),
+  and are placed clear of the controls (above).
 - The share is called inside the tap with the files made beforehand; the tests check that the tap's activation is
   still there at the call (`navigator.userActivation`), but shipping Safari's activation window is not measured.
 - On iOS 26 and earlier a first copy can fail (WebKit fixed it in 27.2); the page then says "please tap Copy again".

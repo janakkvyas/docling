@@ -332,6 +332,11 @@ html:not([data-kb]) :focus { outline: none; }
 .prose .cap { text-align: center; }
 .prose .cap .lotus { width: 60px; height: 38px; color: var(--gold); margin: 12px auto 8px; }
 .prose .cap h1 { font-size: calc(22px * var(--ui, 1)); color: var(--maroon); font-weight: 700; line-height: 1.5; }
+/* privacy.html (the site only, written by build.js --site): the statement in three languages */
+.privacy section { padding: 4px 0 22px; border-bottom: 1px solid var(--rule); }
+.privacy section:last-child { border-bottom: 0; }
+.privacy h1 { font-size: calc(22px * var(--ui, 1)); color: var(--maroon); font-weight: 700; line-height: 1.5; margin: 22px 0 4px; }
+.privacy .back a { display: inline-block; padding: 10px 0; color: var(--maroon); text-decoration: underline; }
 
 /* ---- sheets, toast ------------------------------------------------------------------------------------ */
 
@@ -437,8 +442,10 @@ textarea.note { width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 1
 .cardnote { font-size: calc(13px * var(--ui, 1)); color: var(--muted); text-align: center; margin-top: 6px; }
 .cardhelp { font-size: calc(14px * var(--ui, 1)); line-height: 1.5; color: var(--ink-2); text-align: center; margin: 10px 4px 0; }
 
-/* a toast never takes a tap meant for the button under it (a sheet's buttons sit at the same height) */
-.toast { pointer-events: none; position: fixed; left: 50%; bottom: 28px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); z-index: 60; transform: translateX(-50%); max-width: 86vw; padding: 11px 18px; border-radius: 22px; background: #2a1a13; color: #fbf1dc; font-size: calc(15px * var(--ui, 1)); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); text-align: center; animation: ym-fade 0.15s ease-out; }
+/* a toast never takes a tap meant for the button under it */
+/* placed by app.js placeToast(): the lowest place where it covers no control (with a sheet open, above the sheet's
+   buttons); its margin-top only tells app.js the height of the status bar. Long messages wrap at 86 % of the width. */
+.toast { pointer-events: none; position: fixed; left: 50%; bottom: 28px; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); margin-top: env(safe-area-inset-top, 0px); z-index: 60; transform: translateX(-50%); width: -webkit-max-content; width: max-content; max-width: 86vw; max-width: min(86vw, 30em); padding: 11px 18px; border-radius: 22px; background: #2a1a13; color: #fbf1dc; font-size: calc(15px * var(--ui, 1)); line-height: 1.45; overflow-wrap: break-word; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); text-align: center; animation: ym-fade 0.15s ease-out; }
 .t-dark .toast { background: #eadcc3; color: #1a110d; }
 
 @media (min-width: 720px) {

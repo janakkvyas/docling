@@ -619,7 +619,9 @@
 
   var toastEl = null;
   var toastTimer = 0;
-  function toast(msg) {
+  var TOAST_MS = 2600;
+  var TOAST_FAIL_MS = 6000;   // a failure says what to do: time to read it
+  function toast(msg, ms) {
     if (!msg) return;
     if (!toastEl) {
       toastEl = document.createElement('div');
@@ -629,13 +631,79 @@
     }
     toastEl.textContent = msg;
     if (!toastEl.parentNode) document.body.appendChild(toastEl);
+    placeToast();
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { if (toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); }, 2600);
+    toastTimer = setTimeout(function () { if (toastEl.parentNode) toastEl.parentNode.removeChild(toastEl); }, ms || TOAST_MS);
   }
+  // Where a message goes: the lowest place on the screen where it covers no control (button, link, field, the
+  // update notice), starting from its own place above the foot of the screen. With a sheet open only the sheet's
+  // controls count (the page behind it is dimmed), so a message rises above the sheet's buttons, and above the
+  // sheet when there is room; without a sheet it rises above the reader's buttons and the next-pada card when they
+  // are in view. It never goes under the top bar or the status bar. If no place is free (a sheet as tall as the
+  // screen), it takes the place that covers least. Placed again when the page or a sheet scrolls, the window resizes,
+  // an animation (a sheet sliding up) ends, a picture loads or the card's pager appears.
+  var CONTROLS = 'button, a[href], input, textarea, select, [role="button"], .notice';
+  function placeToast() {
+    var el = toastEl;
+    if (!el || !el.parentNode) return;
+    el.style.bottom = '';
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var r = el.getBoundingClientRect();
+    var h = r.height;
+    var gap = 8;
+    // the status bar's height: the toast's margin-top is env(safe-area-inset-top) (css/app.css)
+    var ceil = gap + (parseFloat(getComputedStyle(el).marginTop) || 0);
+    var bar = sheet ? null : document.querySelector('#app .bar');
+    if (bar) ceil = Math.max(ceil, bar.getBoundingClientRect().bottom + gap);
+    var boxes = [];
+    var nodes = (sheet ? sheet.el : document).querySelectorAll(CONTROLS);
+    for (var i = 0; i < nodes.length; i++) {
+      var b = nodes[i].getBoundingClientRect();
+      if (b.width < 2 || b.height < 2 || b.bottom <= 0 || b.top >= vh || b.right <= r.left || b.left >= r.right) continue;
+      boxes.push(b);
+    }
+    var cover = function (y) {
+      var a = 0;
+      boxes.forEach(function (b) {
+        var dy = Math.min(y + gap, b.bottom) - Math.max(y - h - gap, b.top);
+        if (dy > 0) a += dy * (Math.min(r.right, b.right) - Math.max(r.left, b.left));
+      });
+      return a;
+    };
+    var ys = [r.bottom];
+    boxes.forEach(function (b) { if (b.top - gap < r.bottom) ys.push(b.top - gap); });
+    ys.sort(function (a, b) { return b - a; });
+    var best = r.bottom;
+    var least = Infinity;
+    for (var k = 0; k < ys.length; k++) {
+      if (ys[k] - h < ceil) break;
+      var c = cover(ys[k]);
+      if (c < least) { least = c; best = ys[k]; }
+      if (!c) break;
+    }
+    if (best !== r.bottom) el.style.bottom = Math.round(vh - best) + 'px';
+  }
+  var placeQueued = false;
+  function placeToastSoon() {
+    if (placeQueued || !toastEl || !toastEl.parentNode) return;
+    placeQueued = true;
+    requestAnimationFrame(function () { placeQueued = false; placeToast(); });
+  }
+  window.addEventListener('scroll', placeToastSoon, true);
+  window.addEventListener('resize', placeToastSoon);
+  document.addEventListener('animationend', placeToastSoon, true);   // a sheet that was still sliding up
+  document.addEventListener('load', placeToastSoon, true);           // the card's picture, which sets its height
+  // A host reports the result of a share, copy or save. "photos-denied|<the app's name in Settings>" (iOS: adding to
+  // Photos is not allowed) gets its own message saying where to allow it; other failures name the host's message.
   window.onAndroidResult = function (action, ok, message) {
+    var m = message === undefined || message === null ? '' : String(message);
     if (!ok) {
-      if (message === 'cancelled') return;
-      toast(t('failed') + (message ? ' (' + message + ')' : ''));
+      if (m === 'cancelled') return;
+      if (m === 'photos-denied' || m.indexOf('photos-denied|') === 0) {
+        toast(t('photosDenied', { app: m.slice('photos-denied|'.length).trim() || 'Yashogan' }), TOAST_FAIL_MS);
+        return;
+      }
+      toast(t('failed') + (m ? ' (' + m + ')' : ''), TOAST_FAIL_MS);
       return;
     }
     // Android 13 and later confirm a copy themselves; a second message would repeat theirs
@@ -1215,7 +1283,9 @@
     h += '</dl>';
     [['aboutMadeTitle', 'aboutMade'], ['aboutScriptsTitle', 'aboutScripts'], ['aboutSearchTitle', 'aboutSearch'],
       ['aboutErrorsTitle', 'aboutErrors'], ['aboutPrivacyTitle', 'aboutPrivacy'], ['aboutFontsTitle', 'aboutFonts']].forEach(function (k) {
-      h += '<h2>' + esc(t(k[0])) + '</h2><p>' + esc(t(k[1])) + '</p>';
+      // privacy: inside the Android and iOS apps (and from a file) nothing is fetched; a web page is sent by the site
+      var body = k[1] === 'aboutPrivacy' && env.host === 'web' ? 'aboutPrivacyWeb' : k[1];
+      h += '<h2>' + esc(t(k[0])) + '</h2><p' + (k[1] === 'aboutPrivacy' ? ' id="privacy"' : '') + '>' + esc(t(body)) + '</p>';
       if (k[0] === 'aboutScriptsTitle') h += guideLink('glink');
       if (k[0] === 'aboutMadeTitle' && Array.isArray(m.editionNotes)) {
         m.editionNotes.forEach(function (n) {
@@ -1436,6 +1506,7 @@
     document.body.appendChild(scrim);
     document.body.appendChild(el);
     sheet = { el: el, scrim: scrim, onClose: onClose, focus: document.activeElement };
+    placeToastSoon();
     var f = el.querySelector('[aria-pressed="true"], button, a, textarea, input');
     if (f) {
       try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
@@ -1454,6 +1525,7 @@
       try { s.focus.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
     }
     syncCanGoBack();
+    placeToastSoon();
   }
 
   function settingsSheet() {
@@ -1767,6 +1839,7 @@
       pager.hidden = true;
       note.hidden = true;
     }
+    placeToastSoon();
   }
   function cardFileName(i, n) {
     var p = pads[cardState.pi];

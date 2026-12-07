@@ -19,7 +19,8 @@
  *
  * 4. with --site: the folder put on a web server (DESIGN.md contract 4, "The site"): every runtime file of web/
  *    (what the APK bundles: no test/, no *.md, no build.js), index.html marked for the service worker, sw.js
- *    (precaches every file under a cache named after a hash of their content) and _headers (Cloudflare Pages).
+ *    (precaches every file under a cache named after a hash of their content), _headers (Cloudflare Pages) and
+ *    privacy.html (the privacy statement in English, Gujarati and Hindi; only on the site).
  *
  * Re-run after the data or lib/translit.js changes. Fonts are looked for in $YM_FONT_DIR, then in the usual
  * system directories; if none is found and fonts/ already holds them, they are kept.
@@ -444,7 +445,8 @@ function serviceWorker(version, files) {
  *           a file that fails, or that comes back as an HTML page under another name (a host's not-found
  *           fallback), fails the install, and the version in use stays.
  * activate  deletes the caches of other versions; the first version also takes control of the open page.
- * fetch     cache first: a page load gets the cached page ("./", never a redirected response), any other
+ * fetch     cache first: a page load gets the cached page ("./", never a redirected response; /privacy gets
+ *           privacy.html, the address Cloudflare Pages redirects it to), any other
  *           file of the site its cached copy; the network only for what the cache lacks. A page that began
  *           loading under an older worker whose cache is gone gets the files of the newer cache (offline too).
  * update    a new version waits until the page asks it to take over (message "SKIP_WAITING", see js/app.js)
@@ -459,7 +461,7 @@ function store(cache, file) {
   return fetch(new Request(file, { cache: 'reload' })).then(function (res) {
     if (!res.ok) throw new Error(file + ': HTTP ' + res.status);
     var type = res.headers.get('Content-Type') || '';
-    if (file !== './' && /^text\\/html/i.test(type)) throw new Error(file + ': served as an HTML page');
+    if (file !== './' && !/\\.html$/.test(file) && /^text\\/html/i.test(type)) throw new Error(file + ': served as an HTML page');
     if (!res.redirected) return cache.put(file, res);
     // a redirected response must never answer a page load (Safari refuses it): store a plain copy
     return res.blob().then(function (body) {
@@ -511,6 +513,12 @@ self.addEventListener('fetch', function (event) {
   if (url.origin !== self.location.origin) return;
   var page = new URL('./', self.registration.scope).href;
   event.respondWith(lookup(req).then(function (hit) {
+    if (req.mode === 'navigate' && !hit && /\\/[^\\/.]+$/.test(url.pathname)) {
+      // Cloudflare Pages answers /privacy.html with a redirect to /privacy: that is the cached privacy.html
+      return lookup(new Request(url.pathname + '.html')).then(function (p) {
+        return p || lookup(page).then(function (q) { return q || fetch(req); });
+      });
+    }
     if (req.mode === 'navigate' && (!hit || /\\/(index\\.html)?$/.test(url.pathname))) {
       return lookup(page).then(function (p) { return p || fetch(req); });
     }
@@ -518,6 +526,57 @@ self.addEventListener('fetch', function (event) {
   }));
 });
 `;
+}
+
+// privacy.html: the site's privacy statement in English, Gujarati and Hindi (the address an app store listing gives
+// as its privacy policy). Only on the site: the apps do not carry it, and the reader does not link to it (an
+// installed web app has no back button). The statement on the web is About's (js/i18n.js aboutPrivacyWeb), then
+// who delivers the site, then the apps' own (aboutPrivacy).
+const PRIVACY = {
+  en: {
+    title: 'Privacy',
+    web: 'This website',
+    host: 'The website is delivered by Cloudflare Pages. Like any web host, Cloudflare handles the technical details of each request, such as the IP address, in order to deliver the page; its network may also ask the browser to report a connection that fails.',
+    apps: 'The Android and iPhone apps',
+    back: 'Back to the book'
+  },
+  gu: {
+    title: 'ખાનગીપણું',
+    web: 'આ વેબસાઇટ',
+    host: 'આ વેબસાઇટ Cloudflare Pages દ્વારા પહોંચાડાય છે. દરેક વેબ હોસ્ટની જેમ, પાનું પહોંચાડવા માટે Cloudflare દરેક વિનંતીની ટેક્નિકલ વિગતો, જેમ કે IP સરનામું, સંભાળે છે; તેનું નેટવર્ક બ્રાઉઝરને નિષ્ફળ ગયેલા જોડાણની જાણ કરવાનું પણ કહી શકે છે.',
+    apps: 'Android અને iPhone ની એપ',
+    back: 'પુસ્તક પર પાછા જાઓ'
+  },
+  hi: {
+    title: 'निजता',
+    web: 'यह वेबसाइट',
+    host: 'यह वेबसाइट Cloudflare Pages द्वारा पहुँचाई जाती है। हर वेब होस्ट की तरह, पृष्ठ पहुँचाने के लिए Cloudflare हर अनुरोध की तकनीकी जानकारी, जैसे IP पता, संभालता है; उसका नेटवर्क ब्राउज़र से विफल हुए कनेक्शन की सूचना देने को भी कह सकता है।',
+    apps: 'Android और iPhone के ऐप',
+    back: 'पुस्तक पर वापस जाएँ'
+  }
+};
+
+function privacyPage(html) {
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const I18N = require(path.join(WEB, 'js', 'i18n.js')).YMI18n.strings;
+  const title = /<title>([^<]+)<\/title>/.exec(html)[1];
+  const csp = pageCsp(html);
+  const sections = ['en', 'gu', 'hi'].map((l) => {
+    const P = PRIVACY[l];
+    return '<section lang="' + l + '" class="s-' + l + '">\n<h1>' + esc(P.title) + '</h1>\n' +
+      '<h2>' + esc(P.web) + '</h2>\n<p>' + esc(I18N[l].aboutPrivacyWeb) + '</p>\n<p>' + esc(P.host) + '</p>\n' +
+      '<h2>' + esc(P.apps) + '</h2>\n<p>' + esc(I18N[l].aboutPrivacy) + '</p>\n' +
+      '<p class="back"><a href="./">' + esc(P.back) + '</a></p>\n</section>';
+  });
+  return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
+    '<meta http-equiv="Content-Security-Policy" content="' + csp + '">\n' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
+    '<meta name="referrer" content="no-referrer">\n<meta name="robots" content="noindex, nofollow">\n' +
+    '<meta name="color-scheme" content="light dark">\n<meta name="theme-color" content="#6c1826">\n' +
+    '<title>Privacy · ' + esc(title) + '</title>\n<link rel="icon" href="icons/icon.svg" type="image/svg+xml">\n' +
+    '<link rel="stylesheet" href="css/app.css">\n<script src="js/boot.js"></script>\n</head>\n<body class="s-en">\n' +
+    '<header class="bar"><div class="ttl"><span>' + esc(title) + '</span><small>Privacy · ખાનગીપણું · निजता</small></div></header>\n' +
+    '<main class="prose privacy">\n' + sections.join('\n') + '\n</main>\n</body>\n</html>\n';
 }
 
 function buildSite(outArg) {
@@ -553,6 +612,12 @@ function buildSite(outArg) {
     hash.update(rel + '\0').update(buf).update('\0');
     bytes += buf.length;
   }
+  // the privacy statement: a page of the site, saved by the worker like every other file
+  const privacy = Buffer.from(privacyPage(html), 'utf8');
+  fs.writeFileSync(path.join(out, 'privacy.html'), privacy);
+  hash.update('privacy.html\0').update(privacy).update('\0');
+  bytes += privacy.length;
+  files.push('privacy.html');
   const version = hash.digest('hex').slice(0, 12);
   // the page is cached as "./": a host may answer index.html with a redirect to "/" (Cloudflare Pages does)
   const precache = ['./'].concat(files.filter((f) => f !== 'index.html'));
@@ -586,4 +651,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildSite, runtimeFiles, bookTexts, romanChars, fontCodepoints };
+module.exports = { buildSite, privacyPage, runtimeFiles, bookTexts, romanChars, fontCodepoints };

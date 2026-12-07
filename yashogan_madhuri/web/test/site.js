@@ -2,7 +2,8 @@
  * web/test/site.js: tests of the published web site (DESIGN.md contract 4), run by web/test/run.js.
  *
  *   serveSite(dir)   a small static server that behaves like Cloudflare Pages for what matters here: it applies
- *                    the site's _headers file, answers /index.html with a 308 redirect to /, and answers a missing
+ *                    the site's _headers file, answers /index.html with a 308 redirect to /, /privacy.html with one
+ *                    to /privacy (which is answered with privacy.html), and answers a missing
  *                    path with the root page and status 200. srv.offline = true drops every connection, which is
  *                    how the tests take the network away (Playwright WebKit's setOffline(true) also breaks pages
  *                    served by the service worker, research/IOS_RESEARCH.md §3).
@@ -61,7 +62,13 @@ function serveSite(dir) {
       res.end();
       return;
     }
-    let file = path.join(dir, u.endsWith('/') ? u + 'index.html' : u);
+    // Cloudflare Pages: /name.html is redirected to /name, and /name is answered with name.html
+    if (/\.html$/.test(u) && fs.existsSync(path.join(dir, u))) {
+      res.writeHead(308, { Location: u.replace(/\.html$/, '') });
+      res.end();
+      return;
+    }
+    let file = path.join(dir, u.endsWith('/') ? u + 'index.html' : (/\/[^/.]+$/.test(u) && fs.existsSync(path.join(dir, u + '.html')) ? u + '.html' : u));
     if (!file.startsWith(dir) || path.basename(file) === '_headers' || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       file = path.join(dir, 'index.html'); // no 404.html: the root page, status 200, as Cloudflare Pages does
     }
@@ -213,6 +220,32 @@ async function siteTests(c) {
     check('[site] sw.js is sent with Cache-Control: no-cache', swr.headers['cache-control'] === 'no-cache', swr.headers['cache-control']);
     check('[site] the site page registers the worker (meta ym-sw); web/index.html does not', /<meta name="ym-sw" content="sw.js">/.test(html) &&
       !/ym-sw/.test(fs.readFileSync(path.join(c.WEB, 'index.html'), 'utf8')));
+    {
+      // privacy.html: three languages, the statement of About on the web and of the apps, noindex, a link back
+      const I = c.I18N;
+      const red2 = await fetchRaw(origin, '/privacy.html');
+      const pr = await fetchRaw(origin, '/privacy');
+      const ph = pr.body.toString('utf8');
+      const unesc = (x) => x.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      const sec = (l) => { const m = new RegExp('<section lang="' + l + '"[^>]*>([\\s\\S]*?)</section>').exec(ph); return m ? unesc(m[1]) : ''; };
+      const bad = [];
+      ['en', 'gu', 'hi'].forEach((l) => {
+        const t = sec(l);
+        if (!t) bad.push(l + ' missing');
+        if (t.indexOf(I[l].aboutPrivacyWeb) < 0) bad.push(l + ': not the web statement');
+        if (t.indexOf(I[l].aboutPrivacy) < 0) bad.push(l + ': not the apps\' statement');
+        if (!/Cloudflare Pages/.test(t) || !/IP/.test(t)) bad.push(l + ': no word on the host');
+        if (!/<a href="\.\/">/.test(t)) bad.push(l + ': no link back to the book');
+      });
+      if (!/<meta name="robots" content="noindex/.test(ph) || !/noindex/.test(pr.headers['x-robots-tag'] || '')) bad.push('not noindex');
+      if (/@|mailto:|https?:\/\/|TODO|XXX|\[[A-Za-z ]+\]/.test(ph.replace(/<meta http-equiv[^>]+>/, ''))) bad.push('an address, contact or placeholder');
+      if (pr.headers['content-security-policy'] !== home.headers['content-security-policy']) bad.push('another CSP');
+      if (fs.existsSync(path.join(c.WEB, 'privacy.html'))) bad.push('web/privacy.html exists (the apps would carry it)');
+      if (/privacy\.html/.test(fs.readFileSync(path.join(c.WEB, 'js', 'app.js'), 'utf8'))) bad.push('the reader links to it');
+      if (!built.files.includes('privacy.html')) bad.push('not saved by the worker');
+      check('[site] privacy.html: English, Gujarati and Hindi, the web and the apps\' statements and the host, a link back, noindex, no address or placeholder, saved by the worker, not in web/ (Cloudflare-style: ' + red2.status + ' to ' + red2.headers.location + ')',
+        !bad.length && red2.status === 308 && pr.status === 200, bad.join('; '));
+    }
     const red = await fetchRaw(origin, '/index.html');
     check('[site] test server behaves like Cloudflare (308 for /index.html, root page for a missing path)', red.status === 308 && (await fetchRaw(origin, '/nope.js')).status === 200);
   }
@@ -253,6 +286,20 @@ async function siteTests(c) {
         if (await page.locator('.empty h2').count() && !/favs|recent/.test(h)) bad.push(h + ' (empty)');
       }
       check('[webkit iPhone, offline] every route loads from the cache (' + routes.length + ' screens, search with results)', !bad.length, bad.join(' '));
+      {
+        // About in a browser: the web statement, not the apps' "does not use the internet"
+        await page.goto(base + '#/about');
+        await page.waitForSelector('#privacy');
+        const about = await page.locator('#privacy').innerText();
+        const I = c.I18N;
+        const got = [];
+        for (const p of ['privacy.html', 'privacy']) {
+          await page.goto(base + p);
+          got.push(await page.locator('section[lang="hi"] p').first().innerText().catch(() => ''));
+        }
+        check('[webkit iPhone, offline] About in the browser gives the web statement; privacy.html (and /privacy) open from the cache',
+          about === I.gu.aboutPrivacyWeb && got.every((x) => x === I.hi.aboutPrivacyWeb), JSON.stringify([about.slice(0, 40)].concat(got.map((x) => x.slice(0, 30)))));
+      }
       const fonts = await page.evaluate(async () => {
         await Promise.all(['YM Gujarati', 'YM Devanagari', 'YM Latin'].map((f) => document.fonts.load('400 20px "' + f + '"', f === 'YM Devanagari' ? 'क' : (f === 'YM Gujarati' ? 'ક' : 'A'))));
         return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family.replace(/"/g, '') + ' ' + f.weight);

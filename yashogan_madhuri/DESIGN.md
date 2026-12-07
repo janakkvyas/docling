@@ -142,7 +142,13 @@ AndroidBridge.setKeepScreenOn(bool)                       optional: keep the scr
 ```
 
 Results of share, save and copy come back through `window.onAndroidResult(action, ok, message)`. The page checks
-`typeof AndroidBridge.x === "function"` before calling an optional method.
+`typeof AndroidBridge.x === "function"` before calling an optional method. A failure (`ok` false) is shown as
+"<failed> (<message>)" for about 6 s (a confirmation about 2.6 s); `message` "cancelled" is silent, and
+"photos-denied" or "photos-denied|<the app's name as Settings lists it>" (the iOS host when adding to Photos is not
+allowed) gives the translated message `photosDenied` ("Photos access is off. Turn it on in Settings › {app} › Photos,
+then save again."), with "Yashogan" when no name follows. A message is placed where it covers no control: the lowest
+free place above the foot of the screen; with a sheet open only the sheet's controls count, so it sits above the
+sheet's buttons (js/app.js `placeToast`).
 
 The host calls `window.onAndroidBack()` on the system back gesture; the app returns `true` if it consumed it
 (closed a sheet, went up one level) and `false` to let the activity finish.
@@ -166,7 +172,13 @@ Android launcher icon: 180 px apple-touch-icon, 192, 512, 512 maskable, and the 
 their content, serves cache-first, and replaces the cache when a new version is deployed) and `_headers`
 (Cloudflare Pages format: the security headers, and no long-lived HTTP caching of anything, since file names carry
 no hash). The service worker is registered only when the page is served over `https:` or from `localhost` and no
-bridge exists. The site makes no request to any other origin; there are no analytics.
+bridge exists. The site makes no request to any other origin; there are no analytics. The site also has
+`privacy.html` (written by `build.js`, not part of `web/`, so the apps do not carry it, and not linked from the
+reader): the privacy statement in English, Gujarati and Hindi — About's web wording, that Cloudflare Pages delivers
+the site and handles the technical details of each request (such as the IP address), and the apps' wording. It is
+the address an App Store listing gives as its privacy policy. About's privacy paragraph follows the host: inside
+the apps (and from a file) "does not use the internet"; on the web that the site only sends the book, has no
+accounts, advertising, trackers or cookies, and that favourites, recent padas and settings stay in the browser.
 
 After one complete load the site must work with the network off, in Chromium and in WebKit: every screen, search,
 both fonts, the share card. On iPhone it must be usable from the home screen (`display: standalone`), where there

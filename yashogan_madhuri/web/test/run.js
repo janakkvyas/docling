@@ -10,6 +10,7 @@
  *   node web/test/run.js --site-only  only the published site (WebKit iPhone and iPad, Chromium), see test/site.js
  *   node web/test/run.js --english-only  only the checks of the English (IAST) rendering, in Chromium and WebKit
  *   node web/test/run.js --welcome-only  only the first launch (welcome sheet) and the guide to the English letters
+ *   node web/test/run.js --messages-only  only where messages sit, what they say and how long they stay
  *
  * window.AndroidBridge is mocked (calls recorded); every network request that is not the page's own file or the
  * local server fails the run; console errors, page errors and CSP violations fail it too.
@@ -31,6 +32,7 @@ const QUICK = process.argv.includes('--quick');
 const SITE_ONLY = process.argv.includes('--site-only');
 const ENGLISH_ONLY = process.argv.includes('--english-only');
 const WELCOME_ONLY = process.argv.includes('--welcome-only');
+const MESSAGES_ONLY = process.argv.includes('--messages-only');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
 
@@ -2187,6 +2189,163 @@ async function guide(browserType, label, base, origin, opts) {
   await ctx.close();
 }
 
+/* ---- messages: where they sit, what they say, how long they stay ------------------------------------------ */
+
+// The message's box and the boxes of the controls a reader could tap at that moment: with a sheet open the sheet's
+// (the page behind is dimmed), otherwise every control on screen (bar, reader's buttons, next-pada card).
+async function toastFaults(page) {
+  return page.evaluate(() => {
+    const el = document.querySelector('.toast');
+    if (!el) return { faults: ['no message on screen'] };
+    const r = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const sheet = document.querySelector('.sheet');
+    const scope = sheet || document;
+    const faults = [];
+    const sel = 'button, a[href], input, textarea, select, [role="button"], .notice';
+    let n = 0;
+    scope.querySelectorAll(sel).forEach((c) => {
+      if (el.contains(c)) return;
+      const b = c.getBoundingClientRect();
+      if (b.width < 2 || b.height < 2 || b.bottom <= 0 || b.top >= vh) return;
+      n++;
+      const x = Math.min(r.right, b.right) - Math.max(r.left, b.left);
+      const y = Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top);
+      if (x > 0.5 && y > 0.5) faults.push('covers ' + (c.getAttribute('data-act') || c.getAttribute('aria-label') || c.className || c.tagName) + ' ' + Math.round(x) + '×' + Math.round(y));
+    });
+    if (r.top < 0 || r.bottom > vh || r.left < 0 || r.right > vw) faults.push('off screen ' + JSON.stringify([r.left, r.top, r.right, r.bottom].map(Math.round)));
+    if (r.width > vw * 0.87) faults.push('wider than 86 % of the screen');
+    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) faults.push('text cut off');
+    const bar = !sheet && document.querySelector('#app .bar');
+    if (bar && r.top < bar.getBoundingClientRect().bottom) faults.push('under the top bar');
+    return { faults, text: el.textContent, box: [r.left, r.top, r.width, r.height].map(Math.round), controls: n };
+  });
+}
+
+async function messages(browserType, label, base, origin, opts) {
+  const tag = '[' + label + ' messages] ';
+  const wk = !!opts.webkit;
+  // the iOS app and the Android app both have the bridge; WebKit as the iPhone (393 pt), Chromium as an Android phone
+  const ctxOpts = wk ? Object.assign({}, devices['iPhone 15']) : { viewport: { width: opts.width || 412, height: opts.height || 915 }, hasTouch: true, isMobile: true };
+  const { ctx, page, log } = await newPage(browserType, { ctx: ctxOpts, bridge: true, origin });
+  await goto(page, base, '');
+  await useBookOf(page);
+  const S = I18N_STRINGS;
+  const LONG = 'The image could not be written because the storage of this device is full or not available at the moment';
+  const bad = [];
+  const seen = [];
+  const measure = async (what) => {
+    await page.waitForSelector('.toast');
+    // a sheet slides up for 0.22 s; the message is placed again when that ends (and after a scroll or a picture loads)
+    await page.waitForTimeout(350);
+    const m = await toastFaults(page);
+    seen.push(what + ': ' + JSON.stringify(m.box) + ' ' + m.controls + ' controls');
+    if (m.faults.length) bad.push(what + ': ' + m.faults.join(', ') + ' [' + m.text + ']');
+    return m;
+  };
+  const hide = () => page.evaluate(() => { const e = document.querySelector('.toast'); if (e) e.remove(); });
+  for (const sc of ['gu', 'ia']) {
+    const lang = UI_LANG[sc];
+    for (const size of [2, SIZE_MAX]) {
+      const at = sc + ' size ' + size;
+      await setPrefs(page, base, { script: sc, size });
+      // 1. the card sheet: "Image saved", the Photos refusal and a long failure from the host
+      await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForSelector('#cardimg', { timeout: 30000 });
+      await page.evaluate(() => window.onAndroidResult('saveImage', true, ''));
+      const m1 = await measure(at + ' card sheet, saved');
+      if (m1.text !== S[lang].saved) bad.push(at + ': saved said ' + m1.text);
+      if (!QUICK && size === 2) await shot(page, (wk ? 'ios' : 'phone') + '-msg-saved-' + sc);
+      await hide();
+      await page.evaluate(() => window.onAndroidResult('saveImage', false, 'photos-denied|યશોગાન'));
+      const m2 = await measure(at + ' card sheet, Photos refused');
+      if (m2.text !== S[lang].photosDenied.replace('{app}', 'યશોગાન')) bad.push(at + ': Photos refusal said ' + m2.text);
+      if (!QUICK && size === 2) await shot(page, (wk ? 'ios' : 'phone') + '-msg-photos-' + sc);
+      await hide();
+      await page.evaluate((l) => window.onAndroidResult('saveImage', false, l), LONG);
+      const m3 = await measure(at + ' card sheet, long failure');
+      if (m3.text !== S[lang].failed + ' (' + LONG + ')') bad.push(at + ': failure said ' + m3.text);
+      if (!QUICK && size === SIZE_MAX) await shot(page, (wk ? 'ios' : 'phone') + '-msg-long-' + sc + '-size' + size);
+      await hide();
+      // 2. "Copied" at the end of a pada, where the reader's buttons and the next-pada card are
+      await page.evaluate(() => window.onAndroidBack());
+      await page.waitForFunction(() => !document.querySelector('.sheet'));
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(80);
+      await page.evaluate(() => window.onAndroidResult('copyText', true, ''));
+      const m4 = await measure(at + ' end of the pada, copied');
+      if (m4.text !== S[lang].copied) bad.push(at + ': copy said ' + m4.text);
+      if (!QUICK && size === 2) await shot(page, (wk ? 'ios' : 'phone') + '-msg-copied-' + sc);
+      // the long failure there too
+      await page.evaluate((l) => window.onAndroidResult('shareText', false, l), LONG);
+      await measure(at + ' end of the pada, long failure');
+      await hide();
+    }
+  }
+  check(tag + 'no message covers a control: "saved", the Photos refusal and a long failure over the card sheet, "copied" and a long failure at the end of a pada; Gujarati and English, default and largest text; on screen, under the bar, at most 86 % wide, nothing cut off (' + seen.length + ' placements)',
+    !bad.length, bad.slice(0, 4).join(' | '));
+
+  // 3. what the Photos refusal says in each language, with the app's name or without it; other failures as before
+  {
+    const wrong = [];
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/', true);
+      const lang = UI_LANG[sc];
+      const say = async (msg) => {
+        await hide();
+        await page.evaluate((m) => window.onAndroidResult('saveImage', false, m), msg);
+        return page.evaluate(() => { const e = document.querySelector('.toast'); return e ? e.textContent : ''; });
+      };
+      const named = await say('photos-denied|યશોગાન');
+      const bare = await say('photos-denied');
+      const other = await say('io-error');
+      await hide();
+      const cancelled = await say('cancelled');
+      const want = S[lang].photosDenied;
+      if (named !== want.replace('{app}', 'યશોગાન')) wrong.push(sc + ' named: ' + named);
+      if (bare !== want.replace('{app}', 'Yashogan')) wrong.push(sc + ' bare: ' + bare);
+      if (other !== S[lang].failed + ' (io-error)') wrong.push(sc + ' other: ' + other);
+      if (cancelled !== '') wrong.push(sc + ' cancelled: ' + cancelled);
+    }
+    const frag = { gu: 'પરવાનગી બંધ છે', hi: 'अनुमति बंद है', en: 'Photos access is off' };
+    Object.keys(frag).forEach((l) => { if (S[l].photosDenied.indexOf(frag[l]) < 0) wrong.push(l + ' lacks the fragment the iOS test looks for'); });
+    check(tag + '"photos-denied|<name>" from the host: the translated message naming the app (Yashogan without a name) in Gujarati, Hindi, Hinglish and English; other failures keep "<failed> (<message>)"; a cancel says nothing',
+      !wrong.length, wrong.slice(0, 4).join(' | '));
+  }
+
+  // About inside the apps (the bridge) keeps the apps' statement: they do not use the internet
+  {
+    const said = [];
+    for (const sc of ['gu', 'hi', 'ia']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/about', true);
+      said.push([await page.locator('#privacy').innerText(), S[UI_LANG[sc]].aboutPrivacy]);
+    }
+    check(tag + 'About inside the app: the apps\' privacy statement (no internet) in Gujarati, Hindi and English', said.every((x) => x[0] === x[1]), said.map((x) => x[0].slice(0, 30)).join(' | '));
+  }
+
+  // 4. how long: a failure stays about 6 s, a confirmation about 2.6 s
+  if (!wk) {
+    await goto(page, base, '#/', true);
+    const t0 = await page.evaluate(() => { window.onAndroidResult('saveImage', false, 'photos-denied|X'); return Date.now(); });
+    await page.waitForTimeout(4500);
+    const failAt45 = await page.locator('.toast').count();
+    await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 8000 });
+    const failGone = (await page.evaluate(() => Date.now())) - t0;
+    const t1 = await page.evaluate(() => { window.onAndroidResult('saveImage', true, ''); return Date.now(); });
+    await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 5000 });
+    const okGone = (await page.evaluate(() => Date.now())) - t1;
+    check(tag + 'a failure stays about 6 s (' + failGone + ' ms), a confirmation about 2.6 s (' + okGone + ' ms)',
+      failAt45 === 1 && failGone >= 5800 && failGone < 7000 && okGone >= 2500 && okGone < 3500);
+  }
+  const errs = log.errors.filter((x) => !/^console: Refused to apply a stylesheet/.test(x));
+  check(tag + 'no console errors or page errors; no request left the page', !errs.length && !log.offsite.length, errs.concat(log.offsite).slice(0, 3).join('; '));
+  await ctx.close();
+}
+
 // The heading of a pada in a script, as js/app.js padHeading builds it.
 function padHeadingOf(pi, sc) {
   const p = pads[pi];
@@ -2241,6 +2400,13 @@ function es2017() {
       } finally { await wkb.close(); }
       throw new Error('welcome only');
     }
+    if (MESSAGES_ONLY) {
+      await messages(browser, 'chromium', httpBase, origin, {});
+      await messages(browser, 'chromium 360', httpBase, origin, { width: 360, height: 740 });
+      const wkb = await webkit.launch();
+      try { await messages(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true }); } finally { await wkb.close(); }
+      throw new Error('messages only');
+    }
     if (ENGLISH_ONLY) {
       await english(browser, 'chromium', httpBase, origin, {});
       const wkb = await webkit.launch();
@@ -2263,21 +2429,24 @@ function es2017() {
         await english(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
         await welcome(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
         await guide(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+        await messages(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
       } finally { await wkb.close(); }
     }
+    await messages(browser, 'chromium', httpBase, origin, {});
+    await messages(browser, 'chromium 360', httpBase, origin, { width: 360, height: 740 });
     await desktop(browser, 'file', fileBase, null);
     await desktop(browser, 'http', httpBase, origin);
     await robustness(browser, httpBase, origin, true);
     await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
-    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only')) check('test run completed', false, e.stack);
+    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only') && !(MESSAGES_ONLY && e.message === 'messages only')) check('test run completed', false, e.stack);
   } finally {
     await browser.close();
     srv.close();
   }
   // the published site: built into test/out/site, served like Cloudflare Pages, in WebKit (iPhone, iPad) and Chromium
-  if (!ENGLISH_ONLY && !WELCOME_ONLY) await Site.siteTests({
+  if (!ENGLISH_ONLY && !WELCOME_ONLY && !MESSAGES_ONLY) await Site.siteTests({
     check, QUICK, layoutFaults, SCREENS, OUT, WEB, webkit, chromium, devices,
     buildSite: (dir) => require(path.join(WEB, 'build.js')).buildSite(dir),
     I18N: (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })(),
