@@ -4,7 +4,28 @@ import XCTest
 /// Labels of the page in its three interface languages (web/js/i18n.js: Gujarati, Hindi, English).
 enum L {
     static let bookTitle = ["યશોગાન", "यशोगान", "Yashogaan", "Yashogan"]
+    /// The search field's name (its aria-label, searchLabel) on the Search screen.
     static let searchPlaceholder = ["પદ શોધો", "पद खोजें", "Search padas"]
+    /// The four tabs of the bottom bar (tabHome, tabSearch, tabFavs, tabSettings). The Gujarati word for Favourites
+    /// is also the pada's Favourite button: a tab is a link, that button is not.
+    static let tabHome = ["મુખ્ય", "मुख्य", "Home"]
+    static let tabSearch = ["શોધો", "खोजें", "Search"]
+    static let tabFavs = ["પસંદ", "पसंदीदा", "Favourites"]
+    static let tabSettings = ["સેટિંગ", "सेटिंग", "Settings"]
+    /// Home's "Go to pada number" box (gotoLabel, its aria-label) and its button (gotoBtn).
+    static let gotoLabel = ["પદ નંબર", "पद संख्या", "Pada number"]
+    static let gotoButton = ["ખોલો", "खोलें", "Open"]
+    /// The heading of the Settings page's first section (script), which only that page shows.
+    static let readIn = ["લિપિ", "लिपि", "Read in"]
+    /// The Poets row on Home (poets).
+    static let poets = ["કવિ", "कवि", "Poets"]
+    /// The pada's three buttons under its title (favShort, share, textSizeBtn).
+    static let favourite = ["પસંદ", "पसंद", "Favourite"]
+    static let textSize = ["અક્ષર કદ", "अक्षर आकार", "Text size"]
+    /// The message after the Favourite button (favAdded).
+    static let favAdded = ["પસંદમાં ઉમેર્યું", "पसंदीदा में जोड़ा", "Added to favourites"]
+    /// The empty Favourites screen (favEmpty).
+    static let favEmpty = ["હજુ કોઈ પદ પસંદમાં નથી", "अभी कोई पद पसंदीदा में नहीं है", "No favourites yet"]
     static let share = ["મોકલો", "भेजें", "Share"]
     static let asTextSub = ["વોટ્સએપ", "व्हाट्सऐप", "WhatsApp"]
     static let asImage = ["ચિત્ર રૂપે", "चित्र के रूप में", "As image"]
@@ -13,15 +34,12 @@ enum L {
     static let saved = ["ચિત્ર સાચવ્યું", "चित्र सहेजा गया", "Image saved"]
     static let copied = ["નકલ થઈ ગઈ", "कॉपी हो गया", "Copied"]
     static let back = ["પાછા", "वापस", "Back"]
-    static let settings = ["વાંચન સેટિંગ", "पढ़ने की सेटिंग", "Reading settings"]
     static let close = ["બંધ કરો", "बंद करें", "Close"]
-    static let favAdd = ["પસંદમાં ઉમેરો", "पसंदीदा में जोड़ें", "Add to favourites"]
-    static let favRemove = ["પસંદમાંથી કાઢો", "पसंदीदा से हटाएँ", "Remove from favourites"]
     /// The first line of pada 1 as the search results and the reader show it in each script.
     static let pada1FirstLine = ["ભોર ભયો", "भोर भयो", "Bhor bhayo"]
     /// Words of its second line.
     static let pada1SecondLine = ["હે રસના", "हे रसना", "He rasna"]
-    /// The link to the next pada at the end of the reader.
+    /// The link to the next pada at the end of the reader (a large button with the next pada's number and line).
     static let nextPada = ["આગલું પદ", "अगला पद", "Next pada"]
     /// The page's message for a failed action (onAndroidResult with ok false).
     static let failed = ["થઈ શક્યું નહીં", "नहीं हो सका", "That did not work"]
@@ -38,10 +56,13 @@ enum L {
     static let titles = ["ગુજરાતી": "શ્રી વલ્લભ યશોગાન માધુરી", "हिन्दी": "श्री वल्लभ यशोगान माधुरी",
                          "English": "Śrī Vallabha Yaśogāna Mādhurī", "Hinglish": "Shri Vallabh Yashogaan Maadhuri"]
 
-    /// `--paper` of the page's light and night themes (web/css/app.css), as 0...255 components.
-    static let paperLight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xFB, 0xF5, 0xE8)
-    static let paperSepia: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xF1, 0xE2, 0xC4)
-    static let paperNight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0x16, 0x11, 0x0E)
+    /// `--paper` of the page's themes (web/css/app.css), as 0...255 components.
+    static let paperLight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xFF, 0xFC, 0xF6)
+    static let paperSepia: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xF5, 0xEA, 0xD3)
+    static let paperNight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0x14, 0x10, 0x0D)
+    /// `--tabs`, the bottom bar, which reaches down under the home indicator.
+    static let tabsLight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xFF, 0xFF, 0xFF)
+    static let tabsNight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0x1D, 0x18, 0x14)
 }
 
 /// Common steps of the UI tests: a fresh start of the real app, and finding the page's elements in any of its
@@ -93,9 +114,8 @@ class PageTestCase: XCTestCase {
         let button = welcomeChoice(choice)
         button.tap()
         // While the sheet is open the page marks it aria-modal and the home screen behind it is not in the
-        // element tree: the search button appears only once the sheet has closed.
-        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 10),
-                      "the home screen after one tap on \(choice)")
+        // element tree: the number box appears only once the sheet has closed.
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10), "the home screen after one tap on \(choice)")
         waitUntil(5, "the welcome sheet closed after one tap") { !L.welcomeChoices.contains { welcomeChoice($0).exists } }
         guard let title = L.titles[choice] else { return XCTFail("no title known for \(choice)") }
         XCTAssertTrue(exactText(title).waitForExistence(timeout: 10), "the title in \(choice): \(title)")
@@ -104,7 +124,7 @@ class PageTestCase: XCTestCase {
     /// After a restart with the page's data kept: the home screen, and no welcome sheet.
     func arriveHomeWithoutWelcome() {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
-        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 30), "the home screen")
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 30), "the home screen")
         sleep(1)
         XCTAssertFalse(L.welcomeChoices.contains { welcomeChoice($0).exists }, "the welcome sheet after a restart")
         XCTAssertFalse(text(L.welcomeTitle).exists,
@@ -121,6 +141,36 @@ class PageTestCase: XCTestCase {
     }
 
     // MARK: Finding things
+
+    /// What only the home screen shows: the "Go to pada number" box (a text field with the number pad).
+    var homeScreen: XCUIElement {
+        app.webViews.firstMatch.textFields.matching(predicate(L.gotoLabel)).firstMatch
+    }
+
+    /// A tab of the bottom bar: the lowest link with one of `labels` as its whole name.
+    func tab(_ labels: [String]) -> XCUIElement? {
+        app.webViews.firstMatch.links.matching(predicate(labels, exactly: true)).allElementsBoundByIndex
+            .filter { $0.exists }.max { $0.frame.midY < $1.frame.midY }
+    }
+
+    /// Taps a tab of the bottom bar.
+    func openTab(_ labels: [String]) {
+        var found: XCUIElement?
+        waitUntil(10, "the tab \(labels.last ?? "") in the bottom bar") {
+            found = tab(labels)
+            return found?.isHittable == true
+        }
+        found?.tap()
+    }
+
+    /// The pada's Favourite button: a toggle button (aria-pressed), which the accessibility tree may call a switch;
+    /// never the Favourites tab, a link with the same Gujarati word.
+    func favouriteButton() -> XCUIElement {
+        let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)
+        return app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate(L.favourite, exactly: true)])).firstMatch
+    }
 
     /// The first element of `type` whose label contains any of `texts`.
     func element(_ type: XCUIElement.ElementType, containing texts: [String]) -> XCUIElement {
@@ -162,15 +212,20 @@ class PageTestCase: XCTestCase {
 
     // MARK: Steps
 
-    /// Opens the search from the home screen's search button and types `query`.
+    /// The Search screen's field (not Home's number box, also a text field).
+    var searchField: XCUIElement {
+        let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                XCUIElement.ElementType.searchField.rawValue, XCUIElement.ElementType.textField.rawValue)
+        return app.webViews.firstMatch.descendants(matching: .any).matching(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate(L.searchPlaceholder)])).firstMatch
+    }
+
+    /// Opens the search from the Search tab of the bottom bar and types `query`.
     func search(_ query: String) {
-        let field = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(
-            format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
-            XCUIElement.ElementType.textField.rawValue)).firstMatch
+        let field = searchField
         // the first tap right after launch can come before the page listens: tap again if nothing happened
         for _ in 0..<3 {
-            let open = element(.button, containing: L.searchPlaceholder)
-            if open.exists && open.isHittable { open.tap() }
+            if let open = tab(L.tabSearch), open.isHittable { open.tap() }
             if field.waitForExistence(timeout: 5) { break }
         }
         XCTAssertTrue(field.exists, "the search field")
@@ -190,20 +245,29 @@ class PageTestCase: XCTestCase {
         XCTAssertTrue(text(secondLine).waitForExistence(timeout: 10), "the text of pada 1")
     }
 
-    /// The page's Back button until the home screen shows (pada, then the search results, then home).
+    /// The Home tab of the bottom bar until the home screen shows (while the bar has stepped aside for the
+    /// keyboard: the page's Back button, or the edge swipe on the Search screen, which has no Back button).
     func goBackHome() {
-        let home = element(.button, containing: L.searchPlaceholder)
-        for _ in 0..<5 {
+        let home = homeScreen
+        for _ in 0..<4 {
             if home.exists && home.isHittable { break }
             let back = app.webViews.firstMatch.buttons.matching(predicate(L.back, exactly: true)).firstMatch
-            if back.exists && back.isHittable { back.tap() } else { break }
+            if let homeTab = tab(L.tabHome), homeTab.isHittable {
+                homeTab.tap()
+            } else if back.exists && back.isHittable {
+                back.tap()
+            } else {
+                // the Search screen while its field has the keyboard: no Back button, and the bar steps aside
+                swipeFromLeftEdge()
+            }
             _ = home.waitForExistence(timeout: 3)
         }
         XCTAssertTrue(home.waitForExistence(timeout: 5), "back on the home screen")
     }
 
-    /// Opens the reading settings (Aa), taps the topmost element labelled `name` (in "Read in" when the name is a
-    /// rendering, the row above "Also show under each line"), photographs the sheet and closes it.
+    /// Opens the Settings page from the bottom bar, taps the topmost element labelled `name` (in "Read in" when the
+    /// name is a rendering, the row above "Also show under each line"), photographs the page and goes back to the
+    /// screen it was opened from with a swipe from the left edge (the app's own Back).
     func chooseInSettings(_ name: String) {
         openSettings()
         var choice: XCUIElement?
@@ -212,18 +276,38 @@ class PageTestCase: XCTestCase {
                 .allElementsBoundByIndex.filter { $0.exists }.min { $0.frame.minY < $1.frame.minY }
             return choice != nil
         }
-        choice?.tap() // scrolls the sheet first if the button is below its fold
+        // a button behind the bottom bar would take the tap: bring it above the bar first
+        if let button = choice, let bar = tab(L.tabSettings) {
+            for _ in 0..<3 where button.frame.maxY > bar.frame.minY - 8 { app.webViews.firstMatch.swipeUp(); sleep(1) }
+        }
+        choice?.tap()
         sleep(1)
         screenshot("settings, \(name) chosen")
-        closePageSheet()
+        leaveSettings()
     }
 
     func openSettings() {
-        let settings = app.webViews.firstMatch.buttons.matching(predicate(L.settings, exactly: true)).firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings button")
-        settings.tap()
-        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.close, exactly: true))
-            .firstMatch.waitForExistence(timeout: 10), "the settings sheet")
+        openTab(L.tabSettings)
+        XCTAssertTrue(settingsPage.waitForExistence(timeout: 10), "the Settings page")
+    }
+
+    /// What only the Settings page shows: the heading of its first section (and its group of four buttons).
+    var settingsPage: XCUIElement {
+        app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.readIn, exactly: true)).firstMatch
+    }
+
+    /// Back from the Settings page (which has no Back button of its own) with the edge swipe.
+    func leaveSettings() {
+        swipeFromLeftEdge()
+        waitUntil(10, "back from the Settings page") { !settingsPage.exists }
+    }
+
+    /// A swipe from the left edge of the screen: the app's Back (it asks the page, window.onAndroidBack).
+    func swipeFromLeftEdge() {
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
     }
 
     /// The close button of the page's open sheet (the top bar has none).
@@ -240,7 +324,7 @@ class PageTestCase: XCTestCase {
         if tip.waitForExistence(timeout: 2) && tip.isHittable { tip.tap() }
     }
 
-    /// Opens the page's share sheet from the reader's top bar.
+    /// Opens the page's share sheet from the pada's Share button (under its title).
     func openPageShareSheet() {
         let share = app.webViews.firstMatch.buttons.matching(predicate(L.share, exactly: true)).firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 10), "the share button of the reader")

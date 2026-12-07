@@ -9,7 +9,7 @@ and a status bar that suits the page. The app uses no network at all.
 |---|---|
 | Name under the icon | **Yashogan** (યશોગાન on a phone set to Gujarati, यशोगान on one set to Hindi) |
 | Bundle id | `in.pushti.yashoganmadhuri` |
-| Version | 1.0.0 (build 1) |
+| Version | 1.2.0 (build 2), the same version as the Android app; the reader in it is the redesigned one (bottom bar, pada number box, Settings page, poets) |
 | Runs on | iPhone and iPad, iOS 15.0 or newer. iPhones do not turn upside down; iPads turn every way |
 | Made with | Swift and UIKit, one `WKWebView`; no third-party code |
 | Permissions | only "add to Photos", asked the first time a picture is saved |
@@ -26,6 +26,11 @@ own icon and no browser bar. This needs no Apple account, no Mac and no review b
 from a link. It is described in `../web/README.md`, section "The web site". Its limits on an iPhone: the first
 visit must be online; favourites made in Safari do not carry over to the Home Screen icon; the share card goes
 to Photos through the share sheet's *Save Image*.
+
+To add it in Safari 26 on an iPhone: open the site, tap **More** (•••) in the toolbar, then **Share**; in the share
+sheet tap **View More** (or swipe the list up), then **Add to Home Screen**, leave *Open as Web App* on and tap
+**Add**. The icon goes to the first free place, which is often a later Home Screen page, not the first: swipe left to
+find it.
 
 For most readers this is the simplest route. The native app below is only needed for the App Store.
 
@@ -145,24 +150,29 @@ the page match `css/app.css`.
 
 **UI tests** start the real app with its data cleared. A fresh start must show the reader's welcome sheet with its
 four choices; one tap on a choice must close it and switch the page to that rendering (most tests choose
-ગુજરાતી). Every step leaves a screenshot.
+ગુજરાતી). Every step leaves a screenshot. They follow the redesigned reader (December 2026): Search, Favourites and
+Settings are tabs of the bottom bar, Home is recognised by its "Go to pada number" box, Settings is a page (left
+with the edge swipe), and the pada's buttons *Favourite*, *Share* and *Text size* sit under its title.
 
 | Test | What it shows |
 |---|---|
 | home | the book's title; no button under the status bar (its real extent, Dynamic Island included) |
-| search | `bhor bhayo` typed in Roman letters finds pada 1, which opens |
+| search | `bhor bhayo` typed in Roman letters (from the Search tab) finds pada 1, which opens |
 | share as text | the iPhone share sheet appears; closing it shows no error |
 | share picture | the share sheet offers *Save Image* for the card |
 | save picture | the Photos alert is answered *Allow*; the page says "saved" |
 | Photos refused | with access refused, the page's own sentence "Photos access is off. Turn it on in Settings › Yashogan › Photos …" (in the reader's language) stays on screen, does not cover the card's buttons, and sharing still works |
 | copy | the page says "copied" and the pasteboard holds text |
 | edge swipe | from pada 2 (reached with *next*) a swipe from the left edge goes back to the results, not to pada 1; then home; on the home screen it does nothing |
-| rotation | landscape and back: the pada stays, the top bar works, the page fills the screen |
-| favourite | a favourite is still there after the app is closed and opened again, with no welcome sheet the second time |
-| dark / light | started in dark and light appearance: the page's paper colour at the left and bottom edges, the dark bar under the status bar |
+| rotation | landscape and back: the pada stays, the top bar's Back and the bottom bar can be tapped, the page fills the screen |
+| favourite | *Favourite* says "added"; after the app is closed and opened again (no welcome sheet the second time) the Favourites tab lists pada 1, which opens still marked |
+| number box | `42` and *Open* on Home open pada 42; `9999` keeps Home with the page's message that the book has no such pada |
+| bottom bar | the four tabs, each with its word, at the foot of the screen and at least 48 points tall; Favourites (empty), Settings and Search each open their screen; Search finds pada 1 |
+| poets | the Poets row on Home lists રસિકદાસ; the poet in pada 1's heading line opens that poet's page with padas 1 and 2 |
+| dark / light | started in dark and light appearance: the page's paper colour at the left edge, the bottom bar's colour down to the bottom edge, the dark strip under the status bar |
 | English reader | the welcome sheet with English highlighted (the simulator is in English); one tap on English; the title *Śrī Vallabha Yaśogāna Mādhurī*; pada 1 in IAST; the reading guide from its card on the home screen; Hinglish in the settings gives *Shri Vallabh Yashogaan Maadhuri* |
-| walk-through | on the iPhone upright and the iPad in landscape: the settings sheet; pada 1 in हिन्दी, Hinglish and English (IAST); sepia and night on the pada; the guide; About; Sections; Ragas; First lines; Favourites with one pada; a search that finds nothing |
-| iPad | the share sheet is a popover: for text it hangs from the top bar's Share button, for the picture from the card's Share button, and it stays by that button when the iPad turns |
+| walk-through | on the iPhone upright and the iPad in landscape: the pada's three buttons and its Text size sheet; the Settings page; pada 1 in हिन्दी, Hinglish and English (IAST); sepia and night on the pada; the guide; About; Sections; Ragas; Poets; First lines; Favourites with one pada; a search that finds nothing |
+| iPad | the share sheet is a popover: for text it hangs from the pada's Share button (under its title), for the picture from the card's Share button, and it stays by that button when the iPad turns |
 
 ### The web site in the simulator's Safari
 
@@ -172,12 +182,19 @@ https://yashogan-madhuri.pages.dev, with XCUITest (`YashoganMadhuriUITests/Safar
 so a failed step still leaves the others' screenshots; a step that cannot find an element attaches the element
 tree. The steps: (a) the first visit's welcome sheet, English, the title in the bundled serif font, Gujarati in
 Noto Serif Gujarati; (b) search in Roman letters, pada 1, the guide; About's offline state; (c) share as text and
-the picture card through Safari's share sheet; (d) the page's own install steps, then Safari's menu, share sheet
-and *Add to Home Screen* dialog; (e) adding the icon, opening it, the welcome sheet again (its own storage) and
+the picture card through Safari's share sheet; (d) the page's own install steps, then Safari's menu, share sheet (with
+*View More* when *Add to Home Screen* is not in view) and *Add to Home Screen* dialog; (e) adding the icon, opening it, the welcome sheet again (its own storage) and
 About's offline state there; (f) dark appearance. Downloads: **safari-screenshots** (screenshots, element trees
-and notes), **safari-test-results**.
+and notes), **safari-test-results**. The steps work with the site before and after the redesign of December 2026
+(a search button and a settings sheet before; the bottom bar, the number box and the Settings page after), so they
+can run while the published site is still the earlier one.
 
 ## What was verified, and what was not
+
+**Version 1.2.0** (this version): the UI tests, the iPad popover's anchor (the pada's Share button, now under its
+title) and the page colours in `PageTheme.swift` were changed for the redesigned reader on 2026-12-07 without a Mac;
+the runs below are of 1.0.0 with the reader before the redesign. Look at the newest yashogan-ios run before relying
+on 1.2.0.
 
 **The app** (yashogan-ios): run 47811561053 (2026-12-07, commit 89fa0a0, Xcode 26.6, iOS 26.5 simulators, the
 web app as of that commit) passed, as did run 47790977529 before it:
@@ -196,8 +213,8 @@ button in the bar. More opens a menu with **Share**, Add to Bookmarks, Add Bookm
 Tab. The share sheet shows apps, then Copy, Add to Bookmarks, Add to Reading List and *View More*; swiping up
 lists Add Bookmark to…, Add to Favorites, Find on Page, **Add to Home Screen**, Markup and Print. The dialog has
 Cancel (×), *Add*, the name Safari offers, **યશોગાન માધુરી** (the site's own short name), the address, and *Open as
-Web App*, switched on. The page's own three install steps say exactly this. The icon appears on the first Home
-Screen page; opened, it runs as a web app (host `com.apple.webapp`) with no address bar, shows the welcome sheet
+Web App*, switched on. The page's own three install steps say exactly this. The icon was put on a later Home
+Screen page, not the first: the test had to swipe left once to reach it. Opened, it runs as a web app (host `com.apple.webapp`) with no address bar, shows the welcome sheet
 again (its own storage), and About says "The book is saved on this device and works without the internet." In
 Safari itself About says the same; *As text* opens the iOS share sheet; the picture card offers *Save Image* and
 the file "yashogan-pada-1, PNG Image · 1.8 MB"; dark appearance gives the night colours.
@@ -234,10 +251,11 @@ the end is for that.
   add-only Photos access; the request text is in English, Gujarati and Hindi.
 - **iPad.** The share sheet is a popover by the button that opened it, when that button is still on screen (the
   picture card's Share). *As text* and *Copy* are buttons of the page's own share sheet, which closes before the
-  share starts: the popover then hangs from the top bar's Share button. After a rotation or a window resize it is
+  share starts: the popover then hangs from the pada's Share button under its title (`.tools [data-act="share"]`). After a rotation or a window resize it is
   pointed at that button again (`PopoverAnchor` until the page has been laid out). One window only.
 - **Look.** The web view fills the screen; the page keeps clear of the notch, the Dynamic Island and the home
-  indicator itself. The status bar text is light, because the page's top bar is dark in all three themes. The
+  indicator itself. The status bar text is light, because the page paints a dark strip under the status bar in all three themes
+  (the top bar below it is light since the redesign). The
   launch screen is the maroon of the page's splash (dark in dark mode). Behind the page is the theme's paper
   colour, and the page does not rubber-band (the page asks for this; iOS 15 needs the app to do it).
 - **Life cycle.** Keep-screen-on is dropped in the background and restored on return. If iOS ends the page's
@@ -264,17 +282,17 @@ volume up together) and note the step number.
 | 1 | Look at the home screen. | The app is called **Yashogan** (or યશોગાન / यशोगान), not cut off. The icon is the gold lotus on maroon. | Screenshot. |
 | 2 | Turn on **Aeroplane mode**. Tap the icon. | A maroon screen, then the book within about 2 seconds. No white flash. Letters look right (no boxes, vowel signs in place). On the first launch a sheet asks how to read: choose a script. | Screenshot. Leave Aeroplane mode on until step 11. |
 | 3 | Look at the top and bottom edges. | The clock and battery are white on the maroon bar; nothing is hidden under the camera cut-out or the bar at the bottom. | Screenshot. |
-| 4 | Open *About this edition*. | It says *Version 1.0.0*. | The version shown. |
-| 5 | Open *Reading settings* (**A a**): *Theme* **Sepia**, then **Night**, then **Light**. Pull the page down hard. | The screen follows each colour; the clock stays readable; no white or cream shows above the top bar. | Screenshot. |
-| 6 | Tap the search field and type `vallabh`. | Results appear as you type; the page does not zoom; the keyboard does not hide the results. | Screenshot. |
+| 4 | Open *About this edition* (at the foot of Home, or *Settings* › *About this edition*). | It says *Version 1.2.0*. | The version shown. |
+| 5 | Tap **Settings** in the bar at the foot of the screen: *Colours* **Sepia**, then **Night**, then **Light**. Pull the page down hard. | The screen follows each colour; the clock stays readable; no white or cream shows above the top bar. | Screenshot. |
+| 6 | Tap **Search** in the bar at the foot of the screen and type `vallabh`. Then go *Home*, type `42` in *Go to pada number* and tap *Open*. | The keyboard comes up with the first tap; results appear as you type; the page does not zoom; the keyboard does not hide the results. The number box shows the number pad and opens pada 42. | Screenshot. |
 | 7 | Open a pada. Turn the iPhone sideways and back (rotation lock off). | The page turns, stays on the same lines, nothing under the camera cut-out. | What happened. |
 | 8 | In the pada: *Share* › **As text** › **WhatsApp** (a chat with yourself), send. | The whole pada with its heading and the book's name; letters correct. | Screenshot. |
 | 9 | *Share* › **As image**, wait for the card, *Share* › **WhatsApp**, send. Again with **Messages** or **Mail**, and once with **Save Image**. | A sharp picture; in Messages and Mail the pada heading comes with it. *Save Image* puts only the picture in Photos. Say whether WhatsApp kept the heading. | Screenshot; name the app. |
 | 10 | *Share* › **As image** › *Save*. Tap *Allow* when asked. Open Photos. Then Settings › Yashogan › Photos › *None*, and *Save* again. | First: "saved", and the card is the newest picture. Second: "Photos access is off. Turn it on in Settings › Yashogan › Photos, then save again." (in the reader's language); no crash. Set Photos back to *Add Photos Only*. | Screenshot of any message. |
 | 11 | *Share* › **Copy**, paste in Notes. Turn **Aeroplane mode off**. | The whole pada is pasted. | Screenshot. |
-| 12 | Open a pada from *Sections*, open *Reading settings*, then swipe from the very left edge to the right, one swipe at a time. | Settings close, then the list, then *Sections*, then home. A swipe never jumps to the previous pada. On the home page a swipe does nothing. | Which swipe went wrong. |
-| 13 | Mark two favourites (♡), change the script and make the text larger. Close the app fully (swipe it up in the app switcher), open it again. | Favourites, script and size are kept. | What was forgotten. |
-| 14 | Turn on **Keep screen on**, open a pada and wait longer than Auto-Lock. Then go back to the list and wait again. | The screen stays on in the pada and locks as usual in the list. | |
+| 12 | Open a pada from *Sections*, tap *Text size* under its title, then swipe from the very left edge to the right, one swipe at a time. | The text size panel closes, then the list, then *Sections*, then home. A swipe never jumps to the previous pada. On the home page a swipe does nothing. | Which swipe went wrong. |
+| 13 | Mark two favourites (*Favourite* under the pada's title), change the script in *Settings* and make the text larger. Close the app fully (swipe it up in the app switcher), open it again. | Favourites, script and size are kept. | What was forgotten. |
+| 14 | In *Settings* turn on **Keep screen on**, open a pada and wait longer than Auto-Lock. Then go back to the list and wait again. | The screen stays on in the pada and locks as usual in the list. | |
 | 15 | Switch the iPhone between **Dark** and **Light** (Control Centre) with the app open. | The app follows (unless a theme was chosen in the app). | |
 | 16 | Settings › Display & Brightness › Text Size: largest. Back to the app. | The app's text does not overlap; it follows the app's own *Text size*. Set it back. | Screenshot. |
 | 17 | Use the camera and two big apps (a game, the browser with many tabs) for a minute, then come back. | The app shows the page you were reading, or reloads it; never a blank white screen. | |

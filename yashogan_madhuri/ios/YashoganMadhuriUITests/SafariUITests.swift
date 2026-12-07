@@ -13,6 +13,10 @@ import XCTest
 ///
 /// When a step cannot find what it looks for it fails at once, and tearDown attaches a screenshot and the element
 /// tree of the app in front (read the tree before changing how a step finds an element).
+///
+/// The steps work with the page before and after its redesign of December 2026, whichever the site serves: before,
+/// a search button on Home and the settings in a sheet behind "Reading settings"; after, a bottom bar (Home, Search,
+/// Favourites, Settings), a "Go to pada number" box on Home and Settings as a page.
 final class SafariUITests: XCTestCase {
     static let site = "yashogan-madhuri.pages.dev"
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
@@ -34,11 +38,19 @@ final class SafariUITests: XCTestCase {
     static let pada1GujaratiSecond = "હે રસના તુ ઓર"
     /// The first example of the guide's first sound (lib/roman-guide.json, "Vowels").
     static let guideFirstExample = "amṛta"
+    /// Before the redesign: the settings button of the top bar.
     static let settings = ["Reading settings", "વાંચન સેટિંગ", "पढ़ने की सेटिंग"]
     static let close = ["Close", "બંધ કરો", "बंद करें"]
     static let back = ["Back", "પાછા", "वापस"]
-    /// The home screen's search button starts with these words in each interface language.
+    /// The search field's name in each interface language; before the redesign also the start of Home's search
+    /// button.
     static let searchPlaceholder = ["Search padas", "પદ શોધો", "पद खोजें"]
+    /// After the redesign: the tabs of the bottom bar, Home's number box, and the Settings page's first heading.
+    static let tabHome = ["Home", "મુખ્ય", "मुख्य"]
+    static let tabSearch = ["Search", "શોધો", "खोजें"]
+    static let tabSettings = ["Settings", "સેટિંગ", "सेटिंग"]
+    static let gotoLabel = ["Pada number", "પદ નંબર", "पद संख्या"]
+    static let readIn = ["Read in", "લિપિ", "लिपि"]
     /// The four choices of the welcome sheet in the order an English device shows them, by their aria-labels.
     static let welcomeChoices = ["English", "Hinglish", "ગુજરાતી", "हिन्दी"]
     static let updateNotice = "A new version of the book is ready"
@@ -297,8 +309,8 @@ final class SafariUITests: XCTestCase {
         let icon = springboard.icons.matching(label([Self.homeScreenNameEnglish], exactly: true)).firstMatch
         note("Home Screen icons", springboard.icons.allElementsBoundByIndex.map { $0.label }.joined(separator: "\n"))
         XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(Self.homeScreenNameEnglish)' on the Home Screen")
-        // A new icon goes to the first free place, which may be a later Home Screen page (run 47804325553 had to
-        // swipe once); not as far as the App Library.
+        // A new icon goes to the first free place, which is often a later Home Screen page, not the first (run
+        // 47804325553 had to swipe once); not as far as the App Library.
         var swipes = 0
         while !icon.isHittable && swipes < 3 { springboard.swipeLeft(); sleep(1); swipes += 1 }
         screenshot("Home Screen with the icon")
@@ -419,6 +431,14 @@ final class SafariUITests: XCTestCase {
         for attempt in 0..<5 {
             add = outsidePage(["Add to Home Screen"]).first { $0.isHittable }
             if add != nil { break }
+            // Safari 26 lists the actions after "View More" at the foot of the sheet's first screen
+            if attempt == 0, let more = outsidePage(["View More"]).first(where: { $0.isHittable }) {
+                note("Safari share sheet", "Add to Home Screen not in view: tapped View More")
+                more.tap()
+                sleep(2)
+                screenshot("Safari share sheet, View More")
+                continue
+            }
             // the actions are listed below the apps: scroll the sheet
             let list = safari.collectionViews.firstMatch.exists ? safari.collectionViews.firstMatch : safari
             list.swipeUp()
@@ -472,8 +492,9 @@ final class SafariUITests: XCTestCase {
         safari.activate()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20), "Safari in front")
         let pageReady = {
-            self.welcomeChoice("English").exists || self.web.buttons.matching(self.label(Self.searchPlaceholder)).firstMatch.exists
+            self.welcomeChoice("English").exists || self.homeShown.exists
                 || self.web.buttons.matching(self.label(Self.back, exactly: true)).firstMatch.exists
+                || self.tab(Self.tabHome) != nil
         }
         let firstRun = ["Continue", "Not Now", "OK", "Done", "Dismiss", "Later", "Close", "Got It"]
         let end = Date().addingTimeInterval(60)
@@ -528,25 +549,51 @@ final class SafariUITests: XCTestCase {
         XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 10), "the home screen in English")
     }
 
+    /// What only the home screen shows: the number box (after the redesign) or the search button (before).
+    var homeShown: XCUIElement {
+        let box = web.textFields.matching(label(Self.gotoLabel)).firstMatch
+        return box.exists ? box : web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
+    }
+
+    /// A tab of the bottom bar (after the redesign): the lowest link with one of `labels` as its whole name.
+    func tab(_ labels: [String]) -> XCUIElement? {
+        web.links.matching(label(labels, exactly: true)).allElementsBoundByIndex
+            .filter { $0.exists && $0.isHittable }.max { $0.frame.midY < $1.frame.midY }
+    }
+
     func goBackHome() {
-        let home = web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
         for _ in 0..<5 {
-            if home.exists && home.isHittable { return }
+            if homeShown.exists && homeShown.isHittable { return }
             let back = web.buttons.matching(label(Self.back, exactly: true)).firstMatch
-            if back.exists && back.isHittable { back.tap() } else { break }
-            _ = home.waitForExistence(timeout: 3)
+            if let home = tab(Self.tabHome) {
+                home.tap()
+            } else if back.exists && back.isHittable {
+                back.tap()
+            } else if let safariBack = safariButton(["Back"]) {
+                // the Search screen while its field has the keyboard: no Back of its own, and the bar steps aside
+                safariBack.tap()
+            } else {
+                break
+            }
+            _ = homeShown.waitForExistence(timeout: 3)
         }
-        XCTAssertTrue(home.waitForExistence(timeout: 10), "the home screen")
+        XCTAssertTrue(homeShown.waitForExistence(timeout: 10), "the home screen")
     }
 
     /// Types `query` into the page's search and opens the result that contains `opening`.
     func search(_ query: String, opening: String) {
-        let field = web.descendants(matching: .any).matching(NSPredicate(
-            format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
-            XCUIElement.ElementType.textField.rawValue)).firstMatch
+        let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
+                                XCUIElement.ElementType.searchField.rawValue, XCUIElement.ElementType.textField.rawValue)
+        // the search field, never Home's number box (also a text field)
+        let field = web.descendants(matching: .any).matching(
+            NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, label(Self.searchPlaceholder)])).firstMatch
         for _ in 0..<3 {
-            let open = web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
-            if open.exists && open.isHittable { open.tap() }
+            if let open = tab(Self.tabSearch) {
+                open.tap()
+            } else {
+                let open = web.buttons.matching(label(Self.searchPlaceholder)).firstMatch
+                if open.exists && open.isHittable { open.tap() }
+            }
             if field.waitForExistence(timeout: 5) { break }
         }
         XCTAssertTrue(field.exists, "the search field")
@@ -566,6 +613,7 @@ final class SafariUITests: XCTestCase {
     }
 
     func openPageShareSheet() {
+        // the pada's Share button: in the top bar before the redesign, under the pada's title after it
         let share = web.buttons.matching(label(["Share"], exactly: true)).firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 10), "the reader's Share button")
         share.tap()
@@ -573,8 +621,29 @@ final class SafariUITests: XCTestCase {
                       "the page's share sheet")
     }
 
-    /// Chooses a rendering in the reading settings ("Read in", the upper of the two rows) and closes the sheet.
+    /// Chooses a rendering in the settings ("Read in", the upper of the two rows), then goes back: after the
+    /// redesign with Safari's Back from the Settings page, before it with the sheet's Close button.
     func chooseScript(_ name: String) {
+        if let settingsTab = tab(Self.tabSettings) {
+            settingsTab.tap()
+            let page = web.descendants(matching: .any).matching(label(Self.readIn, exactly: true)).firstMatch
+            XCTAssertTrue(page.waitForExistence(timeout: 10), "the Settings page")
+            var choice: XCUIElement?
+            waitUntil(10, "\(name) on the Settings page") {
+                choice = web.descendants(matching: .any).matching(label([name], exactly: true)).allElementsBoundByIndex
+                    .filter { $0.exists && $0.isHittable }.min { $0.frame.minY < $1.frame.minY }
+                return choice != nil
+            }
+            choice?.tap()
+            sleep(1)
+            screenshot("settings, \(name)")
+            let back = safariButton(["Back"])
+            XCTAssertNotNil(back, "Safari's Back button")
+            back?.tap()
+            waitUntil(10, "back from the Settings page") { !page.exists }
+            sleep(1)
+            return
+        }
         let settings = web.buttons.matching(label(Self.settings, exactly: true)).firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings button")
         settings.tap()

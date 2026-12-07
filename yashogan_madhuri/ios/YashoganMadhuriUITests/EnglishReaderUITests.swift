@@ -57,7 +57,7 @@ final class EnglishReaderUITests: PageTestCase {
 
         // 2. one tap on English closes the sheet; the home screen's title is in IAST
         buttons[0].tap()
-        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 10), "the home screen")
+        XCTAssertTrue(homeScreen.waitForExistence(timeout: 10), "the home screen")
         waitUntil(5, "the welcome sheet closes after one tap") { !buttons.contains { $0.exists } }
         XCTAssertTrue(exactText(L.titles["English"]!).waitForExistence(timeout: 10), "the title in IAST")
         screenshot("home in English")
@@ -83,7 +83,7 @@ final class EnglishReaderUITests: PageTestCase {
         sleep(1)
         screenshot("guide, further down")
 
-        // 5. Hinglish from the reading settings: the title in plain Roman letters
+        // 5. Hinglish from the Settings page (a tab of the bottom bar): back on Home, the title in plain Roman letters
         goBackHome()
         chooseInSettings("Hinglish")
         XCTAssertTrue(exactText(L.titles["Hinglish"]!).waitForExistence(timeout: 10), "the Hinglish title")

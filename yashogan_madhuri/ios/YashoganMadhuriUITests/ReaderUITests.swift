@@ -136,7 +136,7 @@ final class ReaderUITests: PageTestCase {
         swipeFromLeftEdge()
         sleep(1)
         XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).exists)
+        XCTAssertTrue(homeScreen.exists, "still on the home screen")
     }
 
     func test08RotationKeepsThePageUsable() {
@@ -146,8 +146,9 @@ final class ReaderUITests: PageTestCase {
         sleep(2)
         screenshot("landscape")
         XCTAssertTrue(text(L.pada1SecondLine).exists, "the pada after rotation")
-        let share = app.webViews.firstMatch.buttons.matching(predicate(L.share, exactly: true)).firstMatch
-        XCTAssertTrue(share.isHittable, "the top bar after rotation")
+        let back = app.webViews.firstMatch.buttons.matching(predicate(L.back, exactly: true)).firstMatch
+        XCTAssertTrue(back.isHittable, "the top bar's Back button after rotation")
+        XCTAssertTrue(tab(L.tabHome)?.isHittable == true, "the bottom bar after rotation")
         let page = app.webViews.firstMatch.frame
         let window = app.windows.firstMatch.frame
         XCTAssertEqual(page.width, window.width, accuracy: 1, "the page fills the width")
@@ -162,11 +163,17 @@ final class ReaderUITests: PageTestCase {
     func test09FavouriteSurvivesARestart() {
         launch()
         openPada1()
-        let add = app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favAdd, exactly: true)).firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "the favourite button")
-        add.tap()
-        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
-            .waitForExistence(timeout: 5))
+        let favourite = favouriteButton()
+        XCTAssertTrue(favourite.waitForExistence(timeout: 10), "the Favourite button under the pada's title")
+        let before = pressedState(favourite)
+        favourite.tap()
+        XCTAssertTrue(text(L.favAdded).waitForExistence(timeout: 5), "the page says the pada was added")
+        let after = pressedState(favouriteButton())
+        print("YM: Favourite button value before '\(before)', after '\(after)'")
+        if !after.isEmpty {
+            XCTAssertTrue(["1", "true", "on"].contains(after.lowercased()), "the Favourite button shows it is on: \(after)")
+        }
+        screenshot("favourite added")
         sleep(1)
         app.terminate()
         app.launchEnvironment["YM_UITEST_RESET"] = "0" // keep the website data this time
@@ -175,10 +182,25 @@ final class ReaderUITests: PageTestCase {
         arriveHomeWithoutWelcome()
         XCTAssertTrue(exactText(L.titles["ગુજરાતી"]!).exists, "the Gujarati title after the restart")
         screenshot("home after restart")
-        openPada1()
-        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
-            .waitForExistence(timeout: 10), "still a favourite after the restart")
+        // the Favourites tab lists pada 1, and it opens from there
+        openTab(L.tabFavs)
+        let saved = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "pada 1 under Favourites after the restart")
+        XCTAssertFalse(text(L.favEmpty).exists, "the empty Favourites screen after the restart")
+        screenshot("favourites after restart")
+        saved.tap()
+        XCTAssertTrue(text(L.pada1SecondLine).waitForExistence(timeout: 10), "pada 1 opened from Favourites")
+        let state = pressedState(favouriteButton())
+        if !state.isEmpty {
+            XCTAssertTrue(["1", "true", "on"].contains(state.lowercased()), "still a favourite after the restart: \(state)")
+        }
         screenshot("favourite after restart")
+    }
+
+    /// The state of a toggle button (aria-pressed) as WebKit gives it: "1" or "0", or empty when it gives none.
+    private func pressedState(_ button: XCUIElement) -> String {
+        guard button.exists, let value = button.value else { return "" }
+        return String(describing: value)
     }
 
     /// Saving when the reader has refused Photos access: the page is told why, and the app carries on.
@@ -226,12 +248,103 @@ final class ReaderUITests: PageTestCase {
         closeSystemShareSheet()
     }
 
-    func swipeFromLeftEdge() {
-        let window = app.windows.firstMatch
-        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        let end = window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: end)
+    /// Home's "Go to pada number" box: the number and Open open that pada at once; a number the book does not have
+    /// keeps the reader on Home with the page's message.
+    func test11NumberBoxOpensAPada() {
+        launch()
+        let box = homeScreen
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the number box on the home screen")
+        box.tap()
+        dismissKeyboardTip()
+        box.typeText("42")
+        screenshot("42 typed")
+        let open = app.webViews.firstMatch.buttons.matching(predicate(L.gotoButton, exactly: true)).firstMatch
+        XCTAssertTrue(open.exists, "the box's Open button")
+        open.tap()
+        XCTAssertTrue(exactText(Self.pada42Title).waitForExistence(timeout: 10), "pada 42 open: '\(Self.pada42Title)' in the top bar")
+        XCTAssertTrue(exactText(Self.pada42Words).exists, "the first line of pada 42")
+        XCTAssertTrue(favouriteButton().exists, "the pada's own buttons")
+        screenshot("pada 42")
+
+        goBackHome()
+        homeScreen.tap()
+        homeScreen.typeText("9999")
+        app.webViews.firstMatch.buttons.matching(predicate(L.gotoButton, exactly: true)).firstMatch.tap()
+        XCTAssertTrue(exactText(Self.noPada9999).waitForExistence(timeout: 5), "the page says the book has no pada 9999")
+        XCTAssertTrue(homeScreen.exists, "still on the home screen")
+        screenshot("no pada 9999")
     }
+
+    /// The bottom bar: its four tabs, each with its word, at the foot of the screen; each opens its screen, and the
+    /// Search tab brings up the keyboard with the first tap.
+    func test12BottomBar() {
+        launch()
+        let window = app.windows.firstMatch.frame
+        for labels in [L.tabHome, L.tabSearch, L.tabFavs, L.tabSettings] {
+            let found = tab(labels)
+            XCTAssertNotNil(found, "the tab \(labels[0]) in the bottom bar")
+            XCTAssertTrue(found?.isHittable == true, "the tab \(labels[0]) can be tapped")
+            if let frame = found?.frame {
+                XCTAssertGreaterThan(frame.minY, window.height * 0.8, "the tab \(labels[0]) lies at the foot of the screen")
+                XCTAssertGreaterThanOrEqual(frame.height, 48, "the tab \(labels[0]) is a large target")
+            }
+        }
+        screenshot("home with the bottom bar")
+        openTab(L.tabFavs)
+        XCTAssertTrue(text(L.favEmpty).waitForExistence(timeout: 10), "the Favourites screen, empty")
+        screenshot("favourites tab")
+        openTab(L.tabSettings)
+        XCTAssertTrue(settingsPage.waitForExistence(timeout: 10), "the Settings page")
+        screenshot("settings tab")
+        openTab(L.tabSearch)
+        XCTAssertTrue(searchField.waitForExistence(timeout: 10), "the Search screen's field")
+        // the page focuses the field inside the tap, so the keyboard should come up at once (where the simulator
+        // shows a software keyboard at all); noted, not required
+        let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        print("YM: keyboard after one tap on the Search tab: \(keyboard)")
+        screenshot("search tab")
+        if !keyboard {
+            searchField.tap()
+            dismissKeyboardTip()
+        }
+        searchField.typeText("bhor bhayo")
+        let result = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 15), "pada 1 among the results")
+        goBackHome()
+    }
+
+    /// Poets: the Poets row on Home lists them; the poet named in a pada's small heading line opens that poet's
+    /// padas.
+    func test13PoetPage() {
+        launch()
+        let poets = app.webViews.firstMatch.links.matching(predicate(L.poets)).firstMatch
+        XCTAssertTrue(poets.waitForExistence(timeout: 10), "the Poets row on the home screen")
+        poets.tap()
+        let poetRow = app.webViews.firstMatch.links.matching(predicate([Self.pada1Poet])).firstMatch
+        XCTAssertTrue(poetRow.waitForExistence(timeout: 10), "\(Self.pada1Poet) among the poets")
+        screenshot("poets")
+        openPada1()
+        let poetLink = app.webViews.firstMatch.links.matching(predicate([Self.pada1Poet], exactly: true)).firstMatch
+        XCTAssertTrue(poetLink.waitForExistence(timeout: 10), "the poet in pada 1's heading line")
+        poetLink.tap()
+        // the poet's page: pada 1 and pada 2 among its rows, and no pada open
+        let pada1 = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
+        XCTAssertTrue(pada1.waitForExistence(timeout: 10), "pada 1 on \(Self.pada1Poet)'s page")
+        XCTAssertTrue(app.webViews.firstMatch.links.matching(predicate([Self.pada2Words])).firstMatch.exists,
+                      "pada 2 on \(Self.pada1Poet)'s page")
+        XCTAssertFalse(favouriteButton().exists, "a pada is still open")
+        screenshot("poet's page")
+    }
+
+    // Texts in Gujarati, read from web/index.html in a browser (the book's data through the page itself).
+    /// The top bar of pada 42 and words of its first line.
+    static let pada42Title = "પદ ૪૨"
+    static let pada42Words = "ધન્ય ધન્ય માધવમાસ એકાદશી"
+    /// The page's message for a number the book does not have (noPad, then gotoRange).
+    static let noPada9999 = "પદ 9999 આ પુસ્તકમાં નથી"
+    /// The poet of padas 1 and 2 (data/poets.json, from the signature), and words of pada 2's first line.
+    static let pada1Poet = "રસિકદાસ"
+    static let pada2Words = "શ્રી વલ્લભ શ્રી વલ્લભ ધ્યાઉં"
 }
 
 /// The page in the phone's dark and light appearance, as at a first launch (no theme chosen yet).
@@ -242,7 +355,7 @@ final class AppearanceUITests: PageTestCase {
         let image = XCUIScreen.main.screenshot().image
         screenshot("dark home")
         try assertColour(image, x: 0.01, y: 0.75, is: L.paperNight, "the night paper at the left edge")
-        try checkEdges(image, paper: L.paperNight)
+        try checkEdges(image, bottomBar: L.tabsNight)
     }
 
     func testLightAppearanceAtLaunch() throws {
@@ -251,15 +364,16 @@ final class AppearanceUITests: PageTestCase {
         let image = XCUIScreen.main.screenshot().image
         screenshot("light home")
         try assertColour(image, x: 0.01, y: 0.75, is: L.paperLight, "the light paper at the left edge")
-        try checkEdges(image, paper: L.paperLight)
+        try checkEdges(image, bottomBar: L.tabsLight)
     }
 
-    /// The status bar area shows the page's dark top bar, and the very bottom row is the page's paper, not a
-    /// strip of another colour.
-    private func checkEdges(_ image: UIImage, paper: (r: CGFloat, g: CGFloat, b: CGFloat)) throws {
+    /// The status bar area shows the page's dark strip (the top bar below it is light since the redesign), and the
+    /// very bottom row is the page's bottom bar, which reaches down under the home indicator, not a strip of
+    /// another colour.
+    private func checkEdges(_ image: UIImage, bottomBar: (r: CGFloat, g: CGFloat, b: CGFloat)) throws {
         let top = try pixel(image, x: 0.5, y: 0.005)
         XCTAssertLessThan(brightness(top), 0.5, "the strip behind the status bar, got \(top)")
-        try assertColour(image, x: 0.02, y: 0.998, is: paper, "the bottom edge")
-        try assertColour(image, x: 0.5, y: 0.998, is: paper, "the bottom edge under the home indicator")
+        try assertColour(image, x: 0.02, y: 0.998, is: bottomBar, "the bottom edge")
+        try assertColour(image, x: 0.5, y: 0.998, is: bottomBar, "the bottom edge under the home indicator")
     }
 }
