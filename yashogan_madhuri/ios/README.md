@@ -35,7 +35,7 @@ structure, and leaves out `test/`, Markdown files, `build.js`, dot files, and th
 There is no Mac here, so the app is built and tested on GitHub's macOS computers. The workflow is
 `.github/workflows/yashogan-ios.yml` at the top of the repository. It runs by itself whenever something in `ios/`
 or the workflow changes, and it can be started by hand from the repository's *Actions* tab ("yashogan-ios",
-*Run workflow*). One run takes about 15 to 25 minutes and does this:
+*Run workflow*). One run takes about 45 minutes and does this:
 
 1. builds the app and the tests for the iPhone simulator, without any signing;
 2. lists what went into the app (Info.plist, translations, the `www` files);
@@ -140,7 +140,15 @@ Gujarati text.
 
 ## What was verified, and what was not
 
-Everything above was checked only in simulators on GitHub's Macs (see the CI runs). **Nothing here has run on a
+CI run 47753484788 (2026-12-07, Xcode 26.6, iOS 26.5 simulators) passed: on the iPhone 17, 24 unit tests and 11 UI
+tests passed (the iPad test is skipped there); on the iPad (A16) the iPad test passed; the unsigned device archive
+(arm64, iOS 15.0 and later) was built. The screenshots of that run show the Gujarati text in the bundled Noto Serif
+Gujarati font, the top bar under the Dynamic Island with the clock readable, nothing under the home indicator, no
+white strips, the dark appearance, the share sheet with the card's thumbnail, the file name
+`yashogan-pada-1.png` and *Save Image*, the Photos permission alert with the Gujarati-free English text of the
+simulator, the "saved" message, and the iPad popover.
+
+Everything above was checked only in simulators on GitHub's Macs. **Nothing here has run on a
 real iPhone or iPad.** In particular these have not been seen on a device: the real Photos permission flow, sharing
 into WhatsApp (which is not installed in the simulator), Mail and Messages with real accounts, the feel of the edge
 swipe, the keep-screen-on setting, and the app icon on a real home screen. The first-run checklist at the end is
