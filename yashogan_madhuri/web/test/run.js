@@ -80,7 +80,7 @@ function clean(s) { return String(s).replace(/[ ]/g, ' ').replace(/⁠/g, '').r
 // the app's script ids: gu, hi, en (Hinglish), ia (English, IAST; 'iast' in lib/translit.js)
 function conv(gu, sc, plain) { return sc === 'gu' ? gu : T.convert(gu, sc === 'ia' ? 'iast' : sc, sc === 'en' ? { capitalize: !plain } : undefined); }
 // A name (the book's title, its editor and publisher) as the app shows it: in English letters every word takes a capital
-function named(gu, sc) {
+function nameOf(gu, sc) {
   if (sc !== 'ia' && sc !== 'en') return conv(gu, sc);
   return conv(gu, sc, true).replace(/(^|[\s(\-\u2013])([^\s(\-\u2013])/g, (m, a, b) => a + b.toUpperCase());
 }
@@ -1372,8 +1372,8 @@ async function english(browserType, label, base, origin, opts) {
     const inv = (BOOK.meta.invocation || [])[0];
     await hashTo(page, '#/');
     if (inv && clean(await page.locator('.hero .inv').innerText()) !== clean(conv(inv, 'ia'))) bad.push('invocation');
-    if (clean(await page.locator('.hero h1').innerText()) !== clean(named(BOOK.meta.title, 'ia'))) bad.push('title');
-    if (named(BOOK.meta.title, 'ia') !== 'Śrī Vallabha Yaśogāna Mādhurī' || named(BOOK.meta.title, 'en') !== 'Shri Vallabh Yashogaan Maadhuri') bad.push('the title in English letters is ' + named(BOOK.meta.title, 'ia') + ' / ' + named(BOOK.meta.title, 'en'));
+    if (clean(await page.locator('.hero h1').innerText()) !== clean(nameOf(BOOK.meta.title, 'ia'))) bad.push('title');
+    if (nameOf(BOOK.meta.title, 'ia') !== 'Śrī Vallabha Yaśogāna Mādhurī' || nameOf(BOOK.meta.title, 'en') !== 'Shri Vallabh Yashogaan Maadhuri') bad.push('the title in English letters is ' + nameOf(BOOK.meta.title, 'ia') + ' / ' + nameOf(BOOK.meta.title, 'en'));
     check(tag + 'sections, subtitles, invocation and title in IAST', !bad.length, bad.slice(0, 3).join(' | '));
 
     // order: the English alphabet with the marks folded (ā with a, ś with s, ṭ with t), plain before marked
@@ -1512,7 +1512,7 @@ async function english(browserType, label, base, origin, opts) {
     if (p.label && lines[0] !== conv(p.label, 'ia')) bad.push('label "' + lines[0] + '"');
     if (!lines.includes(padHeadingOf(pi, 'ia'))) bad.push('heading');
     bodyLines[pi].filter((l) => !(l.k === 'n' && l.tr)).forEach((l) => { if (!lines.some((x) => x.trim() === conv(l.t, 'ia'))) bad.push('line "' + conv(l.t, 'ia') + '"'); });
-    if (!lines[lines.length - 1].includes(named(BOOK.meta.title, 'ia')) || !lines[lines.length - 1].includes('Pada ' + conv(String(p.no || p.id), 'ia'))) bad.push('closing "' + lines[lines.length - 1] + '"');
+    if (!lines[lines.length - 1].includes(nameOf(BOOK.meta.title, 'ia')) || !lines[lines.length - 1].includes('Pada ' + conv(String(p.no || p.id), 'ia'))) bad.push('closing "' + lines[lines.length - 1] + '"');
     if (/[\u0900-\u0aff]/.test(txt)) bad.push('Indic letters in the text');
     fs.writeFileSync(path.join(OUT, 'share-text-ia-' + label.replace(/\W+/g, '-') + '.txt'), txt);
     await page.click('[data-act="share"]');
@@ -1714,7 +1714,7 @@ async function english(browserType, label, base, origin, opts) {
         if (!txt.includes(BOOK.meta.edition_en)) bad.push(sc + ': edition line');
         (BOOK.meta.editionNotes || []).forEach((nn) => { if (nn.en && !txt.includes(nn.en)) bad.push(sc + ': edition note'); });
       }
-      if ((sc === 'ia' || sc === 'en') && !(txt.includes(named(BOOK.meta.editor, sc)) && txt.includes(named(BOOK.meta.publisher, sc)) && txt.includes(named(BOOK.meta.title, sc)))) bad.push(sc + ': title, editor or publisher');
+      if ((sc === 'ia' || sc === 'en') && !(txt.includes(nameOf(BOOK.meta.editor, sc)) && txt.includes(nameOf(BOOK.meta.publisher, sc)) && txt.includes(nameOf(BOOK.meta.title, sc)))) bad.push(sc + ': title, editor or publisher');
     }
     check(tag + 'About explains the four renderings in Gujarati, Hindi and English; for IAST the edition line and the notes are their own English wording', !bad.length, bad.join(' | '));
   }
@@ -1839,7 +1839,7 @@ async function welcome(browserType, label, base, origin, opts) {
     const saved = JSON.parse(after.store.prefs || '{}');
     const w = JSON.parse(after.store.welcome || '{}');
     const ok1 = after.body.includes('s-' + choose) && saved.script === choose && w.done === true &&
-      (await page.locator('.hero h1').innerText()) === named(BOOK.meta.title, choose);
+      (await page.locator('.hero h1').innerText()) === nameOf(BOOK.meta.title, choose);
     await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
     const again = await welcomeState(page);
     const line = await page.evaluate(() => document.querySelector('#reader .pad-body [data-li]').textContent.replace(/⁠/g, ''));
