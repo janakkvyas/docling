@@ -1,0 +1,532 @@
+{
+ "about": "Who made each pada, as the book shows it: the signature (chhāp, છાપ) in its closing lines, or a credit line printed with it. Read by tools/poets.py, which tools/build_data.py uses to give every pada its 'poet' (Gujarati, '' when none is identified). A poet here is a signature as printed: two padas with the same name may be by different people of that name, and the book does not say. Nothing is attributed from outside the book. Patterns are matched in the last stanza (with the lines printed after it). 'assign' gives a poet from a credit line; 'veto' drops a match that is not a signature; 'doubtful' lists padas where a name may be a signature but is not certain: those get no poet.",
+ "poets": {
+  "rasikdas": {
+   "gu": "રસિકદાસ",
+   "patterns": [
+    "રસિક\\s*દાસ",
+    "રંસિકદાસ",
+    "રસિકદાંસ",
+    "(?<![઀-૿])દાસ\\s*[“”\"‘’]?\\s*રસિક",
+    "(?<![઀-૿])દાસરસિક",
+    "[“”\"‘’]\\s*રસિક(?:ન)?\\s*[“”\"‘’]"
+   ],
+   "note": "Forms: રસિકદાસ, દાસ રસિક, દાસ ‘રસિક’, ‘રસિક’ (quoted). Merged because the book prints the same pada with both forms: 463 'દાસરસિક કહે મહા અધર્મી, આખર દાસ તિહારે' and 503 'રસિકદાસ જન માહા અધરમી, તોઉ દાસ તીહારે'; 100 'દાસ “રસિક”' and 125 'દાસ રસિક'. Unquoted 'રસિક' alone is not taken: it is also an ordinary word."
+  },
+  "govind": {
+   "gu": "ગોવિંદ",
+   "patterns": [
+    "[“”\"‘’]\\s*ગોવિંદ",
+    "(?<![઀-૿])જન\\s*ગોવિંદ",
+    "(?<![઀-૿])દાસ\\s+ગોવિંદ",
+    "ગોવિંદ\\s*દાસ",
+    "ગોવિંદ\\s*પ્રભુ"
+   ],
+   "note": "Forms: ‘ગોવિંદ’ (quoted), જન ‘ગોવિંદ’, દાસ ગોવિંદ, ગોવિંદદાસ, ગોવિંદ પ્રભુ. Merged because the book itself splits the compound: 359 '‘ગોવિંદ’ દાસ કે પ્રાન આધાર', in the run of padas 245–360 that are signed ‘ગોવિંદ’ and three times ‘ગોવિંદદાસ’; and it quotes ‘ગોવિંદ’ before પ્રભુ (248 '‘ગોવિંદ’ પ્રભુ શ્રીવ્રજેસ'), so 'ગોવિંદ પ્રભુ' in a closing line is read the same way (51 prints it quoted, “ગોવિંદ પ્રભુ”). Govind alone, unquoted, is also a name of Krishna and is not taken."
+  },
+  "vallabhdas": {
+   "gu": "વલ્લભદાસ",
+   "patterns": [
+    "વલ્લભ\\s*દાસ(?!ી)",
+    "(?<![઀-૿])દાસ\\s+વલ્લભ(?![ીાાિ])",
+    "(?<![઀-૿])જન\\s+વલ્લભ(?![ીાિ])",
+    "[“”\"‘’]\\s*વલ્લભ\\s*[“”\"‘’]"
+   ],
+   "note": "Forms: વલ્લભદાસ, દાસ વલ્લભ, જન વલ્લભ, ‘વલ્લભ’ (quoted). Merged because they alternate in one run of padas in the same formula (517 'વલ્લભદાસ શરન તકિ આયો', 519 'દાસ વલ્લભ શરણ આયો'). Śrī Vallabha is the subject of every pada, so 'વલ્લભ' alone is never taken; 'જન વલ્લભી' (the Vallabhi people) and 'વલ્લભ દાસી' are not this signature."
+  },
+  "ramdas": {
+   "gu": "રામદાસ",
+   "patterns": [
+    "રામદાસ"
+   ],
+   "note": ""
+  },
+  "krishnadas": {
+   "gu": "કૃષ્ણદાસ",
+   "patterns": [
+    "કૃષ્ણદાસ"
+   ],
+   "note": ""
+  },
+  "vishnudas": {
+   "gu": "વિષ્ણુદાસ",
+   "patterns": [
+    "વિષ્ણુદાસ"
+   ],
+   "note": "Pada 687 has no signature line; its credit line reads 'રચયિતા–પ.ભ. વિષ્ણુદાસ છીપા'. The same name is listed together; the book does not say whether the other padas are by the same person."
+  },
+  "haridas": {
+   "gu": "હરિદાસ",
+   "patterns": [
+    "હરિદાસ(?!ન)"
+   ],
+   "note": ""
+  },
+  "sagundas": {
+   "gu": "સગુણદાસ",
+   "patterns": [
+    "સગુ[ણન]દાસ"
+   ],
+   "note": "Spelled સગુણદાસ and સગુનદાસ (ણ/ન). Pada 93 prints સદગુણદાસ, a different word (sad-guṇa); it is listed apart, not merged."
+  },
+  "sadgundas": {
+   "gu": "સદગુણદાસ",
+   "patterns": [
+    "સદગુણદાસ"
+   ],
+   "note": "Only pada 93; possibly the same signature as સગુણદાસ with one letter more, but that is not certain, so it is kept apart."
+  },
+  "padmanabh": {
+   "gu": "પદ્મનાભ",
+   "patterns": [
+    "પદ્મનાભ(?!દાસ)(?!ા?દિ)(?!ાદી)(?!\\s*પરિવાર)(?!\\s*સુત)"
+   ],
+   "note": "Quoted in 159, 162, 188 and 192 (“પદ્મનાભ” પ્રભુ). Padmanābha is also a name of Viṣṇu, so a closing line is taken only where Padmanabh is the one who speaks, sees or offers himself, or in 'પદ્મનાભ પ્રભુ' (Padmanabh's lord) as the book prints it quoted; 'પદ્મનાભાદિક' (Padmanabh and others), 'પદ્મનાભ પરિવાર' and 'પદ્મનાભ સુત' are not signatures."
+  },
+  "padmanabhdas": {
+   "gu": "પદ્મનાભદાસ",
+   "patterns": [
+    "પદ્મનાભદાસ"
+   ],
+   "note": ""
+  },
+  "dwarkesh": {
+   "gu": "દ્વારકેશ",
+   "patterns": [
+    "દ્વારકે[શસ](?!લાલ)"
+   ],
+   "note": "Spelled દ્વારકેશ and દ્વારકેસ. Padas 425 and 426 are credited to 'નિ.લી.ગો. શ્રી દ્વારકેશલાલજી મહારાજ' and are listed under that name, apart."
+  },
+  "harjivan": {
+   "gu": "હરજીવન",
+   "patterns": [
+    "હરિ?જીવન"
+   ],
+   "note": "Spelled હરજીવન and હરિજીવન, usually with પ્રભુ."
+  },
+  "manikchand": {
+   "gu": "માનિકચંદ",
+   "patterns": [
+    "મા[નણ][િે]કચંદ"
+   ],
+   "note": "Spelled માનિકચંદ and માનેકચંદ."
+  },
+  "chhitswami": {
+   "gu": "છીતસ્વામી",
+   "patterns": [
+    "છ[િી]ત\\s*સ્વામ"
+   ],
+   "note": "Spelled છીતસ્વામી, છિતસ્વામી, છિતસ્વામિ, છિત સ્વામી."
+  },
+  "kumbhandas": {
+   "gu": "કુંભનદાસ",
+   "patterns": [
+    "કુંભનદાસ"
+   ],
+   "note": ""
+  },
+  "nanddas": {
+   "gu": "નંદદાસ",
+   "patterns": [
+    "(?<!પરમા)નંદદાસ"
+   ],
+   "note": ""
+  },
+  "madhav": {
+   "gu": "માધવ",
+   "patterns": [
+    "[“”\"‘’]\\s*માધવ\\s*[“”\"‘’]",
+    "માંગત\\s+માધવ",
+    "માધવ\\s+વારંવાર\\s+કહત",
+    "માધવ\\s+સદા\\s+સુહાગી"
+   ],
+   "note": "Quoted ‘માધવ’ in seven padas. Mādhava is also a name of Krishna, so the unquoted word is taken only in 226, 680 and 681, where Madhav is the one who asks or speaks, as in the quoted padas around them (227, 679). Not merged with માધોદાસ: the book gives no sign that they are one signature."
+  },
+  "madhodas": {
+   "gu": "માધોદાસ",
+   "patterns": [
+    "મા(?:ધો|ધૌ|ધવ)દાસ"
+   ],
+   "note": "Spelled માધોદાસ, માધૌદાસ, માધવદાસ (the Braj and the Sanskrit form of one name)."
+  },
+  "gopal": {
+   "gu": "ગોપાલ",
+   "patterns": [
+    "(?<![઀-૿])દાસ\\s*[“”\"‘’]?\\s*ગોપાલ(?!દાસ)"
+   ],
+   "note": "Always 'દાસ ગોપાલ' or 'દાસ “ગોપાલ”'. Not merged with ગોપાલદાસ: the book gives no sign that they are one signature."
+  },
+  "gopaldas": {
+   "gu": "ગોપાલદાસ",
+   "patterns": [
+    "ગોપાલદાસ"
+   ],
+   "note": "Pada 116 signs ગોપાલદાસ; pada 220 is credited 'આ કવિત શ્રી ગોપાલદાસજી વ્યારા વાળા કૃત છે'. Listed together by name."
+  },
+  "paramananddas": {
+   "gu": "પરમાનંદદાસ",
+   "patterns": [
+    "પરમાનંદ\\s*દાસ"
+   ],
+   "note": "'પરમાનંદ' alone means supreme bliss and is not taken."
+  },
+  "surdas": {
+   "gu": "સૂરદાસ",
+   "patterns": [
+    "સ[ૂુ]રદાસ"
+   ],
+   "note": "Spelled સૂરદાસ and સુરદાસ. Not merged with the signature ‘સૂર’: the book gives no sign that they are one."
+  },
+  "sur": {
+   "gu": "સૂર",
+   "patterns": [
+    "[‘’]સૂર[‘’]",
+    "સૂર\\s+અધમ",
+    "સૂર\\s+કહા\\s+કહે"
+   ],
+   "note": ""
+  },
+  "keshav": {
+   "gu": "કેશવ",
+   "patterns": [
+    "[“”\"‘’]\\s*કેસવ",
+    "કેશવ\\s*જન"
+   ],
+   "note": "Spelled કેસવ (quoted, 165) and કેશવ (115 'કેશવ જન બલહાર')."
+  },
+  "premdas": {
+   "gu": "પ્રેમદાસ",
+   "patterns": [
+    "પ્રેમદાસ"
+   ],
+   "note": ""
+  },
+  "mathura": {
+   "gu": "જન મથુરા",
+   "patterns": [
+    "(?<![઀-૿])જન\\s*મથુરા"
+   ],
+   "note": ""
+  },
+  "vyasdas": {
+   "gu": "વ્યાસ દાસ",
+   "patterns": [
+    "વ્યાસ\\s*દાસ"
+   ],
+   "note": ""
+  },
+  "vyas": {
+   "gu": "વ્યાસ",
+   "patterns": [
+    "દીન\\s+વ્યાસને"
+   ],
+   "note": ""
+  },
+  "giridhar": {
+   "gu": "ગિરિધર",
+   "patterns": [
+    "જન\\s*[“”\"‘’]\\s*ગિરિધર"
+   ],
+   "note": "Only where quoted (56 'જન “ગિરિધર” બલિહાર'); elsewhere Giridhar is Krishna."
+  },
+  "harishchandra": {
+   "gu": "હરિશ્ચંદ્ર",
+   "patterns": [
+    "હરિશ્ચંદ્ર",
+    "હરિચંદ\\s+ખીંચો"
+   ],
+   "note": "Pada 708 is headed 'ભારતેન્દુ હરિશ્ચંદ્ર' and signs હરિચંદ."
+  },
+  "laldas": {
+   "gu": "લાલદાસ",
+   "patterns": [
+    "લાલદાસ"
+   ],
+   "note": "Pada 686 signs ‘લાલદાસ’ and is credited 'રચયિતા : કીર્તનીયાજી લાલજીભાઈ ગો. પટેલ'."
+  },
+  "kura": {
+   "gu": "કુરા",
+   "patterns": [
+    "[“”\"‘’]કુરા"
+   ],
+   "note": ""
+  },
+  "anami": {
+   "gu": "અનામી",
+   "patterns": [
+    "[“”\"‘’]અનામી"
+   ],
+   "note": "A pen name printed in quotes (it means 'nameless')."
+  },
+  "charandasi": {
+   "gu": "ચરનદાસી",
+   "patterns": [
+    "ચરનદાસી"
+   ],
+   "note": ""
+  },
+  "kumudini": {
+   "gu": "કુમુદિની",
+   "patterns": [
+    "કુમુ?દિની"
+   ],
+   "note": "Spelled કુમુદિની and કુમદિની."
+  },
+  "trikam": {
+   "gu": "ત્રિકમ",
+   "patterns": [
+    "ત્રિકમ"
+   ],
+   "note": ""
+  },
+  "daya": {
+   "gu": "દયા",
+   "patterns": [
+    "[“”\"‘’]દયા[“”\"‘’]",
+    "દયો\\s+(?:ન\\s+ડરે|કહે|ગાએ)",
+    "(?<![઀-૿])દાસ\\s+દયાના\\s+સ્વામી",
+    "પ્રતિ\\s+દયો\\s*$"
+   ],
+   "note": "Forms ‘દયા’ (quoted) and દયો (the same name in its Gujarati familiar form: 'દયો કહે', 'દયો ન ડરે'). Not merged with દયારામ: the book gives no sign that they are one."
+  },
+  "dayaram": {
+   "gu": "દયારામ",
+   "patterns": [
+    "દયારામ"
+   ],
+   "note": "671 signs 'દાસ દયારામ'; 428 is headed 'વિનંતી (દયારામભાઈ)'; 696 is credited 'ભક્ત કવિ શ્રી દયારામભાઈ'."
+  },
+  "hariray": {
+   "gu": "હરિરાય",
+   "patterns": [
+    "હરિરાય(?:નાં|જી)"
+   ],
+   "note": "Credits: 361 '(હરિરાયજી કૃત)'; 424 'શબ્દો હરિરાયનાં'."
+  },
+  "dwarkeshlal": {
+   "gu": "દ્વારકેશલાલજી મહારાજ",
+   "patterns": [],
+   "note": "Credit of 425 and 426: 'રચયિતા :–નિ.લી.ગો. શ્રી દ્વારકેશલાલજી મહારાજ'."
+  },
+  "vyasbawa": {
+   "gu": "વ્યાસબાવા",
+   "patterns": [],
+   "note": "Credit of 362: 'ભાવસિન્ધુ–સાખી (વ્યાસબાવા કૃત)'."
+  },
+  "tarachand": {
+   "gu": "તારાચંદ બાપા",
+   "patterns": [],
+   "note": "Credit of 692: 'રચયિતા : ગો. વા. પ. ભ. તારાચંદ બાપા'."
+  },
+  "paleja": {
+   "gu": "એમ. આર. પાલેજા",
+   "patterns": [],
+   "note": "Credit of 694: '–પ્રા. એમ. આર. પાલેજા'."
+  },
+  "gokulesh": {
+   "gu": "ગોકુલેશ",
+   "patterns": [
+    "ગોકુલેશ"
+   ],
+   "note": "Quoted in 236, 237 and 421; the same run (236–244) signs ગોકુલેશ unquoted in 238 and 244."
+  },
+  "bhim": {
+   "gu": "ભીમ",
+   "patterns": [
+    "ભીમ\\s+કીયો\\s+બલિહાર",
+    "ભીમ\\s+તેઈ\\s+ધન્ય"
+   ],
+   "note": ""
+  },
+  "mohandas": {
+   "gu": "મોહનદાસ",
+   "patterns": [
+    "મોહનદાસ"
+   ],
+   "note": ""
+  },
+  "thirdas": {
+   "gu": "થીરદાસ",
+   "patterns": [
+    "થીરદાસ"
+   ],
+   "note": ""
+  },
+  "purandasi": {
+   "gu": "પૂરનદાસી",
+   "patterns": [
+    "પૂરનદાસી"
+   ],
+   "note": ""
+  }
+ },
+ "assign": {
+  "361": [
+   "hariray",
+   "(હરિરાયજી કૃત)"
+  ],
+  "362": [
+   "vyasbawa",
+   "ભાવસિન્ધુ–સાખી (વ્યાસબાવા કૃત)"
+  ],
+  "425": [
+   "dwarkeshlal",
+   "રચયિતા :–નિ.લી.ગો. શ્રી દ્વારકેશલાલજી મહારાજ"
+  ],
+  "426": [
+   "dwarkeshlal",
+   "રચયિતા :–નિ.લી.ગો. શ્રી દ્વારકેશલાલજી મહારાજ"
+  ],
+  "428": [
+   "dayaram",
+   "વિનંતી (દયારામભાઈ)"
+  ],
+  "692": [
+   "tarachand",
+   "રચયિતા : ગો. વા. પ. ભ. તારાચંદ બાપા, મધુવનની બેઠકવાળા"
+  ],
+  "694": [
+   "paleja",
+   "–પ્રા. એમ. આર. પાલેજા, રાજપીપળા"
+  ],
+  "696": [
+   "dayaram",
+   "–ભક્ત કવિ શ્રી દયારામભાઈ"
+  ],
+  "520": [
+   "vallabhdas",
+   "શરણ દીન વલ્લભ જન ઠાડો જૈ જૈ કૃપા નિવાસ ॥"
+  ],
+  "663": [
+   "rasikdas",
+   "રસિકદાસ જન કહાં લો બરનો શ્રીવલ્લભ મન ભાવત ॥૪॥"
+  ]
+ },
+ "veto": {
+  "224": "'જન વલ્લભ' here is one of a list of names of the Lord (શ્રી વલ્લભ વ્રજ વલ્લભ વલ્લભ જન વલ્લભ); the closing words 'રસિક દાસકો દાસહી જાનો' (know me the servant of Rasik's servant) may be a signature but are not certain",
+  "666": "'રસિક દાસો તાકો સંગ' may be 'Rasik's servant' or 'the servants of the rasik'",
+  "389": "'અપનો હરિદાસ કીજે' (make me your servant, Hari's servant) is a request, not certainly a name",
+  "466": "'ચિતમેં શ્રી દ્વારકેશ રાખે' (keeps Śrī Dvārakeśa in mind): the Lord, not certainly a signature",
+  "83": "'ધન્ય ધન્ય માધવદાસ એકાદશી…' blesses Mādhavadāsa in a birth-day song; whether he is the poet is not certain",
+  "30": "'પદ્મનાભ સંકુલિત સકલ ત્રિય વંદિત' is said of the Lord (Padmanābha, with the women around him)",
+  "549": "'પદ્મનાભ ચરણ રૂહ રાગ … પ્રભુદાસ': it is not certain whether the signature is Padmanabh or Prabhudas",
+  "604": "'સહજ પ્રીત વલ્લભ દાસી દાસે' speaks of Vallabh's men and women servants",
+  "715": "prose explanation that quotes 'નાગરીદાસ કહે છે'; the writer of the piece is not named",
+  "478": "the closing line '(શ્રી હરિરાય ચરણ)' is a dedication ('at the feet of Śrī Harirāya'), not certainly the author",
+  "68": "'ધન્ય ધન્ય માધવદાસ સુખકારી' blesses Mādhavadāsa in a birth-day song (as 83 does); whether he is the poet is not certain",
+  "592": "'બનજા હરિદાસા હરિદાસા રે મન' (become Hari's servant, O mind) is an exhortation, not certainly a name"
+ },
+ "doubtful": {
+  "6": [
+   "શ્રી વિઠ્ઠલ ગિરિધારી",
+   "printed in quotes, but the words are names of the Lord and of Śrī Viṭṭhalanātha; the book does not show whose signature they are"
+  ],
+  "48": [
+   "શ્રી વિઠ્ઠલ ગિરિધરન",
+   "printed in quotes, but the words are names of the Lord and of Śrī Viṭṭhalanātha; the book does not show whose signature they are"
+  ],
+  "12": [
+   "પરમાનંદ",
+   "'પરમાનંદ નિરખલીલા': the poet Paramanand, or 'supreme bliss'"
+  ],
+  "17": [
+   "જન મથુરા",
+   "'જય મથુરાજન સરન તુમ્હારી': the signature જન મથુરા (32a, 102), or 'the people of Mathura'"
+  ],
+  "60": [
+   "ગોકુલચંદ",
+   "'નિસદિન યાચત ગોકુલચંદ': Gokulchand may be the poet or Krishna (the moon of Gokul)"
+  ],
+  "179": [
+   "ચરણદાસ",
+   "'બલબલ ચરણદાસ અભિલાખન': a name, or 'the servant of (your) feet'"
+  ],
+  "225": [
+   "માધવ",
+   "'માધવ નિકટ રહત શ્રી માધવ': one Mādhava is the Lord; which one is the poet is not certain"
+  ],
+  "228": [
+   "દાસી",
+   "quoted “દાસી” (a servant woman) and the credit '.......દાસી, સુરત' with the name left out"
+  ],
+  "230": [
+   "દાસી",
+   "quoted “દાસી” (a servant woman) and the credit '......દાસી, સુરત' with the name left out"
+  ],
+  "422": [
+   "દાસી",
+   "quoted “દાસી”, a common word; no name is printed"
+  ],
+  "231": [
+   "ગોપીજન",
+   "an opening quote before 'ગોપીજન જાય બલિહારી'; the gopīs are a common subject"
+  ],
+  "392": [
+   "કુંભનદાસ",
+   "'ભવકો કુંભન તરે': perhaps the poet Kumbhan; the signature elsewhere is always the full કુંભનદાસ"
+  ],
+  "393": [
+   "ગોવિંદ",
+   "'દીજે દિવ્ય દેહ ગોવિંદકો': Govind unquoted, also a name of Krishna"
+  ],
+  "402": [
+   "ગોવિંદ",
+   "'ગોવિંદ યહ નિશ્ચય કર મનમેં': Govind unquoted, also a name of Krishna"
+  ],
+  "453": [
+   "વ્રજાધીશ",
+   "'કહે વ્રજાધીશ': Vrajādhīśa is also a name of the Lord"
+  ],
+  "462": [
+   "દયાપ્રિતમ",
+   "'દયાપ્રિતમશ્રી ગિરિધર જીવન': perhaps a signature run together with the words after it"
+  ],
+  "493": [
+   "પરમાનંદ",
+   "'પરમાનંદ તાસોં હરિ ક્રીડત': the poet Paramanand, or 'supreme bliss'"
+  ],
+  "496": [
+   "સૂર",
+   "'સુરપતિત પતિત ન મેં નામી': may hold the name Sur, or not"
+  ],
+  "534": [
+   "મનોજ",
+   "'મનોજ તિહારો બિનંતિ': Manoj is also a name of Kāma"
+  ],
+  "552": [
+   "રઘુનાથ",
+   "'સર્વદા શરણ રઘુનાથ જીનકે': Raghunātha is also a name of the Lord"
+  ],
+  "650": [
+   "દયા",
+   "'ભાવ કુભાવ દયા હરિગાય': the name Daya, or the word 'mercy'"
+  ],
+  "668": [
+   "દયા",
+   "'દયા દુઃખકે સુખ માન': the name Daya, or the word 'mercy'"
+  ],
+  "673": [
+   "માધુરી",
+   "quoted “માધુરી”, also the word 'sweetness'"
+  ],
+  "706": [
+   "ભગવાન",
+   "'કહિ ભગવાન હિત રામસય પ્રભુ': a poet named Bhagwan, or the Lord"
+  ],
+  "604": [
+   "પ્રભુદાસ",
+   "'સહજ પ્રીત પ્રભુદાસ જલોટે': perhaps a name (Prabhudas), perhaps 'the Lord's servant'"
+  ],
+  "169": [
+   "પદ્મનાભ",
+   "'પદ્મનાભ સુત હિત કૃત માર્ગ': Padmanabh's son, or Padmanābha (a name of Viṣṇu)"
+  ]
+ },
+ "doubtfulPatterns": [
+  [
+   "(?<![“”\"‘’])રસિક(?!\\s*દાસ)(?!ન)(?!\\s*જન)(?!\\s*વર)",
+   "રસિકદાસ",
+   "'રસિક' unquoted and not joined to દાસ: also an ordinary word (one who delights in rasa)"
+  ]
+ ]
+}

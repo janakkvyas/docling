@@ -18,6 +18,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import poets  # tools/poets.py
+
 ROOT = Path(__file__).resolve().parent.parent
 GUJ_DIGITS = "૦૧૨૩૪૫૬૭૮૯"
 SUB = {"અ": "a", "બ": "b", "ક": "c", "ડ": "d"}
@@ -481,7 +483,19 @@ def build(pages_dir: Path, partial: bool) -> tuple[dict, list[dict], list[str]]:
             "sections": [{"id": s["id"], "title": s["title"], "sub": s.get("sub", ""), "pads": s["pads"]}
                          for s in sections],
             "pads": [pad.as_dict(groups) for pad in pads], "front": front}
+    add_poets(book["pads"])
     return book, builder.uncertain, warnings
+
+
+def add_poets(pads: list[dict]) -> None:
+    """pads[].poet: the poet as the pada's signature or credit names them (tools/poets.py, data/poets.json), in
+    Gujarati; "" when the book names none or the reading is doubtful. Placed after "title"."""
+    rules = poets.load_rules()
+    for i, (pad, result) in enumerate(zip(pads, poets.attribute_all(pads, rules))):
+        items = list(pad.items())
+        at = [k for k, _ in items].index("title") + 1
+        items.insert(at, ("poet", poets.poet_name(result, rules)))
+        pads[i] = dict(items)
 
 
 def dump(book: dict) -> str:
