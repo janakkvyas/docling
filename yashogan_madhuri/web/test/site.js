@@ -728,8 +728,9 @@ async function siteTests(c) {
             await page.evaluate(() => window.onAndroidBack());
             await openSettings(page);
             await page.waitForTimeout(240);
-            faults.push(...(await layoutFaults(page, lab + 'settings sheet')));
-            await page.evaluate(() => window.onAndroidBack());
+            faults.push(...(await layoutFaults(page, lab + 'settings page')));
+            await closeSheet(page);
+            await page.waitForSelector('.hero');
             screens += 2;
             // the search field: 16 px or more, and focusing it does not zoom the page
             await page.click('.tab[data-v="search"]');

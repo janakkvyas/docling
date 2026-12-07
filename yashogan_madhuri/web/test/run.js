@@ -958,7 +958,7 @@ async function lastPass(browser, mode, base, origin) {
   {
     // the redesign's sizes (css/app.css; DESIGN.md "Redesign" 3): larger than before at the default step
     const probes = [['#/sections', '.list .row .fl', 19], ['#/sections', '.bar .ttl', 20], ['#/sections', '.row .mt', 15.5], ['#/', '.tile b', 20],
-      ['#/', '#goto', 26], ['#/', '.hero h1', 28], ['#/first', '.letters a', 19], ['#/search?q=radha', '.bar .sf input', 20]];
+      ['#/', '#goto', 26], ['#/', '.goto h2', 19], ['#/first', '.letters a', 19], ['#/search?q=radha', '.bar .sf input', 20]];
     const atDefault = [];
     const atMax = [];
     for (const [size, list] of [[2, atDefault], [SIZE_MAX, atMax]]) {
@@ -2482,7 +2482,7 @@ async function redesign(browserType, label, base, origin, opts) {
         if (!nav) return null;
         const r = nav.getBoundingClientRect();
         return { words: [...nav.querySelectorAll('.tab span')].map((s) => s.textContent), current: [...nav.querySelectorAll('.tab[aria-current="page"]')].map((a) => a.getAttribute('data-v')),
-          bottom: Math.round(r.bottom), vh: window.innerHeight, fixed: getComputedStyle(nav).position, cut: [...nav.querySelectorAll('.tab span')].some((s) => s.scrollWidth > s.clientWidth + 1),
+          bottom: Math.round(r.bottom), vh: window.innerHeight, fixed: getComputedStyle(nav).position, cut: [...nav.querySelectorAll('.tab span')].some((s) => s.scrollWidth > s.clientWidth + 1 || s.scrollHeight > s.clientHeight + 1),
           icons: nav.querySelectorAll('.tab svg').length };
       });
       if (!bar || JSON.stringify(bar.words) !== JSON.stringify(want) || bar.current.join() !== tab || bar.bottom !== bar.vh || bar.fixed !== 'fixed' || bar.cut || bar.icons !== 4) {
@@ -2520,7 +2520,7 @@ async function redesign(browserType, label, base, origin, opts) {
   await page.click('[data-act="goto"]');
   await page.waitForFunction((u) => location.hash === '#/pad/' + encodeURIComponent(u), uids[mid]);
   check(tag + 'Gujarati digits and the Open button open the same pada', true);
-  await page.evaluate(() => window.onAndroidBack());
+  await hashTo(page, '#/');
   await page.waitForSelector('#goto');
   await page.fill('#goto', '9999');
   await page.click('[data-act="goto"]');
@@ -2806,6 +2806,7 @@ function es2017() {
       for (const g of only) {
         if (groups[g]) await groups[g](browser, 'http', httpBase, origin);
         else if (g === 'robustness') await robustness(browser, httpBase, origin, true);
+        else if (g === 'redesign-file') await redesign(browser, 'chromium file', fileBase, null, {});
         else if ({ english, welcome, guide, messages, redesign }[g]) await { english, welcome, guide, messages, redesign }[g](browser, 'chromium', httpBase, origin, {});
       }
       throw new Error('flows only');

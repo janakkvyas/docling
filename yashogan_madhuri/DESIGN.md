@@ -438,6 +438,18 @@ it redirects to a sign-in and could not be read). Nobody gives a number, so the 
 measurements already chose (line height 1.78 for verse, a hanging indent, a daṇḍa never separated from its word) and
 makes the text larger.
 
+### The app before, measured against the brief
+
+Screenshots of every screen at 390×844, 360×740 and 320×640 (`dist/redesign-preview/before/`, not committed) showed:
+no bottom bar (Search, Favourites and Settings each reached differently: a field on Home, a tile, an "Aa" icon);
+icon-only buttons in every top bar (Back arrow, Aa, ♡, share, ⓘ) whose meaning an elderly reader has to guess;
+settings in a sheet behind "Aa"; text of 16–17 px for lists and 21 px for the padas by default; secondary lines in a
+light gold (#b0842c on the cream cards, 3.3:1, under AA) and the other small lines in a grey-brown of 4.3:1; a deep maroon gradient header on
+Home; no way to type a pada number except into search; search rows titled by the *matched* line, not the pada's
+first line, so the same kirtan looked different from one search to the next and the eye could not tell which pada a
+row was; the matched line, rāga and page in one block with no grouping, no recent searches, and a no-results state
+of one sentence; favourites a tile among four; touch targets of 44 px.
+
 ### What follows for this app
 
 1. **A bottom bar on every main screen**: Home, Search, Favourites, Settings, each an icon *and* a word in the reading
