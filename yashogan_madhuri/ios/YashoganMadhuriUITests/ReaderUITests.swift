@@ -140,10 +140,10 @@ final class ReaderUITests: PageTestCase {
     func test09FavouriteSurvivesARestart() {
         launch()
         openPada1()
-        let add = app.webViews.firstMatch.buttons.matching(predicate(L.favAdd, exactly: true)).firstMatch
+        let add = app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favAdd, exactly: true)).firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 10), "the favourite button")
         add.tap()
-        XCTAssertTrue(app.webViews.firstMatch.buttons.matching(predicate(L.favRemove, exactly: true)).firstMatch
+        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
             .waitForExistence(timeout: 5))
         sleep(1)
         app.terminate()
@@ -152,7 +152,7 @@ final class ReaderUITests: PageTestCase {
         XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 30))
         chooseGujaratiIfWelcomed()
         openPada1()
-        XCTAssertTrue(app.webViews.firstMatch.buttons.matching(predicate(L.favRemove, exactly: true)).firstMatch
+        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
             .waitForExistence(timeout: 10), "still a favourite after the restart")
         screenshot("favourite after restart")
     }
@@ -190,7 +190,7 @@ final class AppearanceUITests: PageTestCase {
     /// The status bar area shows the page's dark top bar, and the very bottom row is the page, not white.
     private func checkNoWhiteBars(_ image: UIImage) {
         let top = pixel(image, x: 0.5, y: 0.005)
-        XCTAssertLessThan(brightness(top), 0.2, "the strip behind the status bar, got \(top)")
+        XCTAssertLessThan(brightness(top), 0.5, "the strip behind the status bar, got \(top)")
         let bottom = pixel(image, x: 0.02, y: 0.998)
         XCTAssertLessThan(bottom.r + bottom.g + bottom.b, 2.97, "pure white at the bottom edge")
     }

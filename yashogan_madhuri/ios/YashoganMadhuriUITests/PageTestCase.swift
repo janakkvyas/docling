@@ -117,11 +117,16 @@ class PageTestCase: XCTestCase {
 
     /// Searches for pada 1 by its first words typed in Roman letters and opens it from the results.
     func openPada1() {
-        element(.button, containing: L.searchPlaceholder).tap()
         let field = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
             XCUIElement.ElementType.textField.rawValue)).firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "the search field")
+        // the first tap right after launch can come before the page listens: tap again if nothing happened
+        for _ in 0..<3 {
+            let open = element(.button, containing: L.searchPlaceholder)
+            if open.exists && open.isHittable { open.tap() }
+            if field.waitForExistence(timeout: 5) { break }
+        }
+        XCTAssertTrue(field.exists, "the search field")
         field.tap()
         dismissKeyboardTip()
         field.typeText("bhor bhayo")
@@ -156,13 +161,17 @@ class PageTestCase: XCTestCase {
         app.descendants(matching: .any).matching(predicate(PageTestCase.shareSheetLabels, exactly: true)).firstMatch
     }
 
+    /// Closes the system share sheet: its Close button if it has one, else a tap above the sheet, else a swipe.
     func closeSystemShareSheet() {
         let close = app.buttons.matching(predicate(["Close", "Cancel"], exactly: true)).firstMatch
         if close.exists && close.isHittable {
             close.tap()
         } else {
-            app.swipeDown(velocity: .fast)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap()
         }
+        let end = Date().addingTimeInterval(4)
+        while Date() < end && systemShareSheet().exists { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
+        if systemShareSheet().exists { app.swipeDown(velocity: .fast) }
         waitUntil(10, "the share sheet closes") { !systemShareSheet().exists }
     }
 

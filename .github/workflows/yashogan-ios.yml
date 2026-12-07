@@ -48,8 +48,10 @@ jobs:
           echo "IPAD=$IPAD" >> "$GITHUB_ENV"
           for d in "$IPHONE" "$IPAD"; do
             xcrun simctl boot "$d" || true
+            xcrun simctl bootstatus "$d" -b > /dev/null
             # no one-time "slide to type" introduction over the page in the UI tests
             xcrun simctl spawn "$d" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+            [ "$d" = "$IPAD" ] && xcrun simctl shutdown "$d" || true
           done
 
       - name: Build app and tests for the simulator (no signing)
@@ -78,6 +80,8 @@ jobs:
       - name: UI test on iPad (share popover)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          xcrun simctl shutdown "$IPHONE" || true
+          xcrun simctl boot "$IPAD" || true
           xcrun simctl bootstatus "$IPAD" -b > /dev/null
           run() {
             rm -rf out/ipad.xcresult
@@ -86,7 +90,7 @@ jobs:
               -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
           }
           # a test runner that hangs before it connects is a simulator start-up failure: try once more
-          run || { grep -q "hung before establishing connection" out/logs/test-ipad.log && echo "retrying" && run; }
+          run || { grep -qE "hung before establishing connection|never finished bootstrapping" out/logs/test-ipad.log && echo "retrying" && run; }
 
       - name: Test summaries and screenshots
         if: always()
