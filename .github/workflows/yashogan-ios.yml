@@ -15,6 +15,13 @@ on:
       - "!yashogan_madhuri/ios/YashoganMadhuriUITests/SafariUITests.swift"
       - "!yashogan_madhuri/ios/ci/safari.sh"
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Runner label (macos-latest is arm64; when GitHub has no arm64 Mac free, try macos-15-intel)"
+        default: macos-latest
+      runtime:
+        description: "iOS simulator runtime to use (the runner image must have it)"
+        default: "26.5"
 
 permissions:
   contents: read
@@ -25,7 +32,7 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
     timeout-minutes: 75
     defaults:
       run:
@@ -33,7 +40,7 @@ jobs:
     env:
       PROJECT: YashoganMadhuri.xcodeproj
       SCHEME: YashoganMadhuri
-      RUNTIME: "26.5"
+      RUNTIME: ${{ inputs.runtime || '26.5' }}
     steps:
       - uses: actions/checkout@v4
 
