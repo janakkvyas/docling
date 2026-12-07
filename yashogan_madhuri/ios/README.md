@@ -10,7 +10,7 @@ and a status bar that suits the page. The app uses no network at all.
 | Name under the icon | **Yashogan** (યશોગાન on a phone set to Gujarati, यशोगान on one set to Hindi) |
 | Bundle id | `in.pushti.yashoganmadhuri` |
 | Version | 1.0.0 (build 1) |
-| Runs on | iPhone and iPad, iOS 15.0 or newer, all orientations (iPhones with Face ID do not turn upside down) |
+| Runs on | iPhone and iPad, iOS 15.0 or newer. iPhones turn sideways but not upside down; iPads turn every way |
 | Made with | Swift and UIKit, one `WKWebView`; no third-party code |
 | Permissions | only "add to Photos", asked the first time a picture is saved |
 
@@ -115,43 +115,62 @@ type is added to `SiteFiles.mimeTypes`. **Rebuild the app after every change to 
 ## How it is built and tested
 
 There is no Mac here: the app is built and tested on GitHub's Macs by `.github/workflows/yashogan-ios.yml` (at the
-top of the repository). It runs when `ios/` or the workflow changes, or by hand from *Actions* › *yashogan-ios* ›
-*Run workflow*. One run takes about 45 minutes:
+top of the repository). It runs when `ios/`, `web/` (the app bundles it) or the workflow changes, or by hand from
+*Actions* › *yashogan-ios* › *Run workflow*. One run takes 10 to 20 minutes, plus any wait for a free Mac:
 
 1. builds the app and the tests for the simulator, without signing, and lists what went into the app;
 2. runs the unit tests and the UI tests on an iPhone 17 simulator with iOS 26.5;
 3. runs one UI test again with Photos access refused (`simctl privacy revoke`);
-4. runs the iPad UI test on an iPad (A16) simulator;
+4. runs the iPad UI tests on an iPad (A16) simulator;
 5. builds an unsigned Release archive for a real iPhone, to prove the device build compiles.
 
 Downloads of each run (*Artifacts*): **ios-screenshots** (every UI test's screenshots), **ios-test-results** (test
 summaries and full logs), **ios-device-archive** (the unsigned archive; it cannot be installed as it is). From a
-computer without Xcode, `python3 tools/ci.py wait | log | artifacts | runs` follows the runs.
+computer without Xcode, `python3 ../tools/ci.py wait | log | artifacts | runs` (from this folder) follows the runs;
+add `--workflow yashogan-safari` for the Safari workflow below.
 
 **Unit tests** check: addresses to files (`..`, encoded dots and slashes, backslashes, NUL, double slashes, other
 hosts, ports and schemes, symbolic links out of the folder are all refused); the copy of `web/` in the app; every
 bridge method with missing, wrong and over-long arguments, the injected script run in JavaScriptCore, and results
 with awkward text; pictures in every accepted form and refusals of anything that is not PNG, JPEG or WebP; safe
-file names; that the network block list compiles; where the iPad popover points after the screen turns; and that
-the colours around the page match `css/app.css`.
+file names; that the network block list compiles; where the iPad popover points, also when the tapped button has
+gone and after the screen turns; that reloads stop after the page's process has ended three times in 30 seconds;
+the message for refused Photos access; the icon in the text share sheet's header; and that the colours around
+the page match `css/app.css`.
 
-**UI tests** start the real app with its data cleared. If the reader shows its first-launch language sheet, they
-choose ગુજરાતી.
+**UI tests** start the real app with its data cleared. A fresh start must show the reader's welcome sheet with its
+four choices; one tap on a choice must close it and switch the page to that rendering (most tests choose
+ગુજરાતી). Every step leaves a screenshot.
 
 | Test | What it shows |
 |---|---|
-| home | the book's title; no button under the status bar |
+| home | the book's title; no button under the status bar (its real extent, Dynamic Island included) |
 | search | `bhor bhayo` typed in Roman letters finds pada 1, which opens |
 | share as text | the iPhone share sheet appears; closing it shows no error |
 | share picture | the share sheet offers *Save Image* for the card |
 | save picture | the Photos alert is answered *Allow*; the page says "saved" |
-| Photos refused | with access refused, the page says there is no permission, and sharing still works |
+| Photos refused | with access refused, the page's own sentence "Photos access is off. Turn it on in Settings › Yashogan › Photos …" (in the reader's language) stays on screen, does not cover the card's buttons, and sharing still works |
 | copy | the page says "copied" and the pasteboard holds text |
 | edge swipe | from pada 2 (reached with *next*) a swipe from the left edge goes back to the results, not to pada 1; then home; on the home screen it does nothing |
 | rotation | landscape and back: the pada stays, the top bar works, the page fills the screen |
-| favourite | a favourite is still there after the app is closed and opened again |
-| dark / light | started in dark and light appearance: the page follows; no white strip at the top or bottom |
-| iPad | the share sheet is a popover by the tapped button, for text and for the picture, and stays on screen when the iPad turns |
+| favourite | a favourite is still there after the app is closed and opened again, with no welcome sheet the second time |
+| dark / light | started in dark and light appearance: the page's paper colour at the left and bottom edges, the dark bar under the status bar |
+| English reader | the welcome sheet with English highlighted (the simulator is in English); one tap on English; the title *Śrī Vallabha Yaśogāna Mādhurī*; pada 1 in IAST; the reading guide from its card on the home screen; Hinglish in the settings gives *Shri Vallabh Yashogaan Maadhuri* |
+| walk-through | on the iPhone upright and the iPad in landscape: the settings sheet; pada 1 in हिन्दी, Hinglish and English (IAST); sepia and night on the pada; the guide; About; Sections; Ragas; First lines; Favourites with one pada; a search that finds nothing |
+| iPad | the share sheet is a popover: for text it hangs from the top bar's Share button, for the picture from the card's Share button, and it stays by that button when the iPad turns |
+
+### The web site in the simulator's Safari
+
+`.github/workflows/yashogan-safari.yml` drives the real Safari of an iPhone 17 simulator on the published site,
+https://yashogan-madhuri.pages.dev, with XCUITest (`YashoganMadhuriUITests/SafariUITests.swift`, through
+`ci/safari.sh`). It runs when those files change, or by hand. Each step is one test in its own `xcodebuild` call,
+so a failed step still leaves the others' screenshots; a step that cannot find an element attaches the element
+tree. The steps: (a) the first visit's welcome sheet, English, the title in the bundled serif font, Gujarati in
+Noto Serif Gujarati; (b) search in Roman letters, pada 1, the guide; About's offline state; (c) share as text and
+the picture card through Safari's share sheet; (d) the page's own install steps, then Safari's menu, share sheet
+and *Add to Home Screen* dialog; (e) adding the icon, opening it, the welcome sheet again (its own storage) and
+About's offline state there; (f) dark appearance. Downloads: **safari-screenshots** (screenshots, element trees
+and notes), **safari-test-results**.
 
 ## What was verified, and what was not
 
@@ -182,19 +201,24 @@ the end is for that.
   only from the main frame of `yashogan://localhost`; text is limited to 100,000 characters and a picture to 40
   million characters of base64, which must decode to a PNG, JPEG or WebP. Results go to
   `window.onAndroidResult(action, ok, message)` as JSON-quoted strings: `"share sheet opened"`, `"copied"`,
-  `"saved"`, or the reason. A cancelled share sends nothing.
+  `"saved"`, or the reason; refused Photos access is `"photos-denied|<the app's name as Settings lists it>"`, which
+  the page shows as its own translated sentence. A cancelled share sends nothing.
 - **Pictures.** Shared as a PNG file named as the page asks (`yashogan-pada-12.png`) in the app's private temporary
   folder, one folder per share, deleted when the sheet closes and at every start. The caption goes only to apps
   that send messages (and as Mail's subject), not to Save Image, Copy, Print, AirDrop or Files. Saving uses
   add-only Photos access; the request text is in English, Gujarati and Hindi.
-- **iPad.** The share sheet is a popover at the tapped point; after a rotation or a window resize it follows the
-  button (`PopoverAnchor`). One window only.
+- **iPad.** The share sheet is a popover by the button that opened it, when that button is still on screen (the
+  picture card's Share). *As text* and *Copy* are buttons of the page's own share sheet, which closes before the
+  share starts: the popover then hangs from the top bar's Share button. After a rotation or a window resize it is
+  pointed at that button again (`PopoverAnchor` until the page has been laid out). One window only.
 - **Look.** The web view fills the screen; the page keeps clear of the notch, the Dynamic Island and the home
   indicator itself. The status bar text is light, because the page's top bar is dark in all three themes. The
   launch screen is the maroon of the page's splash (dark in dark mode). Behind the page is the theme's paper
   colour, and the page does not rubber-band (the page asks for this; iOS 15 needs the app to do it).
 - **Life cycle.** Keep-screen-on is dropped in the background and restored on return. If iOS ends the page's
-  process, the page is reloaded, also when that happened in the background.
+  process, the page is reloaded, also when that happened in the background (checked on return, unless a reload is
+  already under way). If the process ends three times within 30 seconds (`ReloadGuard`), the app stops reloading
+  and shows a plain screen, "The page stopped. Tap here to open it again." (in English, Gujarati or Hindi).
 - **Privacy.** `PrivacyInfo.xcprivacy` declares no tracking, no collected data and no required-reason APIs: the
   app's own code uses none (no `UserDefaults`, no file dates). If code that uses one is added, declare it there.
   `ITSAppUsesNonExemptEncryption` is false.

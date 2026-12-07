@@ -40,7 +40,17 @@ final class EnglishReaderUITests: PageTestCase {
         let values = buttons.map { String(describing: $0.value ?? "") }
         print("YM: welcome choices \(L.welcomeChoices) values \(values)")
         let highlighted = zip(L.welcomeChoices, values).filter { ["1", "true", "on"].contains($0.1.lowercased()) }.map { $0.0 }
-        XCTAssertEqual(highlighted, ["English"], "the highlighted choice (values \(values))")
+        // the highlighted choice also carries the tag "Your device's language", inside its button
+        let tag = exactText("device’s language")
+        print("YM: device tag exists \(tag.exists) frame \(tag.exists ? tag.frame : .zero); English \(buttons[0].frame)")
+        if values.allSatisfy({ $0.isEmpty }) {
+            XCTAssertTrue(tag.exists, "the welcome sheet marks the device's choice (no switch values exposed)")
+        } else {
+            XCTAssertEqual(highlighted, ["English"], "the highlighted choice (values \(values))")
+        }
+        if tag.exists {
+            XCTAssertTrue(buttons[0].frame.insetBy(dx: -2, dy: -2).contains(tag.frame), "the device's tag is on English")
+        }
 
         // 2. one tap on English closes the sheet; the home screen's title is in IAST
         buttons[0].tap()
