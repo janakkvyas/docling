@@ -61,6 +61,48 @@ def section(text: str, title: str) -> list[str]:
     return items
 
 
+def adjudication() -> dict[str, int]:
+    """Verdicts of the adjudication logs (corpus/notes/adjudication), counted by kind."""
+    tally = {"pages": 0, "differences": 0, "final": 0, "second": 0, "other": 0, "open": 0,
+             "hints": 0, "hints_corrected": 0, "marks": 0, "marks_removed": 0, "marks_kept": 0}
+    for log in sorted(CORPUS.glob("notes/adjudication/p-*.md")):
+        tally["pages"] += 1
+        for line in log.read_text(encoding="utf-8").splitlines():
+            if not line.startswith("|") or re.match(r"\|\s*(#|-)", line):
+                continue
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) < 6:
+                continue
+            kind, verdict = cells[1].upper(), cells[5].lower()
+            if kind.startswith("HINT"):
+                tally["hints"] += 1
+                tally["hints_corrected"] += "corrected" in verdict
+            elif kind.startswith("UNCERTAIN"):
+                tally["marks"] += 1
+                tally["marks_removed"] += "removed" in verdict
+                tally["marks_kept"] += "kept" in verdict or "open" in verdict
+            else:
+                tally["differences"] += 1
+                for name in ("second", "other", "open", "final"):
+                    if verdict.startswith(name):
+                        tally[name] += 1
+                        break
+    return tally
+
+
+def second_reading() -> tuple[int, int, int]:
+    """(pages compared, words, word-level differences) between the settled text and the second reading."""
+    pages = words_total = differing = 0
+    for final in sorted(CORPUS.glob("final/p-*.txt")):
+        other = CORPUS / "r3" / final.name
+        if other.exists() and int(final.stem[2:]) > 3:
+            count, changed = word_changes(final, other)
+            pages += 1
+            words_total += count
+            differing += changed
+    return pages, words_total, differing
+
+
 def main() -> int:
     pages = sorted(CORPUS.glob("final/p-*.txt"))
     total_words = changed_words = 0
@@ -105,10 +147,25 @@ def main() -> int:
                f"book (kept as printed): **{len(misprints)}**.")
     if missing_notes:
         out.append(f"- Pages without a verifier log: {', '.join(missing_notes)}.")
-    for extra in ("index_check_summary.txt", "audit_summary.txt"):
-        path = CORPUS / extra
-        if path.exists():
-            out.append(f"- {path.read_text(encoding='utf-8').strip()}")
+    tally = adjudication()
+    if tally["pages"]:
+        out.append(f"- Adjudication logs: **{tally['pages']}** pages. Differences between the two independent readings "
+                   f"settled on the page image: **{tally['differences']}** — the settled text was right in "
+                   f"{tally['final']}, the second reading in {tally['second']}, neither in {tally['other']}, and "
+                   f"{tally['open']} could not be decided. (The second reading was made after the settled text and "
+                   "independently of it; the count of differences is taken from these logs, since the settled text "
+                   "has since been corrected.)")
+        wrong = tally["second"] + tally["other"]
+        out.append(f"- Words of the settled text that this second reading showed to be wrong, and that were "
+                   f"corrected: **{wrong}** ({100 * wrong / max(1, total_words):.3f} % of all words).")
+        out.append(f"- Places where the printed index and the body give a first line differently, each checked on "
+                   f"both pages: **{tally['hints']}** checks, **{tally['hints_corrected']}** corrections; the rest "
+                   "are differences in the print itself.")
+        out.append(f"- Uncertainty marks reviewed: **{tally['marks']}** ({tally['marks_removed']} removed as not in "
+                   f"real doubt, {tally['marks_kept']} kept).")
+    index_report = CORPUS / "index_check.txt"
+    if index_report.exists():
+        out.append(f"- Index cross-check: {index_report.read_text(encoding='utf-8').strip().splitlines()[-1]}.")
     out += ["", "## Readings still uncertain", ""]
     out += [f"- {item}" for item in uncertain] or ["None."]
     out += ["", "## Suspected misprints in the printed book (printed form kept)", ""]
