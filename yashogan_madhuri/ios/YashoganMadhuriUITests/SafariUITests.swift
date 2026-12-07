@@ -41,6 +41,11 @@ final class SafariUITests: XCTestCase {
     static let searchPlaceholder = ["Search padas", "પદ શોધો", "पद खोजें"]
     /// The four choices of the welcome sheet in the order an English device shows them, by their aria-labels.
     static let welcomeChoices = ["English", "Hinglish", "ગુજરાતી", "हिन्दी"]
+    static let updateNotice = "A new version of the book is ready"
+    /// The name the site gives Safari for the Home Screen in each reading language (web/js/boot.js, YMSiteName):
+    /// English and Hinglish readers get "Yashogan", Gujarati and Hindi readers the name in their script.
+    static let homeScreenNameEnglish = "Yashogan"
+    static let homeScreenNameGujarati = "યશોગાન માધુરી"
 
     override func setUpWithError() throws {
         guard ProcessInfo.processInfo.environment["YM_SAFARI"] == "1" else {
@@ -85,9 +90,25 @@ final class SafariUITests: XCTestCase {
         sleep(2) // the bundled Latin font is swapped in when it has loaded
         screenshot("home in English (IAST title, bundled serif)")
         tree("home in English", of: safari)
-        // run 47797454556 showed the update message on the first visit; recorded for the web side
-        note("update message on the first visit",
-             "\(pageText("A new version of the book is ready").exists ? "shown" : "not shown")")
+        // Run 47797454556 showed "A new version of the book is ready" on the first visit. Since site version
+        // 08099aadc94e a waiting worker of the same version takes over quietly, so on a first visit the notice must
+        // never show. The worker installs in the background after the page has loaded: look for the notice for 10 s.
+        let notice = pageText(Self.updateNotice)
+        var seenAfter: TimeInterval?
+        let start = Date()
+        while Date().timeIntervalSince(start) < 10 {
+            if notice.exists { seenAfter = Date().timeIntervalSince(start); break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        if let seen = seenAfter {
+            screenshot("update notice on the first visit")
+            tree("update notice on the first visit", of: safari)
+            note("update notice on the first visit", String(format: "shown, %.1f s after the home screen", seen))
+        } else {
+            note("update notice on the first visit", "not shown in 10 s after the home screen")
+        }
+        XCTAssertNil(seenAfter, "the update notice on a first visit")
+        screenshot("home in English, 10 s later")
     }
 
     /// Gujarati from the reading settings: the title and pada 1 in the bundled Noto Serif Gujarati; then English again.
@@ -224,14 +245,34 @@ final class SafariUITests: XCTestCase {
         close.tap()
         sleep(1)
 
-        // Safari's own interface: the toolbar, its menu, the share sheet, the Add to Home Screen dialog
+        // Safari's own interface: the toolbar, its menu, the share sheet, the Add to Home Screen dialog. The name
+        // Safari offers follows the reading language (English here), then Gujarati after a change in the settings.
         XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog")
-        recordDialog()
+        let english = recordDialog("English")
+        cancelDialog()
+        chooseScript("ગુજરાતી")
+        XCTAssertTrue(pageText(Self.titleGujarati).waitForExistence(timeout: 10), "the title in Gujarati")
+        sleep(1)
+        screenshot("home in Gujarati, before the dialog")
+        XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog, Gujarati chosen")
+        let gujarati = recordDialog("Gujarati")
+        cancelDialog()
+        chooseScript("English")
+        XCTAssertTrue(pageText(Self.titleEnglish).waitForExistence(timeout: 10), "the title in English again")
+        note("Home Screen names offered", "English: '\(english)'\nGujarati: '\(gujarati)'")
+        XCTAssertEqual(english, Self.homeScreenNameEnglish, "the name Safari offers with English chosen")
+        XCTAssertEqual(gujarati, Self.homeScreenNameGujarati, "the name Safari offers with Gujarati chosen")
+    }
+
+    func cancelDialog() {
         let cancel = outsidePage(["Cancel"], type: .button).first
         XCTAssertNotNil(cancel, "the dialog's Cancel button")
         cancel?.tap()
         sleep(1)
         screenshot("after Cancel")
+        XCTAssertFalse(safari.navigationBars["Add to Home Screen"].exists, "the dialog closed after Cancel")
+        // Safari's share sheet is still open under the dialog (run 47804325553): close it too
+        if shareSheetShows(within: 2) { closeShareSheet() }
     }
 
     // MARK: e. Add to Home Screen, and the Home Screen app
@@ -240,7 +281,10 @@ final class SafariUITests: XCTestCase {
         bringSafariForward()
         englishHome()
         XCTAssertTrue(openAddToHomeScreenDialog(), "Safari's Add to Home Screen dialog")
-        let name = recordDialog()
+        let name = recordDialog("English")
+        // with English chosen the site names itself "Yashogan" (web/js/boot.js); the icon is then looked for by
+        // that name only
+        XCTAssertEqual(name, Self.homeScreenNameEnglish, "the name Safari offers with English chosen")
         let add = outsidePage(["Add"], type: .button).first
         XCTAssertNotNil(add, "the dialog's Add button")
         add?.tap()
@@ -250,17 +294,17 @@ final class SafariUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(2)
         current = springboard
-        let icon = springboard.icons.matching(name.isEmpty ? label(["gāna", "gaan", "યશોગાન"]) : label([name], exactly: true))
-            .firstMatch
-        if !icon.waitForExistence(timeout: 5) {
-            // a new icon goes to the first free place, possibly on a later page (not as far as the App Library)
-            note("Home Screen icons", springboard.icons.allElementsBoundByIndex.map { $0.label }.joined(separator: "\n"))
-            for _ in 0..<2 where !icon.exists { springboard.swipeLeft(); sleep(1) }
-        }
-        XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(name)' on the Home Screen")
-        for _ in 0..<2 where !icon.isHittable { springboard.swipeLeft(); sleep(1) }
+        let icon = springboard.icons.matching(label([Self.homeScreenNameEnglish], exactly: true)).firstMatch
+        note("Home Screen icons", springboard.icons.allElementsBoundByIndex.map { $0.label }.joined(separator: "\n"))
+        XCTAssertTrue(icon.waitForExistence(timeout: 10), "the icon '\(Self.homeScreenNameEnglish)' on the Home Screen")
+        // A new icon goes to the first free place, which may be a later Home Screen page (run 47804325553 had to
+        // swipe once); not as far as the App Library.
+        var swipes = 0
+        while !icon.isHittable && swipes < 3 { springboard.swipeLeft(); sleep(1); swipes += 1 }
         screenshot("Home Screen with the icon")
-        note("Home Screen icon", "label '\(icon.label)', hittable \(icon.isHittable)")
+        note("Home Screen icon", "label '\(icon.label)', hittable \(icon.isHittable), on Home Screen page \(swipes + 1) " +
+             "(\(swipes) swipe(s) left from the page shown after Home)")
+        XCTAssertEqual(icon.label, Self.homeScreenNameEnglish, "the icon's label")
         icon.tap()
         sleep(6)
         screenshot("the Home Screen app opened")
@@ -396,19 +440,26 @@ final class SafariUITests: XCTestCase {
 
     /// The name Safari offers and the switches of the dialog; returns the name.
     @discardableResult
-    func recordDialog() -> String {
-        // Safari's own address field (identifier TabBarItemTitle, label "Address") stays in the tree under the
-        // dialog; the dialog's name field has no label (run 47797454556)
-        let fields = safari.textFields.allElementsBoundByIndex.filter {
-            $0.exists && !isInPage($0) && $0.identifier != "TabBarItemTitle" && $0.label != "Address"
-        }
+    func recordDialog(_ when: String) -> String {
+        // The dialog is a table with the name field (no label, the name as its value, keyboard focus), the address
+        // and the "Open as Web App" switch. Safari's own address field (identifier TabBarItemTitle, label "Address")
+        // stays in the tree under the dialog. Runs 47801743336 and 47804325553 filtered every field out with an
+        // isInPage check, so the name is now read from the dialog's own table.
+        let table = safari.tables.containing(NSPredicate(format: "elementType == %d AND label ==[c] %@",
+                                                         XCUIElement.ElementType.switch.rawValue, "Open as Web App")).firstMatch
+        let dialogField = table.exists ? table.textFields.firstMatch : nil
+        let all = safari.textFields.allElementsBoundByIndex.filter { $0.exists }
+        let others = all.filter { $0.identifier != "TabBarItemTitle" && $0.label != "Address" }
+        let field = (dialogField?.exists ?? false) ? dialogField : others.first
+        let name = (field?.value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let switches = safari.switches.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
-        let name = fields.compactMap { $0.value as? String }.first { !$0.isEmpty } ?? ""
-        let text = "name fields: " + fields.map { "'\($0.label)' value '\(String(describing: $0.value))'" }.joined(separator: "; ") +
+        let text = "name offered: '\(name)' (from \(dialogField?.exists ?? false ? "the dialog's table" : "the first other text field"))" +
+            "\nall text fields: " + all.map { "id '\($0.identifier)' label '\($0.label)' value '\(String(describing: $0.value))' \($0.frame)" }
+            .joined(separator: "; ") +
             "\nswitches: " + switches.map { "'\($0.label)' value '\(String(describing: $0.value))'" }.joined(separator: "; ") +
             "\nother texts: " + safari.staticTexts.allElementsBoundByIndex.filter { $0.exists && !isInPage($0) }
             .map { $0.label }.joined(separator: " | ")
-        note("Add to Home Screen dialog", text)
+        note("Add to Home Screen dialog, \(when)", text)
         return name
     }
 

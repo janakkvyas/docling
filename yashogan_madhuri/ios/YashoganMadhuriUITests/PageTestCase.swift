@@ -85,6 +85,10 @@ class PageTestCase: XCTestCase {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
         let choices = L.welcomeChoices.map { welcomeChoice($0) }
         waitUntil(30, "the welcome sheet with its four choices") { choices.allSatisfy { $0.exists } }
+        // The sheet is in the element tree before the page has painted it: the iPad's first screenshot showed only
+        // the paper colour and the loading spinner (run 47811561053). Wait until it can be tapped, and a moment more.
+        waitUntil(10, "the welcome sheet on screen") { choices.allSatisfy { $0.isHittable } && text(L.welcomeTitle).exists }
+        sleep(2)
         screenshot("welcome")
         let button = welcomeChoice(choice)
         button.tap()
