@@ -5,7 +5,7 @@ A verified digital text of *Śrī Vallabha Yaśogāna Mādhurī* (third edition,
 searchable PDF books in Gujarati, Hindi (Devanagari), Hinglish (plain Roman) and English letters (IAST); an
 offline Android app; the same app for iPhone and iPad, as a web app that is added to the Home Screen and then
 works offline (https://yashogan-madhuri.pages.dev; its privacy statement, for an App Store listing:
-https://yashogan-madhuri.pages.dev/privacy.html) and as a native Xcode project. The
+https://yashogan-madhuri.pages.dev/privacy) and as a native Xcode project. The
 book holds 724 padas in praise of Śrī Vallabhācārya, mostly Braj-bhāṣā printed in Gujarati script, in thirteen
 sections, each pada with its rāga where the print gives one.
 

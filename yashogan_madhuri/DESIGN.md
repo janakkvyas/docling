@@ -181,6 +181,16 @@ the address an App Store listing gives as its privacy policy. About's privacy pa
 the apps (and from a file) "does not use the internet"; on the web that the site only sends the book, has no
 accounts, advertising, trackers or cookies, and that favourites, recent padas and settings stay in the browser.
 
+A waiting service worker of the same version as the one in charge is not a new version: the page asks both for
+their version, lets a waiting one of the same version take over quietly (no notice, no reload), and announces only
+a different version or a worker that does not answer (web/README.md, "A waiting worker of the same version"; real
+Safari installs a byte-identical `sw.js` as a new worker when it came over a connection with another certificate
+chain). The name Safari offers for the Home Screen icon follows the reading language in force, on the site and in
+a browser on iOS only: યશોગાન માધુરી (Gujarati), यशोगान माधुरी (Hindi), Yashogan (Hinglish and English), through
+`apple-mobile-web-app-title`, `application-name` and the manifest link (`manifest.webmanifest`, and the site-only
+`manifest-hi.webmanifest` and `manifest-en.webmanifest` written by `build.js`: the same app, other names). Chrome and
+Android keep the Gujarati manifest. The published site answers `/privacy` and `/privacy.html` with the privacy page.
+
 After one complete load the site must work with the network off, in Chromium and in WebKit: every screen, search,
 both fonts, the share card. On iPhone it must be usable from the home screen (`display: standalone`), where there
 is no browser bar: every screen has its own way back, the top bar and the bottom sheets keep clear of the notch,

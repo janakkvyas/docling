@@ -15,7 +15,7 @@ index.html          shell: CSP, web app tags (manifest, apple-touch-icon, standa
 manifest.webmanifest  web app manifest (site only; not bundled into the APK)
 css/app.css         the whole look: three themes on custom properties, layout for Chrome/WebView 80+
 js/boot.js          in <head>: applies the theme (saved choice, else the phone's dark mode) and theme-color before
-                    the first paint
+                    the first paint; on the site in a browser on iOS, the Home Screen name (YMSiteName)
 js/env.js           where the page runs: app, file, browser; iPhone/iPad, Safari version, Home Screen, in-app
                     browser (DESIGN.md contract 4)                                           UMD, YMEnv
 js/lines.js         the lines of a pada in reading order (shared with build.js)        UMD, YMLines
@@ -73,9 +73,10 @@ Pages project at it). It holds every runtime file of `web/` (no `test/`, `*.md`,
 
 **How the site is served.** The published site (https://yashogan-madhuri.pages.dev) is put up by
 `tools/deploy_site.py` as a Pages deployment made of one worker that carries every file: it answers `/` and
-`/index.html` with the page (200, no redirect), every other file at its own name (`/privacy.html` 200), and any
-other path with `404 Not found` (text/plain; `/privacy` too), each with the headers of `_headers` (checked with
-curl, 2026-12-07). Cloudflare adds `Report-To` and `NEL` headers to every response (network error logging:
+`/index.html` with the page (200, no redirect), every other file at its own name (`/privacy.html` 200), a path
+without an extension with the page of that name when there is one (`/privacy` gives `privacy.html`, 200, as static
+hosting does), and any other path with `404 Not found` (text/plain), each with the headers of `_headers` (checked
+with curl, 2026-12-07; before that day's second deployment `/privacy` was 404). Cloudflare adds `Report-To` and `NEL` headers to every response (network error logging:
 `success_fraction` 0, so a browser that honours them reports only failed connections, to `a.nel.cloudflare.com`);
 it sets no cookie. Static Pages hosting (`npx wrangler pages deploy dist/site`) serves the same folder
 differently: `/index.html` is answered with a 308 redirect to `/`, `/privacy.html` with one to `/privacy`
@@ -98,12 +99,17 @@ service worker works with both; the tests (`test/site.js`) serve the site the st
   (such as the IP address) to deliver the page, and the apps' wording (`aboutPrivacy`); a link back to the book;
   noindex. Written by `build.js` (it is not a file of `web/`, so the apps do not carry it) and saved by the worker
   like every other file. The reader never links to it (an installed web app has no back button); it is the address
-  an App Store listing gives as its privacy policy: https://yashogan-madhuri.pages.dev/privacy.html (the deployment
-  of `tools/deploy_site.py` serves it at that name; `/privacy` is 404 there). Static Pages hosting redirects
+  an App Store listing gives as its privacy policy: https://yashogan-madhuri.pages.dev/privacy (or `/privacy.html`;
+  the deployment of `tools/deploy_site.py` answers both with the page). Static Pages hosting redirects
   `/privacy.html` to `/privacy`; the service worker stores what comes back and answers a page load of `/privacy`
   with the cached `privacy.html`, on either host. A reader who still has a worker from before privacy.html
   (91090b3f687b) gets the book's page at `/privacy.html` until the new version takes over (that worker answers
   every page load with the book).
+- `manifest-hi.webmanifest` and `manifest-en.webmanifest`: the web app manifest in Hindi and in English, written
+  by `build.js` from `manifest.webmanifest` (the Gujarati one, unchanged) with the same `id`, `start_url`, `scope`,
+  icons and colours; only the names, `description` and `lang` differ. Only Safari on an iPhone or iPad is pointed
+  at them (below, "The name under the Home Screen icon"). They are not files of `web/`, so the apps do not carry
+  them; the worker saves them like every other file.
 - `_headers` (Cloudflare Pages): the same Content-Security-Policy as the page's meta tag (read from it at build
   time) plus `frame-ancestors 'none'`, `nosniff`, `no-referrer`, `X-Frame-Options`, `Cross-Origin-Opener-Policy`,
   `Permissions-Policy`, `X-Robots-Tag: noindex, nofollow`, and `Cache-Control: no-cache` for everything (file
@@ -133,9 +139,55 @@ activates. Only the first version takes over the page that installed it (`client
 not, because in WebKit a claim while the page reloads left the new worker "activating" for good, and no later
 version could install. A page that began loading under a worker whose cache is gone is served from the newer cache.
 
-The name offered under the Home Screen icon (`apple-mobile-web-app-title`) follows the chosen letters
-(યશોગાન માધુરી, यशोगान माधुरी, Yashogaan maadhuri, yaśogāna mādhurī), so a reader of English letters can find the icon;
-the web app manifest keeps the Gujarati name.
+**A waiting worker of the same version** is not a new version, and the page no longer says so. It asks the
+waiting worker and the one in charge which version each is (`sw.js` answers a `{type: 'VERSION'}` message through
+a MessagePort). The same version: the waiting worker takes over at once and quietly (its cache is the one in use),
+with no notice and no reload, in this page and in any other open page of the site, so nothing is left waiting (in
+WebKit an update check while a worker waits stalls the registration, and later versions would not be found). A
+different version, or no answer within 1.2 s (the workers published before this, such as 2d5b151c9c93, do not
+know the question): a real update, with the notice, Reload and the switch when the page is put aside, as above.
+Only an announced update is switched to when the page is hidden or after 30 minutes. A worker of the version in
+use that installs finds its cache already there: it fetches only what is missing, and a failed install never
+deletes that cache (it did before: a byte-identical worker whose install was cut off would have deleted the copy in
+use).
+
+*What was seen.* Real Safari (iOS 26.5 simulator on GitHub's Macs, run 47797454556) showed "A new version of the
+book is ready" to a first-time visitor right after the welcome sheet was answered, 16 minutes after the last
+deployment, and again after later page loads of the same run, so a second worker really waited behind the active
+one. Two other runs of the same steps (47783363333, 47804325553) did not show it. *What is proved:* WebKit's
+`SWServerJobQueue::scriptFetchFinished` (Source/WebCore/workers/service/server/SWServerJobQueue.cpp, main branch
+read on 2026-12-07) treats a fetched `sw.js` as unchanged only when its bytes match **and** `doCertificatesMatch`
+holds; on Apple systems that compares the certificate chains of the two fetches (`certificatesMatch` in
+CertificateInfoCFNet.cpp, which also answers "different" when either side has no certificate information), on other
+systems it is always true. So on an iPhone or a Mac a byte-identical `sw.js` fetched over a connection that shows
+another certificate chain is installed as a new worker, which then waits. *What is likely, not proved:* that this
+is what happened in that run (Cloudflare can present different certificate chains, for example from another edge
+or after a rotation, and the run's logs do not show which chain each fetch got; Playwright's WebKit here runs on
+Linux, where the comparison is always true, so it cannot reproduce the certificate case: the tests imitate it with
+a `sw.js` of the same version and other bytes). Cloudflare serving the previous deployment to some requests is
+not excluded, but no deployment was made within 16 minutes of that visit; in that case the versions differ and the
+notice is right. A race in the page's own logic was looked for: the first worker's takeover does not announce an
+update, and one that waits behind it is now checked when that takeover happens.
+
+**The name under the Home Screen icon.** Safari's Add to Home Screen offers the name from
+`apple-mobile-web-app-title` (and may read `application-name` and the web app manifest). On the site, in Safari or
+another browser on an iPhone or iPad and not from the Home Screen, `js/boot.js` sets all three for the reading
+language in force before the page is drawn (the saved choice; on a first visit the device's language, as the
+welcome sheet decides it), and `app.js` sets them again at once when the reader chooses another language in the
+welcome sheet or in the settings:
+
+| reading language | name offered (`apple-mobile-web-app-title`, `application-name`) | manifest: `short_name` / `name` |
+|---|---|---|
+| ગુજરાતી | યશોગાન માધુરી | `manifest.webmanifest`: યશોગાન માધુરી / શ્રી વલ્લભ યશોગાન માધુરી |
+| हिन्दी | यशोगान माधुरी | `manifest-hi.webmanifest`: यशोगान माधुरी / श्री वल्लभ यशोगान माधुरी |
+| Hinglish, English | Yashogan | `manifest-en.webmanifest`: Yashogan / Vallabh Yashogan Madhuri |
+
+The native apps name themselves by the device language the same way (Android: Vallabh Yashogan Madhuri / શ્રી વલ્લભ
+યશોગાન માધુરી / श्री वल्लभ यशोगान माधुरी; iOS: Yashogan / યશોગાન / यशोगान). Everywhere else nothing changes: Chrome
+and Android browsers keep the Gujarati `manifest.webmanifest` and names (Chrome re-reads the manifest of an installed
+web app and could offer a change of name), and the Android app, the iOS app, a file and `web/` served for
+development carry the static Gujarati tags (the site's extra manifests exist only on the site). Whether real Safari
+takes a name changed after the page has loaded is checked by the iOS agent in the simulator, not here.
 
 **Installing.** Safari offers no install prompt, so the page explains it (DESIGN.md contract 4, research §1):
 
@@ -428,23 +480,37 @@ published worker, see "How the site is served"), and checks:
   the web and the apps' statements and the host, a link back, noindex, no address or placeholder, not in `web/`,
   not linked from the reader; `/privacy.html` redirected to `/privacy` as static hosting does), the headers (CSP equal to the meta
   tag, noindex, `sw.js` not cached, `_headers` limits);
+- the published worker of `tools/deploy_site.py` (made with `--bundle-only` and run in Node): `/` and `/index.html`
+  the book, `/privacy` and `/privacy.html` the privacy page, the manifests with the manifest type, `/nope`,
+  `/privacy/`, `/sw` and `/js` 404;
+- the three manifests (served as manifests, valid JSON, the same id, start_url, scope, icons and colours, saved by
+  the worker, none of them in `web/`); in WebKit with an iPhone: the Home Screen name and manifest link in the head
+  before the body is read, for an English, Gujarati, Hindi and French device on a first visit, while the welcome
+  sheet is open, after Hinglish is chosen in it, after Gujarati, Hindi and English in the settings, after a reload;
+  for a returning reader (an earlier version's reader Gujarati, saved Hindi, saved Hinglish); the three manifests
+  read without network; Chrome on Android and the Home Screen app keep the Gujarati names and manifest;
 - `js/env.js` on 21 fixed user agents of real browsers (Safari 17/26/27 on iPhone, iPad in both modes, a Mac,
   Chrome/Firefox/Edge on iOS, Instagram, Facebook and Google app, the three Home Screen tests, the bridge, a file,
   http on localhost and on a LAN address), in Node: Playwright's iPhone presets send user agents no iPhone sends;
 - a new deployment, simulated on a copy of the site that starts, like the version published before it
   (91090b3f687b), without `privacy.html` (one file changed, `privacy.html` added, the version in `sw.js` changed):
-  the update waits and the notice is offered, the next-pada button scrolls clear of the notice, a reload with no
+  the update waits and the notice is offered (the worker in use is of the kind published before the version
+  question, so the page gets no answer and treats the waiting one as an update), the next-pada button scrolls clear of the notice, a reload with no
   network still opens the book from the cache, two more reloads keep the old version whole, coming back after an
   hour (a frozen page) loads the new one with `privacy.html` saved, a further deployment is found and taken when the
   page is put aside, a deployment with a file missing is refused while the version in use keeps working, so is one
   whose `privacy.html` is missing (the host sends the book's page in its place), and one whose `privacy.html` is
   cut off by a lost connection, which installs whole once the network is back;
+- a waiting worker of the same version (the second fetch of `sw.js` gets the same version with a comment added), in
+  WebKit (iPhone) and in Chromium, with a second page of the site open: no notice and no reload in either page, it
+  takes over quietly, one whole cache; search works, a reload shows no notice, a reload without network opens the
+  book; a later real version is announced and Reload loads it whole. These checks fail on the code before this
+  change (7 failures with the published worker's routes, run of 2026-12-07);
 - in Playwright's WebKit with iPhone 15 emulation and a real Safari 26 user agent: the worker installs and controls
   the first page; with the server dropping every connection, a reload and every kind of screen, search, the three
   fonts and the share card work from the cache, and only the worker's own update check reaches for the network;
   About gives the web privacy wording; `privacy.html` and `/privacy` open from the cache;
-- the main flows, back with the bar's own buttons, search focus inside the tap, favourites, theme-color per theme,
-  the Home Screen name in the chosen letters;
+- the main flows, back with the bar's own buttons, search focus inside the tap, favourites, theme-color per theme;
   sharing with `navigator.share` replaced by a recorder: text, the image as PNG files (no text, the tap's
   activation still there at the call), "Save to Photos" through the share sheet, copy through the clipboard API;
   without file sharing, "touch and hold" and no buttons; Share and Save tapped while another card style is drawn
