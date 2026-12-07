@@ -366,6 +366,7 @@
 
   // The answer to the system back gesture and to the bar's back arrow.
   function handleBack(fromBar) {
+    clearTimeout(searchTimer); // a search still waiting for its debounce must not rewrite the entry we go back to
     if (sheet) {
       closeSheet();
       return true;
@@ -410,9 +411,14 @@
   /* ---- scroll position (survives reload: history.state, then storage) ----------------------------------- */
 
   var scrollTimer = 0;
+  // the line at the top of the reader, so that turning the phone (a resize: the host handles rotation itself)
+  // keeps the reader on the same line instead of the same pixel offset into a reflowed text
+  var placeAnchor = null;
+  var lastWidth = window.innerWidth;
   function saveScroll() {
     scrollTimer = 0;
     var y = Math.round(window.pageYOffset || 0);
+    placeAnchor = (route.name === 'pad' || route.name === 'front') && y > 0 ? findAnchor() : null;
     var st = history.state || {};
     try { history.replaceState({ d: typeof st.d === 'number' ? st.d : depth, y: y }, ''); } catch (e) { /* ignore */ }
     store.set('ym.scroll.v1', { hash: location.hash, y: y });
@@ -425,6 +431,12 @@
     if (!scrollTimer) scrollTimer = setTimeout(saveScroll, 300);
   }, { passive: true });
   window.addEventListener('pagehide', saveScroll);
+  window.addEventListener('resize', function () {
+    var w = window.innerWidth;
+    if (w === lastWidth) return; // the keyboard opening or closing changes only the height
+    lastWidth = w;
+    if (placeAnchor && placeAnchor.li !== null && !sheet) restoreAnchor(placeAnchor);
+  });
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveScroll(); });
 
   function restoreScroll(y) {
@@ -883,7 +895,11 @@
     if (!input) return;
     input.addEventListener('input', function () {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(function () { runSearch(input.value, true); }, 70);
+      searchTimer = setTimeout(function () {
+        // only while this field is still on screen: otherwise replaceState would put a search address on the
+        // history entry of the screen the reader has moved to
+        if (route.name === 'search' && document.getElementById('q') === input) runSearch(input.value, true);
+      }, 70);
     });
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') {
@@ -911,6 +927,8 @@
     var box = document.getElementById('results');
     if (!box) return;
     if (keysState !== 'ready' && keysState !== 'failed' && text.trim()) {
+      // the search keys (data/keys.js) are still loading: say so rather than leave the previous screen up
+      box.innerHTML = '<p class="status" id="searchwait">' + esc(t('searchLoading')) + '</p>';
       loadKeys().then(function () {
         var input = document.getElementById('q');
         if (input && input.value === text) runSearch(text, false);
@@ -1060,6 +1078,8 @@
 
   var keepAnchor = null;
   function render() {
+    clearTimeout(searchTimer);
+    placeAnchor = null;
     route = parseRoute();
     renderedHash = location.hash;
     var r = route;
@@ -1653,7 +1673,17 @@
     }
   });
 
+  // keyboard focus rings (css/app.css, for WebViews without :focus-visible): on after a navigation key, off on touch
+  function setKb(on) {
+    var root = document.documentElement;
+    if (on && !root.hasAttribute('data-kb')) root.setAttribute('data-kb', '');
+    else if (!on && root.hasAttribute('data-kb')) root.removeAttribute('data-kb');
+  }
+  document.addEventListener('mousedown', function () { setKb(false); }, true);
+  document.addEventListener('touchstart', function () { setKb(false); }, { capture: true, passive: true });
+
   document.addEventListener('keydown', function (e) {
+    if (/^(Tab|Arrow|Enter$| $|Escape$|Home$|End$|Page)/.test(e.key || '')) setKb(true);
     if (e.key === 'Escape' && sheet) {
       closeSheet();
       return;

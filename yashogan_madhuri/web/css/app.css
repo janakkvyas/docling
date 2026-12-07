@@ -119,6 +119,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 mark { background: var(--mark); color: var(--mark-ink); border-radius: 0; padding: 0; margin: 0; }
 :focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 :focus:not(:focus-visible) { outline: none; }
+/* WebView before 86 has no :focus-visible and drops the rule above, so every tapped button kept a ring: there the
+   ring shows only after a navigation key was pressed (app.js sets data-kb, a touch or click clears it) */
+html:not([data-kb]) :focus { outline: none; }
 .vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ico { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ico.fill { fill: currentColor; stroke: none; }
@@ -274,7 +277,10 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 0; paddin
 .ln2 { font-size: 0.78em; line-height: 1.6; color: var(--muted); padding-left: 2.9em; text-indent: -2.2em; margin: -0.05em 0 0.42em; overflow-wrap: break-word; word-wrap: break-word; }
 .ln2.ind { padding-left: 2.9em; text-indent: -1.4em; }
 .cl { text-align: center; line-height: 1.7; margin: 0.3em 0 0.9em; color: var(--maroon); overflow-wrap: break-word; word-wrap: break-word; }
-.cl .ln2 { padding-left: 0; text-indent: 0; }
+/* in centred lines, prose and notes the second script is a <span> inside the <p>: put it on a line of its own */
+.cl .ln2, .pr .ln2, .fn .ln2 { display: block; }
+.cl .ln2 { padding-left: 0; text-indent: 0; margin-bottom: 0; }
+.fn .ln2 { font-size: 1em; padding-left: 0; text-indent: 0; }
 .pr { line-height: 1.85; margin: 0 0 0.9em; text-indent: 1.6em; overflow-wrap: break-word; word-wrap: break-word; }
 .pr .ln2 { text-indent: 0; padding-left: 0; margin-top: 0.3em; }
 .fn { font-size: 0.78em; line-height: 1.7; color: var(--ink-2); border-top: 1px solid var(--rule); padding-top: 0.5em; margin: 1em 0; }

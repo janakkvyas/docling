@@ -66,7 +66,13 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
     static final String FILE_PROVIDER_SUFFIX = ".fileprovider";
     /** A back press that the page has not answered within this time lets the next back press leave the app. */
     static final long BACK_ANSWER_TIMEOUT_MS = 2000;
+    /**
+     * A renderer that dies again within {@link #RENDERER_CRASH_LOOP_MS} of the last restart counts towards this
+     * limit; once it is passed the activity gives up instead of looping. Restarts further apart (a low-memory phone
+     * killing the renderer each time the app is in the background) start the count afresh.
+     */
     static final int MAX_RENDERER_RESTARTS = 3;
+    static final long RENDERER_CRASH_LOOP_MS = 60_000;
     private static final long PENDING_SAVE_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -82,6 +88,7 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
     private String pageTheme = SystemBars.THEME_LIGHT;
     private boolean pageColorsApplied;
     private int rendererRestarts;
+    private long lastRendererRestartAt;
     private long backAskedAt;
     @Nullable
     private File pendingSave;
@@ -425,6 +432,11 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
         }
         String url = lastSiteUrl != null ? lastSiteUrl : Site.START_URL;
         discardWebView();
+        long now = SystemClock.elapsedRealtime();
+        if (lastRendererRestartAt != 0 && now - lastRendererRestartAt > RENDERER_CRASH_LOOP_MS) {
+            rendererRestarts = 0;
+        }
+        lastRendererRestartAt = now;
         if (isFinishing() || ++rendererRestarts > MAX_RENDERER_RESTARTS) {
             finish();
             return;
@@ -552,7 +564,13 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
             SharedFiles.deleteWithDirectory(file);
             return;
         }
-        SharedFiles.deleteWithDirectory(pendingSave); // a dialog that never came back
+        if (pendingSave != null && pendingSave.isFile()) {
+            // A "save as" dialog is already open (a second tap on Save): its result would be paired with this
+            // file and the second dialog's with none, leaving an empty file where the user chose to save.
+            SharedFiles.deleteWithDirectory(file);
+            reportResult(WebAppBridge.SAVE_IMAGE, false, "a save dialog is already open");
+            return;
+        }
         pendingSave = file;
         try {
             startActivityForResult(ImageStore.createDocumentIntent(file.getName(), mime), REQUEST_SAVE_DOCUMENT);
@@ -574,6 +592,9 @@ public class MainActivity extends Activity implements PageClient.Host, WebAppBri
         Uri target = resultCode == RESULT_OK && data != null ? data.getData() : null;
         if (file == null || !file.isFile()) {
             if (target != null) {
+                // The dialog has already created an empty document; do not leave it behind.
+                ContentResolver resolver = getContentResolver();
+                runOnIo(() -> deleteDocumentQuietly(resolver, target));
                 reportResult(WebAppBridge.SAVE_IMAGE, false, "the image to save was lost; please try again");
             }
             return;

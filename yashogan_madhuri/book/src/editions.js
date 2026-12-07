@@ -43,7 +43,10 @@ const EDITIONS = {
     latinSizeAdjust: '88%',
     fontStack: '"YM Gujarati", "YM Latin", serif',
     sizes: { body: '12pt', small: '8.6pt', index: '10.2pt', lineHeight: 1.6 },
-    charsPerLine: 58, // average characters of a full text line, for estimating heights
+    // characters of a full text line and per em, for estimating rendered heights (measured in Chromium: verse
+    // lines of up to 74 characters never turn over)
+    charsPerLine: 72,
+    charsPerEm: 2.6,
     displayTitle: (t) => t,
     displayName: (t) => t,
     s: {
@@ -61,6 +64,7 @@ const EDITIONS = {
       ragasNote: 'રાગ પ્રમાણે પદો, પુસ્તકના ક્રમમાં. જે પદના શીર્ષકમાં રાગનું નામ નથી તે આ અનુક્રમણિકામાં નથી. ' +
         'કૌંસમાં રાગનું નામ શીર્ષકમાં છપાયું છે તે પ્રમાણે છે.',
       creditsHead: 'છાપેલું પુસ્તક',
+      notesHead: 'નોંધ',
       creditLabels: { title: 'પુસ્તક', editor: 'સંપાદક', publisher: 'પ્રકાશક', edition: 'આવૃત્તિ' },
       month: 'ડિસેમ્બર ૨૦૨૬',
       aboutParas: (v) => [
@@ -98,7 +102,8 @@ const EDITIONS = {
     latinSizeAdjust: '88%',
     fontStack: '"YM Devanagari", "YM Latin", "YM Gujarati", serif',
     sizes: { body: '11.8pt', small: '8.5pt', index: '10pt', lineHeight: 1.6 },
-    charsPerLine: 60,
+    charsPerLine: 74, // as gu
+    charsPerEm: 2.6,
     displayTitle: (t) => t,
     displayName: (t) => t,
     s: {
@@ -116,6 +121,7 @@ const EDITIONS = {
       ragasNote: 'राग के अनुसार पद, पुस्तक के क्रम में। जिन पदों के शीर्षक में राग का नाम नहीं है, वे इस ' +
         'अनुक्रमणिका में नहीं हैं। कोष्ठक में राग का नाम वैसा है जैसा शीर्षक में छपा है।',
       creditsHead: 'मुद्रित पुस्तक',
+      notesHead: 'टिप्पणी',
       creditLabels: { title: 'पुस्तक', editor: 'संपादक', publisher: 'प्रकाशक', edition: 'संस्करण' },
       month: 'दिसंबर २०२६',
       aboutParas: (v) => [
@@ -154,7 +160,8 @@ const EDITIONS = {
     latinSizeAdjust: null,
     fontStack: '"YM Latin", "YM Devanagari", "YM Gujarati", serif',
     sizes: { body: '11pt', small: '8pt', index: '9.6pt', lineHeight: 1.6 },
-    charsPerLine: 60,
+    charsPerLine: 57, // measured: verse lines turn over from about 55-60 characters
+    charsPerEm: 1.9,
     displayTitle: titleCase,
     displayName: titleCase,
     s: {
@@ -172,6 +179,7 @@ const EDITIONS = {
       ragasNote: 'Padas by rāga, in the order of the book. Padas whose heading names no rāga are not listed. ' +
         'A name in brackets is the rāga as printed in the heading.',
       creditsHead: 'The printed book',
+      notesHead: 'Notes',
       creditLabels: { title: 'Title', editor: 'Editor', publisher: 'Publisher', edition: 'Edition' },
       month: 'December 2026',
       aboutParas: (v) => [

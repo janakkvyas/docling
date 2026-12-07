@@ -701,6 +701,120 @@ async function robustness(browser, base, origin, canBlock) {
   }
 }
 
+/* ---- regressions found in review (2026-12-07) ---------------------------------------------------------- */
+
+async function regressions(browser, mode, base, origin) {
+  const tag = '[' + mode + ' review] ';
+  const P = { ctx: { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, bridge: true, origin };
+  const { ctx, page, log } = await newPage(browser, P);
+  await goto(page, base, '');
+  await useBookOf(page);
+  await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 5000 });
+
+  // 1. second script under a centred line: it was an inline <span>, so it ran on after the main text on the same line
+  const withC = pads.findIndex((p) => (p.body || []).some((b) => b.k === 'c' && String(b.t || '').trim()));
+  if (withC >= 0) {
+    await setPrefs(page, base, { script: 'hi', second: 'gu', size: 2 });
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[withC]), true);
+    const bad = await page.evaluate(() => [...document.querySelectorAll('.pad-body .cl, .pad-body .pr, .pad-body .fn')].filter((p) => {
+      const s = p.querySelector('.ln2');
+      if (!s) return true;
+      const r = document.createRange();
+      r.setStart(p.firstChild, 0);
+      r.setEnd(p.firstChild, 1);
+      return s.getBoundingClientRect().top < r.getBoundingClientRect().bottom - 1;
+    }).map((p) => p.textContent.slice(0, 30)));
+    check(tag + 'second script under a centred/prose line starts on a line of its own (pada ' + uids[withC] + ')', !bad.length, bad.slice(0, 3).join(' | '));
+    await setPrefs(page, base, { script: 'gu', second: '', size: 2 });
+    await goto(page, base, '#/', true);
+  }
+
+  // 2. split share cards: a centred line (a heading like "- છંદ -") was left at the foot of a card, apart from the
+  //    stanza it introduces; and the later cards were centred vertically, leaving a gap at the top
+  const splitCands = pads.map((p, i) => i).filter((i) => {
+    const b = pads[i].body || [];
+    return b.some((x, j) => x.k === 'c' && j > 0 && j < b.length - 1) && bodyLines[i].length >= 20 && bodyLines[i].length <= 70;
+  }).slice(0, 4);
+  let splitSeen = 0;
+  const orphans = [];
+  const tops = [];
+  for (const pi of splitCands) {
+    await hashTo(page, '#/pad/' + encodeURIComponent(uids[pi]));
+    await page.click('.r-actions [data-act="share-image"]');
+    await page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 15000 });
+    const r = await page.evaluate(() => window.YM_LAST_CARD.cards.map((c) => c.rows.filter((x) => x.k).map((x) => ({ k: x.k, y: x.y }))));
+    if (r.length > 1) {
+      splitSeen++;
+      r.slice(0, -1).forEach((rows, ci) => { if (rows.length && rows[rows.length - 1].k === 'c') orphans.push(uids[pi] + ' card ' + (ci + 1)); });
+      const firstYs = r.map((rows) => (rows[0] ? Math.round(rows[0].y) : 0));
+      if (Math.max.apply(null, firstYs) - Math.min.apply(null, firstYs) > 2) tops.push(uids[pi] + ': ' + firstYs.join(','));
+    }
+    await page.evaluate(() => window.onAndroidBack());
+    await page.evaluate(() => { window.YM_LAST_CARD = null; });
+  }
+  check(tag + 'split cards keep a centred line with the block after it (' + splitSeen + ' split padas)', !orphans.length, orphans.join('; '));
+  check(tag + 'split cards start their text at the same height', !tops.length, tops.join('; '));
+
+  // 3. typing and going back within the search debounce rewrote the home entry into a search address
+  await hashTo(page, '#/');
+  await page.tap('.search-cta');
+  await page.waitForSelector('#q');
+  await page.evaluate(() => { const i = document.getElementById('q'); i.value = 'val'; i.dispatchEvent(new Event('input')); window.onAndroidBack(); });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => ({ hash: location.hash, home: !!document.querySelector('.hero') }));
+  check(tag + 'back right after typing leaves the address of the screen shown', after.home && (after.hash === '#/' || after.hash === ''), JSON.stringify(after));
+
+  // 4. turning the phone keeps the reader on the same line, not the same pixel offset
+  await hashTo(page, '#/pad/' + encodeURIComponent(uids[longest]));
+  await page.evaluate(() => window.scrollTo(0, 2400));
+  await page.waitForTimeout(450);
+  const topLine = () => page.evaluate(() => {
+    const b = document.querySelector('.bar').getBoundingClientRect().bottom;
+    const e = [...document.querySelectorAll('#reader [data-li]')].find((x) => x.getBoundingClientRect().bottom > b + 4);
+    return e ? e.getAttribute('data-li') : null;
+  });
+  const before = await topLine();
+  await page.setViewportSize({ width: 915, height: 412 });
+  await page.waitForTimeout(250);
+  const land = await topLine();
+  await page.waitForTimeout(400);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForTimeout(250);
+  const back = await topLine();
+  check(tag + 'rotation keeps the line at the top of the reader', before === land && land === back, [before, land, back].join(' → '));
+
+  // 5. focus rings: none on a tapped control, visible after keyboard navigation (WebView < 86 lacks :focus-visible)
+  await page.tap('.bar [data-act="settings"]');
+  await page.tap('.sheet [data-act="size"][data-v="1"]');
+  const tapRing = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+  await page.keyboard.press('Tab');
+  const kbRing = await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+  check(tag + 'no focus ring after a tap, a ring after Tab', tapRing === 'none' && kbRing !== 'none', tapRing + ' / ' + kbRing);
+  await page.tap('.sheet [data-act="size"][data-v="-1"]');
+  await page.evaluate(() => window.onAndroidBack());
+
+  // 6. a query typed before data/keys.js has loaded says the search is being prepared, then shows results
+  if (origin) {
+    const c2 = await newPage(browser, P);
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    await c2.page.route('**/data/keys.js', async (route) => { await gate; await route.continue(); });
+    await c2.page.goto(base + '#/', { waitUntil: 'domcontentloaded' });
+    await c2.page.waitForSelector('.search-cta');
+    await c2.page.tap('.search-cta');
+    await c2.page.fill('#q', 'shri vallabh');
+    await c2.page.waitForSelector('#searchwait', { timeout: 3000 }).catch(() => null);
+    const waiting = await c2.page.locator('#searchwait').count();
+    release();
+    await c2.page.waitForSelector('#rlist', { timeout: 5000 }).catch(() => null);
+    check(tag + 'a query before the search keys load shows "preparing", then results', waiting === 1 && (await c2.page.locator('#rlist .row').count()) > 0);
+    await c2.ctx.close();
+  }
+
+  check(tag + 'no console errors or page errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
+  await ctx.close();
+}
+
 /* ---- ES2017 ------------------------------------------------------------------------------------------- */
 
 function es2017() {
@@ -718,6 +832,10 @@ function es2017() {
   check('all scripts parse as ES2017 (acorn)', !bad.length, bad.join('; '));
   const src = files.map((f) => fs.readFileSync(path.join(WEB, f), 'utf8')).join('\n');
   const apis = ['.replaceAll(', '.flat(', '.flatMap(', 'Object.fromEntries', '.at(-', 'structuredClone', 'Promise.allSettled', '.finally('];
+  const I18N = (() => { const sb = { self: {} }; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb.self); return sb.self.YMI18n.strings; })();
+  const missing = [];
+  ['gu', 'hi', 'en'].forEach((l) => ['gu', 'hi', 'en'].forEach((o) => Object.keys(I18N[o]).forEach((k) => { if (!(k in I18N[l])) missing.push(l + '.' + k); })));
+  check('every interface string exists in Gujarati, Hindi and English', !missing.length, missing.join(' '));
   check('no post-ES2017 library calls', !apis.some((a) => src.includes(a)), apis.filter((a) => src.includes(a)).join(' '));
 }
 
@@ -734,6 +852,8 @@ function es2017() {
     const httpBase = origin + '/index.html';
     await flows(browser, 'file', fileBase, null);
     await flows(browser, 'http', httpBase, origin);
+    await regressions(browser, 'file', fileBase, null);
+    await regressions(browser, 'http', httpBase, origin);
     await desktop(browser, 'file', fileBase, null);
     await desktop(browser, 'http', httpBase, origin);
     await robustness(browser, httpBase, origin, true);

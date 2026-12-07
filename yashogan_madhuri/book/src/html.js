@@ -95,7 +95,8 @@ function buildModel(book, sample) {
     const last = groups[groups.length - 1];
     if (!last || last.section !== p.section) {
       const s = sections.get(p.section);
-      groups.push({ n: groups.length + 1, section: p.section, title: s ? clean(s.title) : '', pads: [] });
+      groups.push({ n: groups.length + 1, section: p.section, title: s ? clean(s.title) : '', sub: s ? clean(s.sub) : '',
+        pads: [] });
     }
     groups[groups.length - 1].pads.push(p);
   }
@@ -158,22 +159,66 @@ function truncate(s, n) {
   return s.slice(0, cut > n * 0.6 ? cut : n) + ' …';
 }
 
-// Estimated height of a pada in body lines (for deciding whether to keep it on one page).
+// The text a block prints in this edition. An editorial note of this edition (an "n" block that carries "hi"
+// and "en") is printed as written in the Hindi and Hinglish editions; every other text is a script conversion.
+function blockText(ed, b) {
+  if (b && b.k === 'n' && (ed.code === 'hi' || ed.code === 'en') && typeof b[ed.code] === 'string' && squash(clean(b[ed.code]))) {
+    return squash(clean(b[ed.code]));
+  }
+  return squash(ed.convert(clean(b ? b.t : '')));
+}
+
+// The edition line of the printed book in this edition's language: meta.edition_hi / meta.edition_en when the
+// data has them, otherwise the script conversion of the Gujarati line.
+function editionLine(ed, meta) {
+  const own = ed.code === 'hi' ? meta.edition_hi : ed.code === 'en' ? meta.edition_en : null;
+  if (typeof own === 'string' && squash(clean(own))) return squash(clean(own));
+  return squash(ed.convert(clean(meta.edition || '')));
+}
+
+// The notes of meta.editionNotes in this edition's language (a note without that language is converted from "gu").
+function editionNotes(ed, meta) {
+  const notes = Array.isArray(meta.editionNotes) ? meta.editionNotes : [];
+  return notes.map((n) => {
+    if (!n || typeof n !== 'object') return '';
+    const own = typeof n[ed.code] === 'string' ? squash(clean(n[ed.code])) : '';
+    return own || squash(ed.convert(clean(n.gu || '')));
+  }).filter(Boolean);
+}
+
+// Estimated rendered height, in body lines of the edition being built. Pagination decisions use these estimates,
+// not counts of printed source lines, because Roman lines turn over far more often than Gujarati ones.
+// ed.charsPerLine: characters of a full text line; ed.charsPerEm: characters per em (for the indents).
+function verseLines(ed, text, indent) {
+  const first = ed.charsPerLine - (indent ? 2 : 0) * ed.charsPerEm; // a printed indent is 2 em
+  const next = ed.charsPerLine - (indent ? 5.5 : 3.5) * ed.charsPerEm; // the hanging indent of a turned line
+  const n = text.length;
+  return n <= first ? 1 : 1 + Math.ceil((n - first) / next);
+}
+function stanzaLines(ed, b) {
+  return b.l.filter((l) => Array.isArray(l) && squash(clean(l[0])))
+    .reduce((a, l) => a + verseLines(ed, squash(ed.convert(clean(l[0]))), Number(l[1]) > 0), 0);
+}
 function padaWeight(ed, p, label) {
-  const lines = (t) => Math.max(1, Math.ceil(ed.convert(clean(t)).length / ed.charsPerLine));
-  let w = 2 + (label ? 1 : 0);
+  let w = 2 + (label ? 1 : 0); // heading and its rule
   for (const b of p.body || []) {
-    if (!b) continue;
-    if (Array.isArray(b.l)) w += b.l.reduce((a, l) => a + lines(l[0]), 0) + 0.4;
-    else if (b.t) w += lines(b.t) + 0.3;
+    if (!blockHasText(b)) continue;
+    if (Array.isArray(b.l)) w += stanzaLines(ed, b) + 0.4;
+    else w += Math.max(1, Math.ceil(blockText(ed, b).length / ed.charsPerLine)) + 0.3;
   }
   return w;
 }
+// Body lines on one page: the height of the body area over the line height of the edition's text.
+function pageLines(ed) {
+  const linePt = parseFloat(ed.sizes.body) * ed.sizes.lineHeight;
+  return ((PAGE.height - PAGE.top - PAGE.bottom) * 72 / 25.4) / linePt;
+}
 const KEEP_WHOLE = 10; // body lines: padas of up to three couplets are never split
 const OPENING_MAX = 22; // body lines: the unsplittable opening of a pada is at most most of a page
-const LONG_STANZA = 10; // lines: a stanza longer than this may break across pages
-function isLongStanza(b) {
-  return !!b && Array.isArray(b.l) && b.l.filter((l) => Array.isArray(l) && squash(clean(l[0]))).length > LONG_STANZA;
+const LONG_STANZA = 10; // body lines: a stanza taller than this may break across pages
+const TALL = 2 / 3; // of a page: a pada taller than this may break between any two stanzas
+function isLongStanza(ed, b) {
+  return !!b && Array.isArray(b.l) && stanzaLines(ed, b) > LONG_STANZA;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -214,11 +259,16 @@ function render(book, ed, opts) {
   out.push('<table class="credits">');
   for (const k of ['title', 'editor', 'publisher', 'edition']) {
     if (!meta[k]) continue;
-    const v = conv(meta[k]);
-    out.push(`<tr><th>${esc(S.creditLabels[k])}</th><td>${esc(k === 'edition' ? v : ed.displayName(v))}</td></tr>`);
+    const v = k === 'edition' ? editionLine(ed, meta) : ed.displayName(conv(meta[k]));
+    out.push(`<tr><th>${esc(S.creditLabels[k])}</th><td>${esc(v)}</td></tr>`);
+    addLine(`about: credits, ${k}`, v);
   }
   out.push('</table>');
-  S.aboutParas(opts.verificationText).forEach(([head, text], i) => {
+  const aboutParas = S.aboutParas(opts.verificationText);
+  const notes = editionNotes(ed, meta);
+  // the notes about this digital text follow the paragraph on spelling
+  if (notes.length) aboutParas.splice(Math.min(2, aboutParas.length), 0, [S.notesHead, notes.join(' ')]);
+  aboutParas.forEach(([head, text], i) => {
     out.push(`<p><span class="run">${esc(head)}.</span> ${esc(text)}</p>`);
     addLine(`about: paragraph ${i + 1}`, `${head}. ${text}`);
   });
@@ -277,13 +327,26 @@ function render(book, ed, opts) {
   for (const g of model.groups) {
     const titleParts = groupTitle(g);
     const key = 'g' + g.n;
-    parts.push({ key, title: titleParts.join(' '), group: g.n });
+    // the display lines printed at the head of the body, above the first section
+    const invocation = g === model.groups[0] && Array.isArray(meta.invocation)
+      ? meta.invocation.map((t) => conv(t)).filter(Boolean) : [];
+    // lead: what the first page of the part prints before its title (the test looks for lead + title)
+    parts.push({ key, title: titleParts.join(' '), group: g.n, lead: invocation.join(' ') });
     titleParts.forEach((t, i) => addLine(`section ${g.section}: title ${i + 1}`, t));
     out.push(`<section class="group" id="ps-${key}" style="page: ${key}">`);
     out.push('<header class="sec-head">');
+    if (invocation.length) {
+      out.push('<div class="invocation">' + invocation.map((t) => `<div class="inv">${esc(t)}</div>`).join('') + '</div>');
+      invocation.forEach((t, i) => addLine(`invocation: line ${i + 1}`, t));
+    }
     out.push(ornament(46));
     out.push(`<h1 id="part-${key}">` + titleParts.map((t, i) => (i < titleParts.length - 1
       ? `<span class="pre">${esc(t)}</span> ` : `<span class="main">${esc(t)}</span>`)).join('') + '</h1>');
+    const sub = conv(g.sub);
+    if (sub) {
+      out.push(`<div class="sec-sub">${esc(sub)}</div>`);
+      addLine(`section ${g.section}: subtitle`, sub);
+    }
     out.push(ornament(26, 'small'));
     out.push('</header>');
     for (const p of g.pads) {
@@ -293,7 +356,11 @@ function render(book, ed, opts) {
       addLine(where + ': label', label);
       addLine(where + ': heading', h.whole);
       const blocks = (p.body || []).filter((b) => blockHasText(b));
-      const keep = padaWeight(ed, p, label) <= KEEP_WHOLE;
+      const weight = padaWeight(ed, p, label);
+      const keep = weight <= KEEP_WHOLE;
+      // A pada taller than two thirds of a page may break between any two stanzas (one against two); a shorter
+      // one keeps at least two stanzas on each side of a break.
+      const tall = weight > TALL * pageLines(ed);
       // The opening of the pada (heading, leading centred lines and the first stanza or paragraph) is one block
       // that is never split, so a heading can never end a page alone.
       let open = blocks.findIndex((b) => Array.isArray(b.l) || (b.k !== 'c' && b.k !== 'n'));
@@ -301,11 +368,12 @@ function render(book, ed, opts) {
       while (open >= 0 && padaWeight(ed, { body: blocks.slice(0, open + 1) }, label) > OPENING_MAX) open--;
       // A long stanza may break (blockHTML keeps its first two lines together), so it stays out of the opening:
       // inside the opening it could not break, and its whole height would be pushed to the next page.
-      if (open >= 0 && isLongStanza(blocks[open])) open--;
+      if (open >= 0 && isLongStanza(ed, blocks[open])) open--;
       const opening = blocks.slice(0, open + 1);
       const rest = blocks.slice(open + 1);
       out.push(`<article class="pada${keep ? ' keep' : ''}" id="pa-${p.idx}">`);
-      const holdNext = (!keep && rest.length >= 2) || (rest.length > 0 && (opening.length === 0 || isLongStanza(rest[0])));
+      const twoEach = !keep && !tall && rest.length >= 2;
+      const holdNext = twoEach || (rest.length > 0 && (opening.length === 0 || isLongStanza(ed, rest[0])));
       out.push(`<div class="opening${holdNext ? ' ba' : ''}">`);
       out.push('<header class="pada-head">');
       if (label) out.push(`<div class="plabel">${esc(label)}</div>`);
@@ -315,11 +383,23 @@ function render(book, ed, opts) {
       out.push('</header>');
       opening.forEach((b, j) => out.push(blockHTML(ed, b, `${where}: block ${j + 1}`, addLine)));
       out.push('</div>');
-      rest.forEach((b, j) => {
-        // in a pada that may be split, the last block stays with the one before it
-        const last = !keep && rest.length >= 2 && j === rest.length - 1;
-        out.push(blockHTML(ed, b, `${where}: block ${opening.length + j + 1}`, addLine, last ? 'bb' : ''));
-      });
+      // Blocks that must stay together: a centred line with the block after it, and, in a pada that keeps two
+      // stanzas on each side of a break, the last block with the one before it. Each such run is wrapped in one
+      // unbreakable element: Chromium does not resolve a chain of break-after/break-before "avoid" across three
+      // or more siblings (it moves the whole pada to the next page instead of breaking before the chain).
+      // A run that holds a long stanza stays unwrapped, so that the stanza can still break.
+      const bindNext = rest.map((b, j) => j + 1 < rest.length && (b.k === 'c' || (twoEach && j === rest.length - 2)));
+      for (let j = 0; j < rest.length;) {
+        let k = j;
+        while (bindNext[k]) k++;
+        const run = rest.slice(j, k + 1);
+        const html = run.map((b, i) => blockHTML(ed, b, `${where}: block ${opening.length + j + i + 1}`, addLine,
+          // in a pada that keeps two stanzas on each side of a break, the last block stays with the one before it
+          twoEach && j + i === rest.length - 1 && i > 0 ? 'bb' : ''));
+        if (run.length > 1 && !run.some((b) => isLongStanza(ed, b))) out.push(`<div class="bind">${html.join('')}</div>`);
+        else out.push(...html);
+        j = k + 1;
+      }
       out.push('</article>');
       const first = firstLine(ed, p);
       padInfo.push({ idx: p.idx, id: p.id, no: conv(p.no) || h.num, heading: h.whole, num: h.num,
@@ -416,7 +496,7 @@ function blockHTML(ed, b, where, addLine, extraClass) {
   const xc = extraClass ? ' ' + extraClass : '';
   if (Array.isArray(b.l)) {
     const ls = b.l.filter((l) => Array.isArray(l) && squash(clean(l[0])));
-    const long = ls.length > LONG_STANZA;
+    const long = isLongStanza(ed, b);
     const rows = ls.map((l, i) => {
       const text = conv(l[0]);
       addLine(`${where} line ${i + 1}`, text);
@@ -429,7 +509,7 @@ function blockHTML(ed, b, where, addLine, extraClass) {
     });
     return `<div class="st${long ? ' long' : ''}${xc}">${rows.join('')}</div>`;
   }
-  const text = conv(b.t);
+  const text = blockText(ed, b);
   addLine(where, text);
   if (b.k === 'c') return `<div class="cl${xc}">${esc(text)}</div>`;
   if (b.k === 'n') return `<div class="fn${xc}">${esc(text)}</div>`;
@@ -470,7 +550,7 @@ section.cover{page:cover;height:176mm;display:flex;flex-direction:column;align-i
 .cover-script{font-size:11pt;color:var(--maroon)}
 section.front{page:front;break-before:page}
 section.front h1,section.index h1{font-size:16pt;color:var(--maroon);text-align:center;margin:1mm 0 5mm;line-height:1.45}
-.about{font-size:${ed.code === 'en' ? '9.8pt' : '10pt'};line-height:1.55}
+.about{font-size:${ed.code === 'en' ? '9.5pt' : '10pt'};line-height:1.55}
 .about h1{margin-bottom:3mm}
 .credits-head{text-align:center;font-size:0.9em;color:var(--muted);margin-bottom:1mm}
 table.credits{border-collapse:collapse;margin:0 auto 4.5mm;font-size:1em}
@@ -495,6 +575,10 @@ section.group{break-before:page}
 .sec-head h1{font-size:17pt;line-height:1.5;color:var(--maroon);margin:3mm 3mm 2.5mm;text-wrap:balance}
 .sec-head .pre{display:block;font-size:10.5pt;font-weight:400;color:var(--soft);margin-bottom:1mm}
 .sec-head .main{display:block}
+.sec-sub{font-size:10.5pt;color:var(--soft);margin:-1mm 4mm 2.5mm;line-height:1.5;text-wrap:balance}
+.invocation{color:var(--maroon);margin:2mm 0 8mm;line-height:1.7}
+.invocation .inv{font-size:12.5pt;font-weight:700;letter-spacing:0.01em}
+.invocation .inv + .inv{margin-top:1.5mm}
 svg.orn{display:block;margin:0 auto}
 svg.orn.small{opacity:0.8}
 svg.lotus{display:block;margin:0 auto}
@@ -512,6 +596,7 @@ svg.lotus{display:block;margin:0 auto}
 .st.long{break-inside:auto}
 .ba{break-after:avoid}
 .bb{break-before:avoid}
+.bind{break-inside:avoid}
 .ln{padding-left:3.5em;text-indent:-3.5em;text-align:left}
 .ln.i1{padding-left:5.5em;text-indent:-3.5em}
 .ed-en .vn{letter-spacing:-0.14em}
@@ -540,4 +625,4 @@ function writeHTML(file, html) {
   fs.writeFileSync(file, html, 'utf8');
 }
 
-module.exports = { render, writeHTML, PAGE, clean, squash, buildModel, truncate };
+module.exports = { render, writeHTML, PAGE, clean, squash, buildModel, truncate, editionLine };

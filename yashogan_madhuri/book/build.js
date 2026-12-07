@@ -19,7 +19,7 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
 const { EDITIONS, FONT_DIR, fontFaces } = require('./src/editions.js');
-const { render, writeHTML, PAGE, squash, truncate } = require('./src/html.js');
+const { render, writeHTML, PAGE, squash, truncate, editionLine } = require('./src/html.js');
 
 const MAX_PASSES = 6;
 const MM = 72 / 25.4;
@@ -213,7 +213,7 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
     meta: {
       title: `${title} (${ed.s.editionName})`,
       author,
-      subject: [ed.s.scriptLine, ed.displayName(conv(meta.publisher)), conv(meta.edition)].filter(Boolean).join(' · '),
+      subject: [ed.s.scriptLine, ed.displayName(conv(meta.publisher)), editionLine(ed, meta)].filter(Boolean).join(' · '),
       keywords: [title, author, ed.displayName(conv(meta.publisher)), ed.s.editionName].filter(Boolean).join('; '),
       creator: 'yashogan_madhuri/book/build.js (Chromium via Playwright)',
       lang: ed.lang,
@@ -232,7 +232,8 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
     lang: ed.lang,
     geometry: PAGE,
     partPages: Object.fromEntries(rendered.parts.map((p) => [p.key, pages['part-' + p.key]])),
-    parts: rendered.parts.map((p) => ({ key: p.key, title: p.title, group: p.group == null ? null : p.group })),
+    parts: rendered.parts.map((p) => ({ key: p.key, title: p.title, group: p.group == null ? null : p.group,
+      lead: p.lead || '' })),
     tocRows: rendered.tocRows,
     lines: rendered.lines,
     padas: rendered.padInfo,

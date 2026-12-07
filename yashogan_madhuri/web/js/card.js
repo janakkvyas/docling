@@ -2,6 +2,7 @@
  * card.js: the share-image card (research/APP_RESEARCH.md §4). Global YMCard. ES2017.
  *
  *   YMCard.make(spec) → Promise<{cards: [{canvas, width, height, size, rows}], size, split}>
+ *     rows: every text drawn, {text, x, w, y (baseline), size}, body rows also k (their block kind)
  *
  *   spec = {
  *     script: 'gu' | 'hi' | 'en',      the script of the text (chooses the bundled font)
@@ -15,7 +16,8 @@
  * indent (a continuation row hangs deeper than an indented line starts); the daṇḍa and verse number stay with the
  * word before them. Long padas: the body size steps down from 50 px (Gujarati, Devanagari; 44 px Hinglish) to
  * 46 px (40 px) to fit one card; a pada that still does not fit is split, at stanza boundaries where possible,
- * into numbered cards of at most 1920 px drawn at 48 px (42 px). Ornaments are paths; nothing is drawn from an
+ * into numbered cards of at most 1920 px drawn at 48 px (42 px), top-aligned, a centred line kept with the block
+ * after it. Ornaments are paths; nothing is drawn from an
  * image, so the canvas is never tainted (exports work from file:// too).
  */
 (function (root) {
@@ -270,10 +272,20 @@
       var uh = unitHeight(u, size);
       var need = (cur.length ? gap : 0) + uh;
       if (curH + need <= room) { cur.push(u); curH += need; return; }
-      if (uh <= room) {
-        if (cur.length) cards.push({ units: cur, h: curH });
-        cur = [u];
-        curH = uh;
+      // a card holding only centred lines (the credit or heading lines at the top of a pada) is not closed on its
+      // own, nearly empty: the block that follows is cut across the cards instead (below)
+      var onlyCentred = cur.length > 0 && cur.every(function (x) { return x.k === 'c'; });
+      if (uh <= room && !onlyCentred) {
+        // a centred line (a heading such as "- છંદ -") goes to the next card with the block it introduces
+        var carry = [];
+        while (cur.length > 1 && cur[cur.length - 1].k === 'c') carry.unshift(cur.pop());
+        if (carry.length && bodyHeight(carry.concat([u]), size) > room) {
+          cur = cur.concat(carry);
+          carry = [];
+        }
+        if (cur.length) cards.push({ units: cur, h: bodyHeight(cur, size) });
+        cur = carry.concat([u]);
+        curH = bodyHeight(cur, size);
         return;
       }
       // a block taller than a card: cut it by rows, preferring a cut after a row that ends a line
@@ -418,7 +430,8 @@
     // body: centred as a block (rows left-aligned inside it), vertically centred in the room when short
     var size = pl.size;
     var room = H - pl.bodyTop - FOOT;
-    var top = pl.bodyTop + Math.max(0, Math.floor((room - card.h) / 2));
+    // a single card is centred in its room; the cards of a split pada start at the top, like pages
+    var top = pl.bodyTop + (count > 1 ? 0 : Math.max(0, Math.floor((room - card.h) / 2)));
     var maxW = 0;
     card.units.forEach(function (u) {
       u.rows.forEach(function (r) { if (!r.center && r.x + r.w > maxW) maxW = r.x + r.w; });
@@ -439,12 +452,12 @@
           ctx.textAlign = 'center';
           x = W / 2;
           ctx.fillText(r.text, x, baseline);
-          placed.push({ text: r.text, x: x - r.w / 2, w: r.w, y: baseline, size: r.size });
+          placed.push({ text: r.text, x: x - r.w / 2, w: r.w, y: baseline, size: r.size, k: u.k });
         } else {
           ctx.textAlign = 'left';
           x = left + r.x;
           ctx.fillText(r.text, x, baseline);
-          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size });
+          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, k: u.k });
         }
       });
     });

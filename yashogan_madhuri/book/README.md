@@ -11,8 +11,12 @@ result:
 | `pdf-text-check.txt` | | the test report of all three |
 
 The kirtan text, the preface and every heading come only from `data/book.json`; the Hindi and Hinglish editions
-are script conversions of it, never edited. The wording written for the books (the page about the edition,
-"Contents", the index titles and notes) is in `src/editions.js`, in each edition's own language.
+are script conversions of it, never edited. Three things the data gives in each language and that are printed as
+written, not converted: the edition line of the printed book (`meta.edition_hi`, `meta.edition_en`), the notes
+about this digital text (`meta.editionNotes`, on the page about the edition) and the editorial notes of this
+edition (an `n` block with `hi` and `en`; an `n` block without them is a footnote of the printed book and is
+converted). The wording written for the books (the page about the edition, "Contents", the index titles and
+notes) is in `src/editions.js`, in each edition's own language.
 
 ## Rebuilding
 
@@ -41,8 +45,11 @@ Serif, regular and bold. The build checks for all of these first and says what i
 
 ## How it works
 
-1. **HTML** (`src/html.js`, `src/editions.js`). One HTML document per edition: title page; about this edition;
-   the preface (`BOOK.front`); contents; the padas in book order under their section headings; the index of first
+1. **HTML** (`src/html.js`, `src/editions.js`). One HTML document per edition: title page; about this edition
+   (the printed book's credits with its edition line, the edition's own paragraphs, and `meta.editionNotes` as a
+   paragraph after the one on spelling); the preface (`BOOK.front`); contents; the invocation (`meta.invocation`,
+   centred above the first section heading, where the body begins); the padas in book order under their section
+   headings (with the section's `sub`, if any, under its heading); the index of first
    lines in the script's alphabetical order (`Intl.Collator` for `gu`, `hi`, `en`), with a strip of initial
    letters; the index of rāgas by `ragaGroup`. Fonts are loaded by `@font-face` from the font files. A new section
    heading starts wherever the section id changes, so a pada filed out of order still prints where the data puts
@@ -60,15 +67,23 @@ Serif, regular and bold. The build checks for all of these first and says what i
 
 A5 (148 × 210 mm), margins 16 / 15 / 17 / 15 mm (top, outer, bottom, inner): wide enough for a bound copy, narrow
 enough for a phone. Noto Serif Gujarati 12 pt, Noto Serif Devanagari 11.8 pt, Noto Serif 11 pt, line height 1.6.
-Verse is set flush left, never justified; a stanza of up to ten lines is never split; a printed continuation line is indented 2 em;
-a line too long for the measure turns over with a deeper hanging indent (3.5 em, 5.5 em under an indented line),
-so it cannot be mistaken for a printed indent; a daṇḍa or verse number is bound to the word before it. Padas of up
-to three couplets are never split; a longer pada may break only between stanzas, with at least two stanzas on
-each side; the heading, its label, any centred lines and the first stanza or paragraph form one block that never
-splits, so a heading never ends a page; a first stanza of more than ten lines stays out of that block and may
-break after its second line (as any long stanza may, but never before its last line or before an indented line),
-so that it does not push a whole page of text ahead and leave a page two-thirds empty. Prose is justified with
-a first-line indent. Running heads give the section (the book title in the front matter); folios use the script's own digits (`counter(page, gujarati)`,
+Verse is set flush left, never justified; a printed continuation line is indented 2 em; a line too long for the
+measure turns over with a deeper hanging indent (3.5 em, 5.5 em under an indented line), so it cannot be mistaken
+for a printed indent; a daṇḍa or verse number is bound to the word before it.
+
+What stays together is decided from the **estimated rendered height** in the edition being built, not from the
+number of printed lines: each verse line counts as the number of lines it will take after turning over
+(`charsPerLine` and `charsPerEm` in `src/editions.js`, measured in Chromium: Gujarati and Devanagari verse lines
+of up to 74 characters never turn over; Roman ones turn over from about 55–60), prose as its length over
+`charsPerLine`. A stanza of up to ten such lines is never split; a taller one may break, but never after its first
+line, before its last, or before an indented line. Padas of up to ten lines (three couplets) are never split; a
+pada taller than two thirds of a page may break between any two stanzas (one against two); any other pada may
+break only between stanzas with at least two on each side. The heading, its label, any centred lines and the
+first stanza or paragraph form one block that never splits, so a heading never ends a page; a first stanza taller
+than ten lines stays out of that block (it is held to the heading by its first two lines), so that it does not
+push a whole page of text ahead. A centred line stays with the block after it; blocks that must stay together are
+wrapped in one unbreakable element, because Chromium does not resolve a chain of three or more "avoid" breaks
+(it moved the whole pada to the next page instead). Prose is justified with a first-line indent. Running heads give the section (the book title in the front matter); folios use the script's own digits (`counter(page, gujarati)`,
 `devanagari`), and so do the contents and the indexes. Each pada heading shows, small at the right, the page of
 the printed book on which it begins (મૂળ પૃ. / मूल पृ. / orig. p.). In the PDF, page numbers and first lines in
 the contents and indexes are links.
@@ -107,8 +122,10 @@ is what the PDF contains.
 
 Run for every edition on every build; results in `dist/pdf-text-check.txt`. Gating unless marked.
 
-1. **pdftotext -raw**: every printed source line (verse lines, centred lines, prose, headings, labels, section
-   titles, the preface, and the edition's own notes), NFC, is found in the text of the page bodies with all
+1. **pdftotext -raw**: every printed source line (verse lines, centred lines, prose, footnotes and editorial notes,
+   headings, labels, section titles and subtitles, the invocation, the preface, the credits and every paragraph of
+   the page about the edition including `meta.editionNotes`, and the index notes), each as the edition prints it
+   (converted, or as written in the data's `hi` / `en`), NFC, is found in the text of the page bodies with all
    whitespace removed from both sides. The running head and folio are cropped off so that a paragraph crossing a
    page reads continuously. The report also counts lines found in book order (each after the one before).
 2. **PDFium text** (`get_text_bounded`, same crop): the same.
@@ -120,6 +137,8 @@ Run for every edition on every build; results in `dist/pdf-text-check.txt`. Gati
    printed in the contents and in both indexes is then read back from the PDF itself, through its link (the text
    under the link rectangle), and must be the page on which that heading (or that part's title) is found; the
    pada number printed before it must be the pada's; the link must point at that page too.
+   A part is found on the first page whose body text begins with its title (for the first section: the
+   invocation, then the title).
 7. **Bookmarks**: one per part, section, pada and index letter, titled from the data; those of parts and padas
    must point at the page where the scan found them.
 8. **Furniture**: the top margin of every page holds exactly its running head and the bottom margin exactly the

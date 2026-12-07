@@ -299,6 +299,60 @@ public class MainActivityTest {
 
     @Test
     @Config(sdk = 28)
+    public void aSecondSaveWhileTheSaveDialogIsOpenIsRefused() throws Exception {
+        String png = Base64.getEncoder().encodeToString(ImagePayloadTest.fakePng(64 * 1024, 13));
+        bridge().saveImage(png, "pada-7.png");
+        ShadowActivity.IntentForResult[] asked = new ShadowActivity.IntentForResult[1];
+        await(() -> (asked[0] = shadowOf(activity).getNextStartedActivityForResult()) != null);
+
+        bridge().saveImage(png, "pada-7.png"); // a double tap on Save
+        awaitResult(WebAppBridge.SAVE_IMAGE, false);
+        assertTrue(webView().getLastEvaluatedJavascript().contains("a save dialog is already open"));
+        assertNull(shadowOf(activity).getNextStartedActivityForResult());
+
+        // The first dialog still saves its own image.
+        File chosen = temp.newFile("chosen.png");
+        shadowOf(activity).receiveResult(asked[0].intent, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(chosen)));
+        awaitResult(WebAppBridge.SAVE_IMAGE, true);
+        assertArrayEquals(java.util.Base64.getDecoder().decode(png), Files.readAllBytes(chosen.toPath()));
+    }
+
+    @Test
+    public void aRendererKilledNowAndThenIsAlwaysReplacedButACrashLoopEnds() {
+        // Killed in the background once in a while (low memory): replaced every time, never gives up.
+        for (int i = 0; i <= MainActivity.MAX_RENDERER_RESTARTS + 1; i++) {
+            WebView old = activity.webViewForTest();
+            pageClient().onRenderProcessGone(old, rendererGone(false));
+            assertFalse(activity.isFinishing());
+            assertNotNull(activity.webViewForTest());
+            assertTrue(old != activity.webViewForTest());
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MainActivity.RENDERER_CRASH_LOOP_MS + 1000));
+        }
+        // Crashing again right after every restart: the activity gives up after MAX_RENDERER_RESTARTS.
+        for (int i = 0; i < MainActivity.MAX_RENDERER_RESTARTS; i++) {
+            pageClient().onRenderProcessGone(activity.webViewForTest(), rendererGone(true));
+            assertFalse(activity.isFinishing());
+        }
+        pageClient().onRenderProcessGone(activity.webViewForTest(), rendererGone(true));
+        assertTrue(activity.isFinishing());
+    }
+
+    private static android.webkit.RenderProcessGoneDetail rendererGone(boolean crashed) {
+        return new android.webkit.RenderProcessGoneDetail() {
+            @Override
+            public boolean didCrash() {
+                return crashed;
+            }
+
+            @Override
+            public int rendererPriorityAtExit() {
+                return WebView.RENDERER_PRIORITY_BOUND;
+            }
+        };
+    }
+
+    @Test
+    @Config(sdk = 28)
     public void backBeforeAndroid13AsksThePageAndLeavesOnlyWhenItDeclines() {
         activity.onBackPressed();
         assertEquals(Js.ASK_BACK, webView().getLastEvaluatedJavascript());

@@ -395,7 +395,8 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
                 total=len(m["parts"]))
     start = 0
     for part in m["parts"]:
-        key, title = part["key"], nows(part["title"])
+        # lead: display lines printed above the title on the part's first page (the invocation of the body)
+        key, title = part["key"], nows(part.get("lead") or "") + nows(part["title"])
         hit = next((i for i in range(start, n_pages) if fium_page_nows[i].startswith(title)), None)
         if hit is None:
             rp.failures.append(f"part “{part['title']}”: no page begins with its title")
