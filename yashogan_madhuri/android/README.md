@@ -8,7 +8,7 @@ It has no INTERNET permission and no permissions at all.
 | | |
 |---|---|
 | Application id | `in.pushti.yashoganmadhuri` (debug build: `in.pushti.yashoganmadhuri.debug`, installs side by side) |
-| Version | versionName `1.0.0`, versionCode `1` |
+| Version | versionName `1.1.0`, versionCode `2` (1.0.0 was the first build, without the English-IAST rendering, the welcome sheet and the guide) |
 | SDK | minSdk 24 (Android 7.0), targetSdk 36 (Android 16), compileSdk 36, build-tools 36.0.0 |
 | Language | Java 17 source, no Kotlin; dependencies `androidx.core:core:1.16.0` and `androidx.webkit:webkit:1.18.0` only |
 | Label | English "Vallabh Yashogan Madhuri" (default), Gujarati "શ્રી વલ્લભ યશોગાન માધુરી", Hindi "श्री वल्लभ यशोगान माधुरी" |
@@ -33,8 +33,8 @@ cd android
 Outputs, then copied by hand to `../dist/` (git-ignored):
 
 ```bash
-cp app/build/outputs/apk/release/app-release.apk ../dist/YashoganMadhuri-1.0.0-release.apk
-cp app/build/outputs/apk/debug/app-debug.apk     ../dist/YashoganMadhuri-1.0.0-debug.apk
+cp app/build/outputs/apk/release/app-release.apk ../dist/YashoganMadhuri-1.1.0-release.apk
+cp app/build/outputs/apk/debug/app-debug.apk     ../dist/YashoganMadhuri-1.1.0-debug.apk
 ```
 
 The release build is shrunk and obfuscated by R8 (the bridge methods are kept by `app/proguard-rules.pro`),
@@ -94,7 +94,7 @@ AndroidBridge.shareText(text, subject)                   share sheet, text/plain
 AndroidBridge.shareImage(base64Png, fileName, caption)   share sheet with the image (+ caption as the text)
 AndroidBridge.saveImage(base64Png, fileName)             saves the image (see below)
 AndroidBridge.copyText(text)                             clipboard
-AndroidBridge.appVersion()                               "1.0.0" (synchronous)
+AndroidBridge.appVersion()                               "1.1.0" (synchronous)
 AndroidBridge.setTheme("light" | "sepia" | "dark")       optional: tell the host the page theme changed
 AndroidBridge.setCanGoBack(boolean)                      optional: can the page still go back? (see Back)
 AndroidBridge.setKeepScreenOn(boolean)                   optional: keep the screen awake while reading
@@ -240,7 +240,7 @@ Android framework classes under Robolectric (Android 15, plus Android 9 and Andr
   says `bundling the site from …/yashogan_madhuri/web`.
 - `apksigner verify --print-certs` on the release APK: verifies; v1 false, v2 true, v3 true; one signer, the
   certificate above, RSA 4096. The debug APK verifies with the local debug key.
-- `aapt2 dump badging`: package `in.pushti.yashoganmadhuri`, versionCode 1, versionName 1.0.0, minSdkVersion 24,
+- `aapt2 dump badging`: package `in.pushti.yashoganmadhuri`, versionCode 2, versionName 1.1.0, minSdkVersion 24,
   targetSdkVersion 36, compileSdkVersion 36, labels in English, Gujarati and Hindi. `aapt2 dump permissions`: no
   permissions in the release or debug APK.
 - Release APK about 1.0 MB (classes.dex 133 KB; `assets/www/` 2.55 MB uncompressed, of which
@@ -289,7 +289,7 @@ number. At the end, send the report at the bottom of this section.
 (a number such as 9, 13 or 16). If you can, test on two phones: one with Android 13 or newer, and an older one with
 Android 7, 8 or 9; a few steps differ between them and say so.
 
-**Install.** Copy `YashoganMadhuri-1.0.0-release.apk` to the phone (WhatsApp it to yourself, e-mail, USB or Google
+**Install.** Copy `YashoganMadhuri-1.1.0-release.apk` to the phone (WhatsApp it to yourself, e-mail, USB or Google
 Drive) and tap it. The phone will ask to allow "Install unknown apps" for the app you opened it with (Files, Chrome,
 WhatsApp …): allow it, go back and tap *Install*. Google Play Protect may warn that it does not know the app or
 offer to scan it: choose *Install anyway* / *More details › Install anyway* (the app is not from the Play Store, so
@@ -301,7 +301,7 @@ installed" or "conflicts with an existing package", uninstall the old copy first
 | 1 | Look at the home screen / app drawer. | The new app is called **Vallabh Yashogan Madhuri** (or શ્રી વલ્લભ યશોગાન માધુરી / श्री वल्लभ यशोगान माधुरी if the phone is set to Gujarati / Hindi). Its icon is a gold lotus on a maroon background, not cut off at the edges. | Screenshot of the icon. |
 | 2 | Android 13+ only: long-press an empty spot on the home screen › *Wallpaper & style* › turn on *Themed icons* (not every phone has it). | The icon turns into a single-colour lotus like the other themed icons. Turn the setting back as it was. | Skip if the phone has no such setting. |
 | 3 | Swipe the app away from Recents if it is open. Turn on **Aeroplane mode**. Tap the icon. | A maroon screen with the gold lotus, then the home page of the book within about 2 seconds. No white or black flash, no "Webpage not available", no error message. Gujarati letters look right (no boxes, vowel signs in place). | Screenshot. If the app shows a message about "Android System WebView", copy its text. Leave Aeroplane mode **on** until step 12. |
-| 4 | Open *About this edition* (from the home page). | Near the bottom it says *Version 1.0.0*. | The version shown. |
+| 4 | Open *About this edition* (from the home page). | Near the bottom it says *Version 1.1.0*. | The version shown. |
 | 5 | Look at the very top and very bottom edge of the screen on the home page. | The clock/battery icons at the top and the navigation buttons or bar at the bottom are clearly readable; no text or button of the app is hidden under them or under the camera hole/notch. | Screenshot. |
 | 6 | Open *Reading settings* (the **A a** button) and switch *Theme* to **Sepia**, then **Night**, then back to **Light**. | The whole screen, including the strips behind the clock and behind the navigation bar, follows each colour; the clock and navigation icons stay readable on every colour. | Screenshot of the theme that looks wrong. |
 | 7 | On the home page tap the search field and type `vallabh` (or a word in Gujarati or Hindi). | The keyboard opens; the search field and the first results stay visible above the keyboard. Results appear as you type. | Screenshot with the keyboard open. |
