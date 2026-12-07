@@ -6,7 +6,6 @@ on:
   push:
     paths:
       - "yashogan_madhuri/ios/**"
-      - "yashogan_madhuri/web/**"
       - ".github/workflows/yashogan-ios.yml"
   workflow_dispatch:
 

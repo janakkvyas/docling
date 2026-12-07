@@ -15,6 +15,11 @@ What is being made, from one verified text:
 3. **A searchable PDF book** in each script, typeset afresh, with contents, first-line index and bookmarks.
 4. **An offline Android app (APK)** to browse, search in any of the three scripts, read, mark favourites and share a
    kirtan as text or as an image.
+5. **The same app on iPhone and iPad**, two ways (contract 4): as a web app that is opened once in Safari, added to
+   the home screen and then works offline; and as a native Xcode project for TestFlight and the App Store.
+6. **A reader who knows only English letters** (someone raised in England, say) can use all of it: the app starts
+   in English on an English phone, the Roman rendering is called "English", and a short guide says how the
+   spellings are pronounced.
 
 ## Directory layout and ownership
 
@@ -30,6 +35,9 @@ yashogan_madhuri/
   lib/translit.js     script conversion + search keys, one source of truth for app, PDF and tests
   web/                the app itself: static HTML/CSS/JS, runs from file:// with no build step
   android/            Gradle project wrapping web/ in a WebView; share bridge
+  ios/                Xcode project wrapping web/ in a WKWebView; the same bridge; built and tested on GitHub's macOS
+                      runners (.github/workflows/yashogan-ios.yml at the repository root; tools/ci.py follows a run)
+  lib/roman-guide.json  how the Roman spellings are pronounced (one source for the app and the Hinglish PDF)
   book/               PDF typesetting pipeline
   research/           notes written during research
   dist/               built APK and PDFs (not committed)
@@ -136,6 +144,72 @@ Results of share, save and copy come back through `window.onAndroidResult(action
 
 The host calls `window.onAndroidBack()` on the system back gesture; the app returns `true` if it consumed it
 (closed a sheet, went up one level) and `false` to let the activity finish.
+
+## Contract 4 — iPhone: the installed web app and the native host
+
+One web app (`web/`), three hosts. Nothing in `web/js` may assume which one it runs in beyond these tests.
+
+| host | how the page knows | sharing, saving, copying |
+|---|---|---|
+| Android app (`android/`) | `window.AndroidBridge` exists | the bridge (contract 3) |
+| iOS app (`ios/`) | `window.AndroidBridge` exists (the iOS host injects an object of that name with the same methods; the name is historical) | the bridge (contract 3) |
+| a browser, or the web app on a home screen | no bridge; `location.protocol` is `https:` (or `http:` on localhost) | Web Share API (text; files when `navigator.canShare` says so), clipboard API, download |
+| a file opened from disk | no bridge; `file:` | as a browser, without the service worker |
+
+**The site.** `node web/build.js --site DIR` (default `dist/site`) writes the folder that is put on a web server:
+every runtime file of `web/` (what the APK bundles: no `test/`, no `*.md`, no `build.js`), plus
+`manifest.webmanifest`, the PNG icons of `web/icons/` (made by `tools/make_app_icons.py` from the geometry of the
+Android launcher icon: 180 px apple-touch-icon, 192, 512, 512 maskable, and the 1024 px master that `ios/` uses),
+`sw.js` (a service worker that precaches every file of the site under a cache named after a hash of
+their content, serves cache-first, and replaces the cache when a new version is deployed) and `_headers`
+(Cloudflare Pages format: the security headers, and no long-lived HTTP caching of anything, since file names carry
+no hash). The service worker is registered only when the page is served over `https:` or from `localhost` and no
+bridge exists. The site makes no request to any other origin; there are no analytics.
+
+After one complete load the site must work with the network off, in Chromium and in WebKit: every screen, search,
+both fonts, the share card. On iPhone it must be usable from the home screen (`display: standalone`), where there
+is no browser bar: every screen has its own way back, the top bar and the bottom sheets keep clear of the notch,
+the Dynamic Island and the home indicator (`env(safe-area-inset-*)`), focusing the search field does not zoom the
+page, and nothing depends on hover, on a hardware back button or on `beforeinstallprompt`.
+
+Installing. Safari offers no install prompt, so the page shows its own instruction, once and dismissibly, when it
+runs in Safari on iPhone or iPad and not from the home screen; the same instruction stays reachable from the
+settings sheet and About. The wording must match the Safari of the iOS version in use (the Share button moved
+between iOS versions). In a browser that can prompt (`beforeinstallprompt`), an Install button is offered instead.
+Inside an in-app browser that cannot add to the home screen, the instruction says to open the page in Safari.
+
+**The iOS host** (`ios/`): Swift, UIKit, one `WKWebView`. The bundle carries a copy of `web/` made by a build phase
+from `../web` (the same exclusions as the APK, and without `sw.js`), served to the web view through a
+`WKURLSchemeHandler` on a private scheme with correct MIME types; the web view can load nothing else, and links
+that leave the app do not exist. At document start the host injects
+
+```
+window.AndroidBridge = { shareText, shareImage, saveImage, copyText, appVersion, setTheme, setCanGoBack,
+                         setKeepScreenOn }      // same arguments as contract 3; appVersion() returns synchronously
+```
+
+whose methods post to `window.webkit.messageHandlers.<name>`; results come back through
+`window.onAndroidResult(action, ok, message)` exactly as on Android. `shareText` and `shareImage` present the
+system share sheet (anchored on iPad); `saveImage` adds the picture to Photos with add-only access; `copyText`
+writes the pasteboard; `setTheme` colours the status bar and the area behind the page; `setKeepScreenOn` sets the
+idle timer; `setCanGoBack(true)` arms a swipe from the left edge that calls `window.onAndroidBack()`. No tracking,
+no network entitlement use, a privacy manifest that declares no collected data. Bundle id
+`in.pushti.yashoganmadhuri`, version 1.0.0. The project must build with no signing identity for the simulator;
+signing (the owner's Apple ID or developer team) is chosen in Xcode and never committed.
+
+Verification. There is no Mac here: the iOS host is compiled, unit-tested and UI-tested in an iPhone simulator on
+GitHub's macOS runners, and the site is opened in the simulator's Safari and photographed there. The WebKit build
+that Playwright ships is used locally for the site (same engine family, not the same browser). None of this is a
+test on a real iPhone, and the report to the owner says so.
+
+**The English reader.** On first launch (no saved settings) the script and interface language follow the device:
+Gujarati for `gu`, Hindi for `hi`, otherwise English with the kirtans in Roman letters; a welcome sheet shows the
+three choices with a sample line in each and can be changed at any time. The Roman option is labelled "English" in
+the script switch (it was "Hinglish"), and wherever there is room the app says that these are the original words in
+English letters, not a translation. `#/guide` ("How to read the English letters") is built from
+`lib/roman-guide.json`: every spelling the Roman rendering uses, the sound it stands for described with a common
+British English word, and example words that are real `Translit.toRoman` outputs of words in the book (a test checks
+each one). The same guide is a page of the Hinglish PDF. Nothing in the kirtans themselves changes.
 
 ## Product requirements for the app
 
