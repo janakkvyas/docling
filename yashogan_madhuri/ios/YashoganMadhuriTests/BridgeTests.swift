@@ -126,6 +126,46 @@ final class BridgeTests: XCTestCase {
         ])
     }
 
+    /// iPad: "As text" in the page's own share sheet closes that sheet before it shares, so the tapped button is
+    /// gone when the popover opens. The popover then points at the top bar's Share button, and a button still on
+    /// screen (the picture card's Share) is pointed at itself.
+    func testPopoverAnchorFallsBackToTheTopBarShareButton() throws {
+        let context = try XCTUnwrap(JSContext())
+        var errors: [String] = []
+        context.exceptionHandler = { _, value in errors.append(value?.toString() ?? "?") }
+        context.evaluateScript("""
+            var window = this; var posted = []; var listeners = {};
+            window.innerWidth = 820; window.innerHeight = 1180;
+            var topShare = { isConnected: true, getBoundingClientRect: function () {
+              return { left: 700, top: 10, right: 744, bottom: 54, width: 44, height: 44 }; } };
+            var document = { addEventListener: function (type, f) { listeners[type] = f; },
+              querySelector: function (q) { return q === '.bar [data-act="share"]' ? topShare : null; } };
+            window.webkit = { messageHandlers: { yashoganBridge: { postMessage: function (m) { posted.push(m); } } } };
+            """)
+        context.evaluateScript(Bridge.script(version: "1.0.0"))
+        context.evaluateScript("""
+            var closed = { isConnected: false, closest: function () { return this; } };
+            listeners.touchend({ changedTouches: [{ clientX: 400, clientY: 1100 }], target: closed });
+            AndroidBridge.shareText('pada');
+            var card = { isConnected: true, closest: function () { return this; }, getBoundingClientRect: function () {
+              return { left: 300, top: 1000, right: 500, bottom: 1050, width: 200, height: 50 }; } };
+            listeners.click({ clientX: 410, clientY: 1020, target: card });
+            AndroidBridge.shareImage('iVBOR', 'card.png', '');
+            """)
+        XCTAssertEqual(errors, [])
+        let posted = try XCTUnwrap(context.objectForKeyedSubscript("posted").toArray())
+        XCTAssertEqual(posted.map(BridgeMessage.decode), [
+            .call(.shareText(text: "pada", subject: ""), anchor: CGPoint(x: 722, y: 32)),
+            .call(.shareImage(base64: "iVBOR", fileName: "card.png", caption: ""), anchor: CGPoint(x: 400, y: 1025)),
+        ])
+        // after a rotation the popover is pointed again at the element last tapped, where it is now
+        XCTAssertEqual(Bridge.rect(from: context.evaluateScript(Bridge.anchorRectScript).toObject()),
+                       CGRect(x: 300, y: 1000, width: 200, height: 50))
+        context.evaluateScript("card.isConnected = false;")
+        XCTAssertEqual(Bridge.rect(from: context.evaluateScript(Bridge.anchorRectScript).toObject()),
+                       CGRect(x: 700, y: 10, width: 44, height: 44))
+    }
+
     func testResultScriptQuotesItsArguments() throws {
         let context = try XCTUnwrap(JSContext())
         context.evaluateScript("var window = this; var got = null; window.onAndroidResult = function (a, ok, m) { got = [a, ok, m]; };")

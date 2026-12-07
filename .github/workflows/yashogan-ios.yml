@@ -94,7 +94,7 @@ jobs:
             -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath out/photos-refused.xcresult \
             -only-testing:YashoganMadhuriUITests/ReaderUITests/test10SaveWithPhotosAccessRefused CODE_SIGNING_ALLOWED=NO
 
-      - name: UI test on iPad (share popover)
+      - name: UI tests on iPad (share popover; walk through the screens in landscape)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           xcrun simctl shutdown "$IPHONE" || true
@@ -104,7 +104,8 @@ jobs:
             rm -rf out/ipad.xcresult
             ci/xcb.sh test-ipad test-without-building -project "$PROJECT" -scheme "$SCHEME" \
               -destination "id=$IPAD" -derivedDataPath build/dd -resultBundlePath out/ipad.xcresult \
-              -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
+              -only-testing:YashoganMadhuriUITests/IPadUITests -only-testing:YashoganMadhuriUITests/WalkThroughUITests \
+              CODE_SIGNING_ALLOWED=NO
           }
           # a test runner that hangs before it connects is a simulator start-up failure: try once more
           run || { grep -qE "hung before establishing connection|never finished bootstrapping|Failed to install or launch the test runner" out/logs/test-ipad.log && echo "retrying" && run; }

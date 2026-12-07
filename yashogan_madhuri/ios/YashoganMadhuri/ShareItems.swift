@@ -105,10 +105,20 @@ final class TextItem: NSObject, UIActivityItemSource {
     func activityViewController(_ controller: UIActivityViewController,
                                 subjectForActivityType activityType: UIActivity.ActivityType?) -> String { subject }
 
+    /// The header of the share sheet: the pada's heading and the app's icon (without an icon iOS draws a blank grey
+    /// square there).
     func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
         let metadata = LPLinkMetadata()
         metadata.title = subject.isEmpty ? String(text.prefix(80)) : subject
+        if let icon = TextItem.iconFile {
+            metadata.iconProvider = NSItemProvider(contentsOf: icon)
+        }
         return metadata
+    }
+
+    /// The reader's own 192 px icon, bundled with the web app (www/icons/icon-192.png).
+    static var iconFile: URL? {
+        Bundle.main.url(forResource: "icon-192", withExtension: "png", subdirectory: "www/icons")
     }
 }
 

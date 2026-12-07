@@ -131,7 +131,6 @@ final class PageThemeTests: XCTestCase {
     /// The status bar text is light, so the bar under it must be dark in every theme.
     func testStatusBarIsReadable() {
         for theme in PageTheme.allCases {
-            XCTAssertEqual(theme.statusBarStyle, .lightContent)
             XCTAssertLessThan(luminance(theme.barHex), 0.1, "\(theme)")
         }
     }

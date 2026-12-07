@@ -13,6 +13,8 @@ enum L {
     static let saved = ["ચિત્ર સાચવ્યું", "चित्र सहेजा गया", "Image saved"]
     static let copied = ["નકલ થઈ ગઈ", "कॉपी हो गया", "Copied"]
     static let back = ["પાછા", "वापस", "Back"]
+    static let settings = ["વાંચન સેટિંગ", "पढ़ने की सेटिंग", "Reading settings"]
+    static let close = ["બંધ કરો", "बंद करें", "Close"]
     static let favAdd = ["પસંદમાં ઉમેરો", "पसंदीदा में जोड़ें", "Add to favourites"]
     static let favRemove = ["પસંદમાંથી કાઢો", "पसंदीदा से हटाएँ", "Remove from favourites"]
     /// The first line of pada 1 as the search results and the reader show it in each script.
@@ -23,6 +25,23 @@ enum L {
     static let nextPada = ["આગલું પદ", "अगला पद", "Next pada"]
     /// The page's message for a failed action (onAndroidResult with ok false).
     static let failed = ["થઈ શક્યું નહીં", "नहीं हो सका", "That did not work"]
+    /// Words of the page's message when Photos access is refused (i18n key photosDenied).
+    static let photosDenied = ["પરવાનગી બંધ છે", "अनुमति बंद है", "Photos access is off"]
+
+    /// The welcome sheet: its title, and its four choices by their accessible names (SCRIPTS in web/js/app.js),
+    /// in the order an English device shows them.
+    static let welcomeTitle = ["પુસ્તક કેવી રીતે વાંચશો?", "पुस्तक कैसे पढ़ेंगे?", "How would you like to read?"]
+    static let welcomeChoices = ["English", "Hinglish", "ગુજરાતી", "हिन्दी"]
+    /// The book's title on the home screen in each rendering, by the choice's name. Computed from the book's data
+    /// with lib/translit.js (see EnglishReaderUITests) and checked in a browser; the page capitalises the title in
+    /// the two Roman renderings (cvName in web/js/app.js).
+    static let titles = ["ગુજરાતી": "શ્રી વલ્લભ યશોગાન માધુરી", "हिन्दी": "श्री वल्लभ यशोगान माधुरी",
+                         "English": "Śrī Vallabha Yaśogāna Mādhurī", "Hinglish": "Shri Vallabh Yashogaan Maadhuri"]
+
+    /// `--paper` of the page's light and night themes (web/css/app.css), as 0...255 components.
+    static let paperLight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xFB, 0xF5, 0xE8)
+    static let paperSepia: (r: CGFloat, g: CGFloat, b: CGFloat) = (0xF1, 0xE2, 0xC4)
+    static let paperNight: (r: CGFloat, g: CGFloat, b: CGFloat) = (0x16, 0x11, 0x0E)
 }
 
 /// Common steps of the UI tests: a fresh start of the real app, and finding the page's elements in any of its
@@ -51,52 +70,50 @@ class PageTestCase: XCTestCase {
 
     // MARK: Launch
 
-    func launch(appearance: String? = nil) {
+    /// A fresh start (data cleared): the welcome sheet must show, and one tap on `choice` must close it and
+    /// switch the page to that rendering.
+    func launch(appearance: String? = nil, choose choice: String = "ગુજરાતી") {
         if let appearance = appearance { app.launchEnvironment["YM_UITEST_APPEARANCE"] = appearance }
         XCUIDevice.shared.orientation = .portrait
         app.launch()
-        arriveHome()
+        answerWelcome(choice)
     }
 
-    /// Waits for the page, answers the first-launch welcome sheet if it shows, and waits for the home screen.
-    /// While the sheet is open the page marks it `aria-modal`, so the home screen behind it is not in the element
-    /// tree: wait for either.
-    func arriveHome() {
+    /// The first-launch welcome sheet: it must appear with its four choices; one tap on `choice` closes it, the
+    /// home screen shows, and the book's title is in the chosen rendering.
+    func answerWelcome(_ choice: String) {
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
-        let search = element(.button, containing: L.searchPlaceholder)
-        let choice = welcomeChoice()
-        waitUntil(30, "the home screen or the welcome sheet") { search.exists || choice.exists }
-        chooseGujaratiIfWelcomed()
-        XCTAssertTrue(search.waitForExistence(timeout: 15), "the home screen")
+        let choices = L.welcomeChoices.map { welcomeChoice($0) }
+        waitUntil(30, "the welcome sheet with its four choices") { choices.allSatisfy { $0.exists } }
+        screenshot("welcome")
+        let button = welcomeChoice(choice)
+        button.tap()
+        // While the sheet is open the page marks it aria-modal and the home screen behind it is not in the
+        // element tree: the search button appears only once the sheet has closed.
+        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 10),
+                      "the home screen after one tap on \(choice)")
+        waitUntil(5, "the welcome sheet closed after one tap") { !L.welcomeChoices.contains { welcomeChoice($0).exists } }
+        guard let title = L.titles[choice] else { return XCTFail("no title known for \(choice)") }
+        XCTAssertTrue(exactText(title).waitForExistence(timeout: 10), "the title in \(choice): \(title)")
+    }
+
+    /// After a restart with the page's data kept: the home screen, and no welcome sheet.
+    func arriveHomeWithoutWelcome() {
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "the web view")
+        XCTAssertTrue(element(.button, containing: L.searchPlaceholder).waitForExistence(timeout: 30), "the home screen")
+        sleep(1)
+        XCTAssertFalse(L.welcomeChoices.contains { welcomeChoice($0).exists }, "the welcome sheet after a restart")
+        XCTAssertFalse(text(L.welcomeTitle).exists,
+                       "the welcome sheet's title after a restart")
     }
 
     /// A choice of the welcome sheet by its label (ગુજરાતી, हिन्दी, English, Hinglish): a toggle button, which the
     /// accessibility tree calls a switch.
-    func welcomeChoice(_ label: String = "ગુજરાતી") -> XCUIElement {
+    func welcomeChoice(_ label: String) -> XCUIElement {
         let kinds = NSPredicate(format: "elementType == %d OR elementType == %d",
                                 XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.button.rawValue)
         return app.webViews.firstMatch.descendants(matching: .any).matching(
             NSCompoundPredicate(andPredicateWithSubpredicates: [kinds, predicate([label], exactly: true)])).firstMatch
-    }
-
-    /// The first-launch welcome sheet (if this version of the page has one) offers the scripts: take Gujarati, so
-    /// the screenshots show Gujarati text, then close whatever is left of the sheet.
-    func chooseGujaratiIfWelcomed() {
-        let gujarati = welcomeChoice()
-        // tap() scrolls the sheet if the button is below its fold
-        guard gujarati.waitForExistence(timeout: 2) else { return }
-        screenshot("welcome")
-        gujarati.tap()
-        let home = element(.button, containing: L.searchPlaceholder)
-        if home.waitForExistence(timeout: 5) { return }
-        let notSearch = NSCompoundPredicate(notPredicateWithSubpredicate: predicate(L.searchPlaceholder))
-        let finish = ["શરૂ કરો", "આગળ", "ચાલુ રાખો", "બરાબર", "બંધ કરો", "Start", "Continue", "Done", "OK", "Close"]
-        for _ in 0..<3 {
-            if home.exists && home.isHittable { break }
-            let next = app.webViews.firstMatch.buttons.matching(
-                NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(finish, exactly: true), notSearch])).firstMatch
-            if next.exists && next.isHittable { next.tap(); sleep(1) } else { break }
-        }
     }
 
     // MARK: Finding things
@@ -109,6 +126,11 @@ class PageTestCase: XCTestCase {
     /// Any element of the page that shows one of `texts`.
     func text(_ texts: [String]) -> XCUIElement {
         app.webViews.firstMatch.descendants(matching: .any).matching(predicate(texts)).firstMatch
+    }
+
+    /// An element whose label contains `text` with its case and marks exactly as given (śrī is not Śrī).
+    func exactText(_ text: String) -> XCUIElement {
+        app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
     /// The lowest hittable button labelled with one of `texts` (the one in a bottom sheet, when the top bar has
@@ -136,9 +158,8 @@ class PageTestCase: XCTestCase {
 
     // MARK: Steps
 
-    /// Searches for pada 1 by its first words typed in Roman letters and opens it from the results. The texts to
-    /// look for depend on the rendering on screen (the defaults cover Gujarati, Hindi and Hinglish).
-    func openPada1(firstLine: [String] = L.pada1FirstLine, secondLine: [String] = L.pada1SecondLine) {
+    /// Opens the search from the home screen's search button and types `query`.
+    func search(_ query: String) {
         let field = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.searchField.rawValue,
             XCUIElement.ElementType.textField.rawValue)).firstMatch
@@ -151,12 +172,62 @@ class PageTestCase: XCTestCase {
         XCTAssertTrue(field.exists, "the search field")
         field.tap()
         dismissKeyboardTip()
-        field.typeText("bhor bhayo")
+        field.typeText(query)
+    }
+
+    /// Searches for pada 1 by its first words typed in Roman letters and opens it from the results. The texts to
+    /// look for depend on the rendering on screen (the defaults cover Gujarati, Hindi and Hinglish).
+    func openPada1(firstLine: [String] = L.pada1FirstLine, secondLine: [String] = L.pada1SecondLine) {
+        search("bhor bhayo")
         let result = app.webViews.firstMatch.links.matching(predicate(firstLine)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "pada 1 among the results")
         screenshot("search results")
         result.tap()
         XCTAssertTrue(text(secondLine).waitForExistence(timeout: 10), "the text of pada 1")
+    }
+
+    /// The page's Back button until the home screen shows (pada, then the search results, then home).
+    func goBackHome() {
+        let home = element(.button, containing: L.searchPlaceholder)
+        for _ in 0..<5 {
+            if home.exists && home.isHittable { break }
+            let back = app.webViews.firstMatch.buttons.matching(predicate(L.back, exactly: true)).firstMatch
+            if back.exists && back.isHittable { back.tap() } else { break }
+            _ = home.waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(home.waitForExistence(timeout: 5), "back on the home screen")
+    }
+
+    /// Opens the reading settings (Aa), taps the topmost element labelled `name` (in "Read in" when the name is a
+    /// rendering, the row above "Also show under each line"), photographs the sheet and closes it.
+    func chooseInSettings(_ name: String) {
+        openSettings()
+        var choice: XCUIElement?
+        waitUntil(10, "\(name) in the settings") {
+            choice = app.webViews.firstMatch.descendants(matching: .any).matching(predicate([name], exactly: true))
+                .allElementsBoundByIndex.filter { $0.exists }.min { $0.frame.minY < $1.frame.minY }
+            return choice != nil
+        }
+        choice?.tap() // scrolls the sheet first if the button is below its fold
+        sleep(1)
+        screenshot("settings, \(name) chosen")
+        closePageSheet()
+    }
+
+    func openSettings() {
+        let settings = app.webViews.firstMatch.buttons.matching(predicate(L.settings, exactly: true)).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "the settings button")
+        settings.tap()
+        XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.close, exactly: true))
+            .firstMatch.waitForExistence(timeout: 10), "the settings sheet")
+    }
+
+    /// The close button of the page's open sheet (the top bar has none).
+    func closePageSheet() {
+        let close = app.webViews.firstMatch.buttons.matching(predicate(L.close, exactly: true)).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the sheet's close button")
+        close.tap()
+        waitUntil(5, "the sheet closes") { !close.exists }
     }
 
     /// The system keyboard's one-time "slide to type" introduction, if it shows.
@@ -208,22 +279,34 @@ class PageTestCase: XCTestCase {
         add(attachment)
     }
 
-    /// The colour of the screen at a point given as fractions of its width and height.
-    func pixel(_ image: UIImage, x: CGFloat, y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat) {
-        guard let cg = image.cgImage else { return (0, 0, 0) }
+    /// The colour of the screen at a point given as fractions of its width and height, as 0...255 components.
+    /// A screenshot without a bitmap fails the test.
+    func pixel(_ image: UIImage, x: CGFloat, y: CGFloat) throws -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        let cg = try XCTUnwrap(image.cgImage, "the screenshot has no bitmap")
         let px = min(cg.width - 1, max(0, Int(CGFloat(cg.width) * x)))
         let py = min(cg.height - 1, max(0, Int(CGFloat(cg.height) * y)))
         var data = [UInt8](repeating: 0, count: 4)
-        data.withUnsafeMutableBytes { bytes in
+        let drawn = data.withUnsafeMutableBytes { bytes -> Bool in
             guard let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8,
-                                          bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                                          bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
             context.draw(cg, in: CGRect(x: -px, y: py - cg.height + 1, width: cg.width, height: cg.height))
+            return true
         }
-        return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
+        XCTAssertTrue(drawn, "the pixel could not be read")
+        return (CGFloat(data[0]), CGFloat(data[1]), CGFloat(data[2]))
     }
 
+    /// Asserts that the screen at (x, y) shows `expected` (0...255 components) within `tolerance` per component.
+    func assertColour(_ image: UIImage, x: CGFloat, y: CGFloat, is expected: (r: CGFloat, g: CGFloat, b: CGFloat),
+                      tolerance: CGFloat = 10, _ what: String) throws {
+        let c = try pixel(image, x: x, y: y)
+        let off = max(abs(c.r - expected.r), abs(c.g - expected.g), abs(c.b - expected.b))
+        XCTAssertLessThanOrEqual(off, tolerance, "\(what): got \(c), expected \(expected)")
+    }
+
+    /// Relative brightness, 0 (black) to 1 (white), of 0...255 components.
     func brightness(_ c: (r: CGFloat, g: CGFloat, b: CGFloat)) -> CGFloat {
-        0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+        (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255
     }
 }

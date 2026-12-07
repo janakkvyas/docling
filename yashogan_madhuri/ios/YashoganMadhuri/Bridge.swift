@@ -5,9 +5,10 @@ import Foundation
 ///
 /// A script injected at document start defines the object. Its methods normalise their arguments the way
 /// Android's JavaScript interface does (null and undefined are "not given", strings are strings, flags are
-/// booleans) and post `{method, args, anchor}` to the script message handler `yashoganBridge`. `anchor` is the
-/// position of the page's last tap, in web view points, so that the share popover on iPad points at the button
-/// that opened it. `appVersion()` answers synchronously from a constant written into the script.
+/// booleans) and post `{method, args, anchor}` to the script message handler `yashoganBridge`. `anchor` is a point
+/// in web view points for the share popover on iPad: the middle of the element last tapped if it is still on
+/// screen, else the middle of the top bar's Share button (the page's own share sheet closes before it shares), else
+/// the position of the last tap. `appVersion()` answers synchronously from a constant written into the script.
 enum Bridge {
     static let handlerName = "yashoganBridge"
     /// A hidden function of the injected script: the frame of the element the page was last tapped on.
@@ -48,16 +49,31 @@ enum Bridge {
             var t = e.target;
             anchorElement = t && t.closest ? (t.closest('button, a, [role="button"]') || t) : null;
           };
-          // where the element last tapped is now (after a rotation the share popover is pointed at it again)
-          Object.defineProperty(window, '\(anchorFunction)', { value: function () {
-            if (!anchorElement || !anchorElement.isConnected) return null;
-            var r = anchorElement.getBoundingClientRect();
-            return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null;
-          }, writable: false, configurable: false, enumerable: false });
+          // the frame of an element still in the page and on screen, else null
+          function frameOf(el) {
+            if (!el || !el.isConnected || typeof el.getBoundingClientRect !== 'function') return null;
+            var r = el.getBoundingClientRect();
+            if (!(r.width > 0 && r.height > 0)) return null;
+            var w = window.innerWidth, h = window.innerHeight;
+            if (w > 0 && h > 0 && (r.right <= 0 || r.bottom <= 0 || r.left >= w || r.top >= h)) return null;
+            return { x: r.left, y: r.top, width: r.width, height: r.height };
+          }
+          // What the share popover (iPad) points at: the element last tapped, where it is now; if it has gone (a
+          // button of the page's own share sheet, which closes before the share starts), the top bar's Share button.
+          function anchorFrame() {
+            return frameOf(anchorElement) ||
+              frameOf(typeof document.querySelector === 'function' ? document.querySelector('.bar [data-act="share"]') : null);
+          }
+          Object.defineProperty(window, '\(anchorFunction)', { value: anchorFrame,
+            writable: false, configurable: false, enumerable: false });
           document.addEventListener('touchend', remember, true);
           document.addEventListener('click', remember, true);
           function text(v) { return v === undefined || v === null ? null : String(v); }
-          function post(method, args) { handler.postMessage({ method: method, args: args, anchor: anchor }); }
+          function post(method, args) {
+            var f = anchorFrame();
+            handler.postMessage({ method: method, args: args,
+              anchor: f ? { x: f.x + f.width / 2, y: f.y + f.height / 2 } : anchor });
+          }
           var bridge = {
             shareText: function (t, subject) { post('shareText', [text(t), text(subject)]); },
             shareImage: function (data, fileName, caption) { post('shareImage', [text(data), text(fileName), text(caption)]); },

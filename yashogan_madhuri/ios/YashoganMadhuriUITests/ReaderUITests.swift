@@ -14,10 +14,19 @@ final class ReaderUITests: PageTestCase {
         launch()
         XCTAssertTrue(text(L.bookTitle).waitForExistence(timeout: 10), "the book's title")
         screenshot("home")
-        // nothing of the page is hidden under the status bar: the top bar's buttons start below it
-        let top = app.webViews.firstMatch.buttons.allElementsBoundByIndex.filter { $0.isHittable }
-            .map { $0.frame.minY }.min() ?? 0
-        XCTAssertGreaterThanOrEqual(top, app.windows.firstMatch.frame.minY + 44, "a button under the status bar")
+        // nothing of the page is hidden under the status bar (and the Dynamic Island in it): the page's buttons
+        // start below the status bar's real extent, which the Home Screen's element tree gives
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let bar = springboard.statusBars.firstMatch.exists ? springboard.statusBars.firstMatch : app.statusBars.firstMatch
+        XCTAssertTrue(bar.exists, "the status bar in the element tree")
+        let statusBottom = bar.frame.maxY
+        let buttons = app.webViews.firstMatch.buttons.allElementsBoundByIndex.filter { $0.isHittable }
+        print("YM: status bar \(bar.frame); top button \(buttons.map { $0.frame.minY }.min() ?? -1)")
+        XCTAssertGreaterThan(statusBottom, 20, "the status bar's height")
+        XCTAssertFalse(buttons.isEmpty, "buttons on the home screen")
+        for button in buttons {
+            XCTAssertGreaterThanOrEqual(button.frame.minY, statusBottom, "'\(button.label)' reaches under the status bar")
+        }
     }
 
     func test02SearchInRomanLettersOpensAPada() {
@@ -162,7 +171,10 @@ final class ReaderUITests: PageTestCase {
         app.terminate()
         app.launchEnvironment["YM_UITEST_RESET"] = "0" // keep the website data this time
         app.launch()
-        arriveHome()
+        // the choice made at the first launch is kept: no welcome sheet, the page in Gujarati
+        arriveHomeWithoutWelcome()
+        XCTAssertTrue(exactText(L.titles["ગુજરાતી"]!).exists, "the Gujarati title after the restart")
+        screenshot("home after restart")
         openPada1()
         XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
             .waitForExistence(timeout: 10), "still a favourite after the restart")
@@ -180,25 +192,36 @@ final class ReaderUITests: PageTestCase {
         waitUntil(20, "the card sheet") { lowestButton(L.save, exactly: true) != nil }
         sleep(2)
         lowestButton(L.save, exactly: true)?.tap()
-        // the page's message stays on screen for under 3 seconds: watch for it and for a permission alert together
+        // the page's translated message (the host sends "photos-denied|<the app's name>"); watch for it and for a
+        // permission alert together
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-        let refused = text(["no permission"])
-        var sawMessage = false
+        let refused = text(L.photosDenied)
+        var message: String?
         waitUntil(15, "a permission alert or the page's message") {
-            if refused.exists { sawMessage = true; screenshot("photos refused"); return true }
+            if refused.exists { message = refused.label; screenshot("photos refused"); return true }
             return alert.exists
         }
-        if !sawMessage {
+        if message == nil {
             let refuse = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
             XCTAssertTrue(refuse.exists, "a Don't Allow button in: \(alert.buttons.allElementsBoundByIndex.map { $0.label })")
             refuse.tap()
-            XCTAssertTrue(refused.waitForExistence(timeout: 10), "the page says there is no permission")
+            XCTAssertTrue(refused.waitForExistence(timeout: 10), "the page says Photos access is off")
+            message = refused.label
             screenshot("photos refused")
         }
+        print("YM: refusal message '\(message ?? "")'")
+        // the app's name as Settings lists it on this (English) simulator, inside the page's own sentence
+        XCTAssertTrue(message?.contains("Settings › Yashogan › Photos") == true, "the way to Settings: \(message ?? "")")
+        XCTAssertFalse(message?.contains("photos-denied") == true, "the raw message instead of the page's sentence")
         XCTAssertFalse(text(L.saved).exists)
+        // failure messages stay for about 6 seconds: still there 2 seconds later
+        sleep(2)
+        XCTAssertTrue(refused.exists, "the message is still on screen 2 s later")
         XCTAssertEqual(app.state, .runningForeground)
-        // the card sheet still works: Share opens the system share sheet
-        lowestButton(L.share, exactly: true)?.tap()
+        // the card sheet still works, and the message does not cover its buttons: Share opens the system share sheet
+        let share = lowestButton(L.share, exactly: true)
+        XCTAssertNotNil(share, "the card sheet's Share button can be tapped while the message shows")
+        share?.tap()
         XCTAssertTrue(systemShareSheet().waitForExistence(timeout: 20), "the system share sheet after the refusal")
         closeSystemShareSheet()
     }
@@ -213,31 +236,30 @@ final class ReaderUITests: PageTestCase {
 
 /// The page in the phone's dark and light appearance, as at a first launch (no theme chosen yet).
 final class AppearanceUITests: PageTestCase {
-    func testDarkAppearanceAtLaunch() {
+    func testDarkAppearanceAtLaunch() throws {
         launch(appearance: "dark")
         sleep(1)
         let image = XCUIScreen.main.screenshot().image
         screenshot("dark home")
-        let edge = pixel(image, x: 0.01, y: 0.75)
-        XCTAssertLessThan(brightness(edge), 0.12, "dark page background, got \(edge)")
-        checkNoWhiteBars(image)
+        try assertColour(image, x: 0.01, y: 0.75, is: L.paperNight, "the night paper at the left edge")
+        try checkEdges(image, paper: L.paperNight)
     }
 
-    func testLightAppearanceAtLaunch() {
+    func testLightAppearanceAtLaunch() throws {
         launch(appearance: "light")
         sleep(1)
         let image = XCUIScreen.main.screenshot().image
         screenshot("light home")
-        let edge = pixel(image, x: 0.01, y: 0.75)
-        XCTAssertGreaterThan(brightness(edge), 0.85, "light page background, got \(edge)")
-        checkNoWhiteBars(image)
+        try assertColour(image, x: 0.01, y: 0.75, is: L.paperLight, "the light paper at the left edge")
+        try checkEdges(image, paper: L.paperLight)
     }
 
-    /// The status bar area shows the page's dark top bar, and the very bottom row is the page, not white.
-    private func checkNoWhiteBars(_ image: UIImage) {
-        let top = pixel(image, x: 0.5, y: 0.005)
+    /// The status bar area shows the page's dark top bar, and the very bottom row is the page's paper, not a
+    /// strip of another colour.
+    private func checkEdges(_ image: UIImage, paper: (r: CGFloat, g: CGFloat, b: CGFloat)) throws {
+        let top = try pixel(image, x: 0.5, y: 0.005)
         XCTAssertLessThan(brightness(top), 0.5, "the strip behind the status bar, got \(top)")
-        let bottom = pixel(image, x: 0.02, y: 0.998)
-        XCTAssertLessThan(bottom.r + bottom.g + bottom.b, 2.97, "pure white at the bottom edge")
+        try assertColour(image, x: 0.02, y: 0.998, is: paper, "the bottom edge")
+        try assertColour(image, x: 0.5, y: 0.998, is: paper, "the bottom edge under the home indicator")
     }
 }

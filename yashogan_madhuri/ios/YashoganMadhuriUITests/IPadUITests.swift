@@ -30,6 +30,19 @@ final class IPadUITests: PageTestCase {
         print("YM: popover exists \(popover.exists), frame \(popover.frame), window \(app.windows.firstMatch.frame)")
         XCTAssertTrue(popover.exists, "the share sheet is a popover")
         XCTAssertLessThan(popover.frame.width, app.windows.firstMatch.frame.width / 2, "a popover, not a full-screen sheet")
+        // "As text" was tapped in the page's own share sheet, which closes before the popover opens: the popover
+        // points at the top bar's Share button instead, so it hangs just below that button
+        let topShare = app.webViews.firstMatch.buttons.matching(predicate(L.share, exactly: true))
+            .allElementsBoundByIndex.filter { $0.exists }.min { $0.frame.midY < $1.frame.midY }
+        print("YM: text popover \(popover.frame), top bar Share \(String(describing: topShare?.frame))")
+        if let button = topShare?.frame {
+            XCTAssertTrue((popover.frame.minX - 30...popover.frame.maxX + 30).contains(button.midX),
+                          "the popover lies under the top bar's Share button: \(popover.frame) vs \(button)")
+            XCTAssertGreaterThanOrEqual(popover.frame.minY, button.midY, "the popover opens below the Share button")
+            XCTAssertLessThan(popover.frame.minY - button.maxY, 60, "the popover starts right under the Share button")
+        } else {
+            XCTFail("the top bar's Share button")
+        }
         // a tap outside the popover closes it
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.95)).tap()
         waitUntil(10, "the popover closes") { !systemShareSheet().exists }

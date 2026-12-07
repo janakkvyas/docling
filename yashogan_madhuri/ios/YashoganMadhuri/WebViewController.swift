@@ -8,6 +8,12 @@ final class WebViewController: UIViewController {
     private var canGoBack = true
     private var keepScreenOn = false
     private var isActive = true
+    /// Ends of the web content process: reloads stop after three within 30 seconds.
+    private var reloadGuard = ReloadGuard()
+    /// A reload after such an end is under way (until the page has loaded or failed).
+    private var isReloading = false
+    /// The native "tap to reload" screen, shown when reloads have stopped.
+    private var stoppedView: UIView?
     /// Where the open share popover points (iPad), and the size of the web view when it was placed there.
     private var popoverAnchor: (point: CGPoint, size: CGSize)?
     private lazy var edgeSwipe: UIScreenEdgePanGestureRecognizer = {
@@ -130,19 +136,84 @@ final class WebViewController: UIViewController {
 
     /// iOS may end the web content process while the app is in the background without telling the web view's
     /// delegate until the page is used again; the reader would come back to a blank screen. Ask the page for a
-    /// sign of life and reload it if its process is gone (the page restores its place from its own storage).
+    /// sign of life and reload it if its process is gone (the page restores its place from its own storage). Not
+    /// while a reload is already under way or the "tap to reload" screen is shown.
     func sceneWillEnterForeground() {
+        guard !isReloading, stoppedView == nil else { return }
         webView.evaluateJavaScript("1") { [weak self] _, error in
-            guard let self = self, let error = error as? WKError, error.code == .webContentProcessTerminated else { return }
-            self.reloadAfterCrash()
+            guard let self = self, !self.isReloading, self.stoppedView == nil,
+                  let error = error as? WKError, error.code == .webContentProcessTerminated else { return }
+            self.webContentProcessEnded()
         }
     }
 
-    private func reloadAfterCrash() {
+    /// The web content process has ended: reload, unless it has ended too often in a short time.
+    private func webContentProcessEnded() {
+        if reloadGuard.processEnded() {
+            reload()
+        } else {
+            NSLog("YashoganMadhuri: the page's process ended %ld times in %.0f s; reloads stopped",
+                  reloadGuard.ends.count, reloadGuard.window)
+            showStopped()
+        }
+    }
+
+    private func reload() {
+        isReloading = true
         if Site.isSiteURL(webView.url) {
             webView.reload()
         } else {
             webView.load(URLRequest(url: Site.startURL))
+        }
+    }
+
+    /// A plain native screen over the page: a message, and a tap anywhere reloads it.
+    private func showStopped() {
+        isReloading = false
+        guard stoppedView == nil else { return }
+        let screen = UIView()
+        screen.backgroundColor = UIColor(named: "LaunchBackground")
+        let label = UILabel()
+        label.text = Self.stoppedMessage
+        label.textColor = .white
+        label.font = UIFont.preferredFont(forTextStyle: .title3)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        screen.addSubview(label)
+        screen.isAccessibilityElement = true
+        screen.accessibilityLabel = Self.stoppedMessage
+        screen.accessibilityTraits = .button
+        screen.accessibilityIdentifier = "reload"
+        screen.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(reloadTapped)))
+        screen.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(screen)
+        NSLayoutConstraint.activate([
+            screen.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            screen.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            screen.topAnchor.constraint(equalTo: view.topAnchor),
+            screen.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            label.leadingAnchor.constraint(equalTo: screen.safeAreaLayoutGuide.leadingAnchor, constant: 32),
+            label.trailingAnchor.constraint(equalTo: screen.safeAreaLayoutGuide.trailingAnchor, constant: -32),
+            label.centerYAnchor.constraint(equalTo: screen.centerYAnchor),
+        ])
+        stoppedView = screen
+    }
+
+    @objc private func reloadTapped() {
+        stoppedView?.removeFromSuperview()
+        stoppedView = nil
+        reloadGuard.reset()
+        reload()
+    }
+
+    /// The words of the "tap to reload" screen in the app's language (English, Gujarati or Hindi).
+    static var stoppedMessage: String {
+        switch Bundle.main.preferredLocalizations.first {
+        case "gu": return "પાનું અટકી ગયું. ફરી ખોલવા માટે અહીં દબાવો."
+        case "hi": return "पृष्ठ रुक गया। फिर से खोलने के लिए यहाँ दबाएँ।"
+        default: return "The page stopped. Tap here to open it again."
         }
     }
 
@@ -316,8 +387,20 @@ extension WebViewController: WKNavigationDelegate {
         documentStarted()
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        isReloading = false
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        isReloading = false
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        isReloading = false
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        reloadAfterCrash()
+        webContentProcessEnded()
     }
 }
 
