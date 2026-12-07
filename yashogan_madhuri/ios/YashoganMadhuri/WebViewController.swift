@@ -8,7 +8,8 @@ final class WebViewController: UIViewController {
     private var canGoBack = true
     private var keepScreenOn = false
     private var isActive = true
-    private var sharing = false
+    /// Where the open share popover points (iPad), and the size of the web view when it was placed there.
+    private var popoverAnchor: (point: CGPoint, size: CGSize)?
     private lazy var edgeSwipe: UIScreenEdgePanGestureRecognizer = {
         let swipe = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(edgeSwiped(_:)))
         swipe.edges = .left
@@ -52,6 +53,9 @@ final class WebViewController: UIViewController {
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.contentInsetAdjustmentBehavior = .never // the page pads itself with env(safe-area-inset-*)
         webView.scrollView.keyboardDismissMode = .none
+        // The page asks for no rubber-banding (`overscroll-behavior-y: none` in app.css), which WebKit honours only
+        // from iOS 16 on. Without it, pulling the page down would show the paper colour under the white status bar.
+        webView.scrollView.bounces = false
         if #available(iOS 16.4, *) {
             #if DEBUG
             webView.isInspectable = true
@@ -92,11 +96,9 @@ final class WebViewController: UIViewController {
                                                     modifiedSince: .distantPast) { group.leave() }
         }
         group.enter()
-        let rules = """
-        [{"trigger":{"url-filter":"^(https?|wss?|ftp|blob|file):"},"action":{"type":"block"}}]
-        """
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "no-network",
-                                                               encodedContentRuleList: rules) { [weak self] list, _ in
+                                                               encodedContentRuleList: Site.blockedLoadsRules) {
+            [weak self] list, _ in
             if let list = list { self?.webView.configuration.userContentController.add(list) }
             group.leave()
         }
@@ -115,6 +117,24 @@ final class WebViewController: UIViewController {
     func sceneDidEnterBackground() {
         isActive = false
         applyKeepScreenOn()
+    }
+
+    /// iOS may end the web content process while the app is in the background without telling the web view's
+    /// delegate until the page is used again; the reader would come back to a blank screen. Ask the page for a
+    /// sign of life and reload it if its process is gone (the page restores its place from its own storage).
+    func sceneWillEnterForeground() {
+        webView.evaluateJavaScript("1") { [weak self] _, error in
+            guard let self = self, let error = error as? WKError, error.code == .webContentProcessTerminated else { return }
+            self.reloadAfterCrash()
+        }
+    }
+
+    private func reloadAfterCrash() {
+        if Site.isSiteURL(webView.url) {
+            webView.reload()
+        } else {
+            webView.load(URLRequest(url: Site.startURL))
+        }
     }
 
     private func applyKeepScreenOn() {
@@ -194,29 +214,33 @@ final class WebViewController: UIViewController {
     }
 
     private func presentShareSheet(items: [Any], action: String, anchor: CGPoint?, cleanup: (() -> Void)?) {
-        guard !sharing, presentedViewController == nil else {
+        // Whether a sheet is open is read from UIKit itself, so that a completion handler that never runs cannot
+        // block sharing for the rest of the session.
+        guard presentedViewController == nil else {
             cleanup?()
             report(action, ok: false, "a share sheet is already open")
             return
         }
         let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
         sheet.completionWithItemsHandler = { [weak self] _, _, _, error in
-            self?.sharing = false
+            self?.popoverAnchor = nil
             cleanup?()
             if let error = error { self?.report(action, ok: false, error.localizedDescription) }
         }
+        popoverAnchor = nil
         if let popover = sheet.popoverPresentationController {
             popover.sourceView = webView
+            popover.delegate = self
             let bounds = webView.bounds
             if let point = anchor, bounds.contains(point) {
                 popover.sourceRect = CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2)
                 popover.permittedArrowDirections = .any
+                popoverAnchor = (point, bounds.size)
             } else {
                 popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
                 popover.permittedArrowDirections = []
             }
         }
-        sharing = true
         present(sheet, animated: true) { [weak self] in
             self?.report(action, ok: true, "share sheet opened")
         }
@@ -284,11 +308,7 @@ extension WebViewController: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if Site.isSiteURL(webView.url) {
-            webView.reload()
-        } else {
-            webView.load(URLRequest(url: Site.startURL))
-        }
+        reloadAfterCrash()
     }
 }
 
@@ -301,6 +321,24 @@ extension WebViewController: WKUIDelegate {
     func webView(_ webView: WKWebView, contextMenuConfigurationForElement elementInfo: WKContextMenuElementInfo,
                  completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
         completionHandler(nil) // no link previews or link menus
+    }
+}
+
+extension WebViewController: UIPopoverPresentationControllerDelegate {
+    /// After a rotation or a change of window size the tapped button has moved: point the popover at where it is
+    /// now (PopoverAnchor), or at the middle of the page if it was opened without a tap.
+    func popoverPresentationController(_ popoverPresentationController: UIPopoverPresentationController,
+                                       willRepositionPopoverTo rect: UnsafeMutablePointer<CGRect>,
+                                       in view: AutoreleasingUnsafeMutablePointer<UIView>) {
+        let size = webView.bounds.size
+        view.pointee = webView
+        guard let anchor = popoverAnchor else {
+            rect.pointee = CGRect(x: size.width / 2, y: size.height / 2, width: 0, height: 0)
+            return
+        }
+        let point = PopoverAnchor.moved(anchor.point, from: anchor.size, to: size)
+        popoverAnchor = (point, size)
+        rect.pointee = CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2)
     }
 }
 

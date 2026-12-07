@@ -27,6 +27,7 @@ final class IPadUITests: PageTestCase {
         sleep(1)
         screenshot("share popover, text")
         let popover = app.popovers.firstMatch
+        print("YM: popover exists \(popover.exists), frame \(popover.frame), window \(app.windows.firstMatch.frame)")
         if popover.exists {
             XCTAssertLessThan(popover.frame.width, app.windows.firstMatch.frame.width, "a popover, not a full-screen sheet")
         }
@@ -43,5 +44,18 @@ final class IPadUITests: PageTestCase {
         XCTAssertTrue(systemShareSheet().waitForExistence(timeout: 20), "the share popover for the picture")
         sleep(1)
         screenshot("share popover, picture")
+
+        // turning the iPad with the popover open: it stays open and points at the Share button where it is now
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        screenshot("share popover, picture, after turning")
+        let sheet = systemShareSheet()
+        XCTAssertTrue(sheet.exists, "the popover after turning")
+        let window = app.windows.firstMatch.frame
+        print("YM: after turning, popover \(app.popovers.firstMatch.frame), share sheet item \(sheet.frame), window \(window)")
+        XCTAssertTrue(window.contains(CGPoint(x: sheet.frame.midX, y: sheet.frame.midY)), "the popover is on screen")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        screenshot("share popover, picture, portrait again")
     }
 }

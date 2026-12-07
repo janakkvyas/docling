@@ -41,6 +41,9 @@ final class ReaderUITests: PageTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(predicate(["Copy"], exactly: true)).firstMatch.exists)
         closeSystemShareSheet()
         XCTAssertTrue(text(L.pada1SecondLine).waitForExistence(timeout: 5), "back on the pada")
+        // closing the sheet without sharing is not a failure: the page says nothing
+        sleep(1)
+        XCTAssertFalse(text(L.failed).exists, "a failure message after the share sheet was closed")
     }
 
     func test04ShareTheImageCard() {
@@ -103,10 +106,20 @@ final class ReaderUITests: PageTestCase {
     func test07EdgeSwipeGoesBack() {
         launch()
         openPada1()
+        // go on to pada 2 (it replaces pada 1 in the history): a swipe to the right inside the reader is also the
+        // page's own "previous pada" gesture, which must not fire when the swipe starts at the screen's edge
+        let next = app.webViews.firstMatch.links.matching(predicate(L.nextPada)).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10), "the link to the next pada")
+        next.tap()
+        waitUntil(10, "pada 2 is open") { !text(L.pada1SecondLine).exists }
         swipeFromLeftEdge()
-        // back from the pada to the search results
-        waitUntil(10, "the pada is closed") { !text(L.pada1SecondLine).exists }
+        // back from the pada to the search results, not to pada 1
+        let result = app.webViews.firstMatch.links.matching(predicate(L.pada1FirstLine)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10), "back on the search results")
+        sleep(2)
         screenshot("after swipe from the pada")
+        XCTAssertFalse(text(L.pada1SecondLine).exists, "the edge swipe also turned to the previous pada")
+        XCTAssertTrue(result.exists, "still on the search results")
         swipeFromLeftEdge()
         XCTAssertTrue(text(L.bookTitle).waitForExistence(timeout: 10), "back on the home screen")
         screenshot("home after swipes")
@@ -155,6 +168,33 @@ final class ReaderUITests: PageTestCase {
         XCTAssertTrue(app.webViews.firstMatch.descendants(matching: .any).matching(predicate(L.favRemove, exactly: true)).firstMatch
             .waitForExistence(timeout: 10), "still a favourite after the restart")
         screenshot("favourite after restart")
+    }
+
+    /// Saving when the reader has refused Photos access: the page is told why, and the app carries on.
+    /// The workflow runs this test on its own, after `simctl privacy revoke photos-add`; in the main run it is
+    /// skipped, because test05 has allowed access by then. If the system asks, the test refuses.
+    func test10SaveWithPhotosAccessRefused() {
+        launch()
+        openPada1()
+        openPageShareSheet()
+        lowestButton(L.asImage)?.tap()
+        waitUntil(20, "the card sheet") { lowestButton(L.save, exactly: true) != nil }
+        sleep(2)
+        lowestButton(L.save, exactly: true)?.tap()
+        let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if alert.waitForExistence(timeout: 5) {
+            let refuse = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
+            XCTAssertTrue(refuse.exists, "a Don't Allow button in: \(alert.buttons.allElementsBoundByIndex.map { $0.label })")
+            refuse.tap()
+        }
+        XCTAssertTrue(text(["no permission"]).waitForExistence(timeout: 10), "the page says there is no permission")
+        screenshot("photos refused")
+        XCTAssertFalse(text(L.saved).exists)
+        XCTAssertEqual(app.state, .runningForeground)
+        // the card sheet still works: Share opens the system share sheet
+        lowestButton(L.share, exactly: true)?.tap()
+        XCTAssertTrue(systemShareSheet().waitForExistence(timeout: 20), "the system share sheet after the refusal")
+        closeSystemShareSheet()
     }
 
     func swipeFromLeftEdge() {

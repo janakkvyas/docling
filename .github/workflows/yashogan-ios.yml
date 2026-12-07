@@ -75,7 +75,18 @@ jobs:
           xcrun simctl bootstatus "$IPHONE" -b > /dev/null
           ci/xcb.sh test-iphone test-without-building -project "$PROJECT" -scheme "$SCHEME" \
             -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath out/iphone.xcresult \
+            -skip-testing:YashoganMadhuriUITests/ReaderUITests/test10SaveWithPhotosAccessRefused \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: UI test on iPhone 17 with Photos access refused
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xcrun simctl bootstatus "$IPHONE" -b > /dev/null
+          # the reader said "Don't Allow" earlier: saving must fail politely
+          xcrun simctl privacy "$IPHONE" revoke photos-add in.pushti.yashoganmadhuri
+          ci/xcb.sh test-photos-refused test-without-building -project "$PROJECT" -scheme "$SCHEME" \
+            -destination "id=$IPHONE" -derivedDataPath build/dd -resultBundlePath out/photos-refused.xcresult \
+            -only-testing:YashoganMadhuriUITests/ReaderUITests/test10SaveWithPhotosAccessRefused CODE_SIGNING_ALLOWED=NO
 
       - name: UI test on iPad (share popover)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -90,13 +101,13 @@ jobs:
               -only-testing:YashoganMadhuriUITests/IPadUITests CODE_SIGNING_ALLOWED=NO
           }
           # a test runner that hangs before it connects is a simulator start-up failure: try once more
-          run || { grep -qE "hung before establishing connection|never finished bootstrapping" out/logs/test-ipad.log && echo "retrying" && run; }
+          run || { grep -qE "hung before establishing connection|never finished bootstrapping|Failed to install or launch the test runner" out/logs/test-ipad.log && echo "retrying" && run; }
 
       - name: Test summaries and screenshots
         if: always()
         run: |
           mkdir -p out/screenshots out/summary
-          for r in iphone ipad; do
+          for r in iphone photos-refused ipad; do
             [ -d "out/$r.xcresult" ] || continue
             xcrun xcresulttool get test-results summary --path "out/$r.xcresult" > "out/summary/$r-summary.json" || true
             xcrun xcresulttool get test-results tests --path "out/$r.xcresult" > "out/summary/$r-tests.json" || true

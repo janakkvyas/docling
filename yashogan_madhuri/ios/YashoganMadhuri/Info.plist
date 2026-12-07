@@ -19,7 +19,7 @@
 		<string>hi</string>
 	</array>
 	<key>CFBundleName</key>
-	<string>Yashogan Madhuri</string>
+	<string>Yashogan</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>

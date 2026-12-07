@@ -44,6 +44,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         page?.sceneDidBecomeActive()
     }
 
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        page?.sceneWillEnterForeground()
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
         page?.sceneDidEnterBackground()
     }

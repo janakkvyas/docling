@@ -19,6 +19,10 @@ enum L {
     static let pada1FirstLine = ["ભોર ભયો", "भोर भयो", "Bhor bhayo"]
     /// Words of its second line.
     static let pada1SecondLine = ["હે રસના", "हे रसना", "He rasna"]
+    /// The link to the next pada at the end of the reader.
+    static let nextPada = ["આગલું પદ", "अगला पद", "Next pada"]
+    /// The page's message for a failed action (onAndroidResult with ok false).
+    static let failed = ["થઈ શક્યું નહીં", "नहीं हो सका", "That did not work"]
 }
 
 /// Common steps of the UI tests: a fresh start of the real app, and finding the page's elements in any of its
@@ -64,7 +68,8 @@ class PageTestCase: XCTestCase {
         let notSearch = NSCompoundPredicate(notPredicateWithSubpredicate: predicate(L.searchPlaceholder))
         let gujarati = app.webViews.firstMatch.buttons.matching(
             NSCompoundPredicate(andPredicateWithSubpredicates: [predicate(["ગુજરાતી"]), notSearch])).firstMatch
-        guard gujarati.waitForExistence(timeout: 4), gujarati.isHittable else { return }
+        // tap() scrolls the sheet if the button is below its fold
+        guard gujarati.waitForExistence(timeout: 4) else { return }
         screenshot("welcome")
         gujarati.tap()
         sleep(1)
