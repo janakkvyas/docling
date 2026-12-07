@@ -183,14 +183,18 @@ final class ReaderUITests: PageTestCase {
         // the page's message stays on screen for under 3 seconds: watch for it and for a permission alert together
         let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
         let refused = text(["no permission"])
-        waitUntil(15, "a permission alert or the page's message") { alert.exists || refused.exists }
-        if alert.exists {
+        var sawMessage = false
+        waitUntil(15, "a permission alert or the page's message") {
+            if refused.exists { sawMessage = true; screenshot("photos refused"); return true }
+            return alert.exists
+        }
+        if !sawMessage {
             let refuse = alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch
             XCTAssertTrue(refuse.exists, "a Don't Allow button in: \(alert.buttons.allElementsBoundByIndex.map { $0.label })")
             refuse.tap()
+            XCTAssertTrue(refused.waitForExistence(timeout: 10), "the page says there is no permission")
+            screenshot("photos refused")
         }
-        XCTAssertTrue(refused.waitForExistence(timeout: 10), "the page says there is no permission")
-        screenshot("photos refused")
         XCTAssertFalse(text(L.saved).exists)
         XCTAssertEqual(app.state, .runningForeground)
         // the card sheet still works: Share opens the system share sheet
