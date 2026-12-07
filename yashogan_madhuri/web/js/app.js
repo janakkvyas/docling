@@ -74,14 +74,22 @@
     };
   }());
 
-  var SIZE_STEPS = [17, 19, 21, 23.5, 26];
+  // Reading sizes in px (Gujarati and Hindi; Hinglish is drawn at 0.93 of these, css/app.css). The interface scales
+  // with the chosen size in proportion to the default step (uiScale), never below 0.9 of its default.
+  var SIZE_STEPS = [17, 19, 21, 23.5, 26, 30];
+  var SIZE_DEFAULT = 2;
   var prefs = (function () {
     var p = store.get('ym.prefs.v1') || {};
+    var theme = /^(light|sepia|dark)$/.test(p.theme) ? p.theme : '';
+    // themeChosen: the reader picked a theme in the settings; until then the app follows the phone's dark mode.
+    // Prefs saved before this flag existed hold "light" by default, so only sepia or dark counts as a choice there.
+    var chosen = typeof p.themeChosen === 'boolean' ? p.themeChosen && !!theme : (theme === 'sepia' || theme === 'dark');
     return {
       script: /^(gu|hi|en)$/.test(p.script) ? p.script : 'gu',
       second: /^(gu|hi|en)$/.test(p.second) ? p.second : '',
-      size: typeof p.size === 'number' && p.size >= 0 && p.size < SIZE_STEPS.length ? Math.round(p.size) : 2,
-      theme: /^(light|sepia|dark)$/.test(p.theme) ? p.theme : 'light',
+      size: typeof p.size === 'number' && p.size >= 0 && p.size < SIZE_STEPS.length ? Math.round(p.size) : SIZE_DEFAULT,
+      theme: chosen ? theme : 'light',
+      themeChosen: chosen,
       keepOn: !!p.keepOn,
       cardStyle: /^(pothi|maroon|plain)$/.test(p.cardStyle) ? p.cardStyle : 'pothi'
     };
@@ -176,7 +184,7 @@
     });
     (Array.isArray(BOOK.sections) ? BOOK.sections : []).forEach(function (s) {
       if (!s || secById[str(s.id)]) return;
-      var sec = { id: str(s.id), title: str(s.title), pis: [] };
+      var sec = { id: str(s.id), title: str(s.title), sub: str(s.sub).trim(), pis: [] };
       secById[sec.id] = sec;
       sections.push(sec);
     });
@@ -184,7 +192,7 @@
       var sid = str(p.section);
       var sec = secById[sid];
       if (!sec) {
-        sec = { id: sid, title: '', pis: [] };
+        sec = { id: sid, title: '', sub: '', pis: [] };
         secById[sid] = sec;
         sections.push(sec);
       }
@@ -460,16 +468,43 @@
   /* ---- theme, script, size ------------------------------------------------------------------------------ */
 
   var THEME_BAR = { light: '#6c1826', sepia: '#5b2816', dark: '#24120f' };
+  var darkQuery = null;
+  try { darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null; } catch (e) { darkQuery = null; }
+  // the theme on screen: the reader's choice, else the phone's dark mode (js/boot.js decides the same way)
+  function themeNow() {
+    if (prefs.themeChosen) return prefs.theme;
+    return darkQuery && darkQuery.matches ? 'dark' : 'light';
+  }
+  function uiScale() {
+    return Math.max(0.9, SIZE_STEPS[prefs.size] / SIZE_STEPS[SIZE_DEFAULT]);
+  }
+  var lookTheme = '';
   function applyLook() {
-    document.documentElement.className = 't-' + prefs.theme;
-    document.documentElement.lang = prefs.script;
-    document.documentElement.style.setProperty('--rs', SIZE_STEPS[prefs.size] + 'px');
+    var theme = themeNow();
+    var ui = uiScale();
+    var root = document.documentElement;
+    root.className = 't-' + theme + (ui > 1.05 ? ' ui-m' : '') + (ui >= 1.2 ? ' ui-l' : '');
+    root.lang = prefs.script;
+    root.style.setProperty('--rs', SIZE_STEPS[prefs.size] + 'px');
+    root.style.setProperty('--ui', String(Math.round(ui * 10000) / 10000));
     document.body.className = 's-' + prefs.script;
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', THEME_BAR[prefs.theme]);
+    if (meta) meta.setAttribute('content', THEME_BAR[theme]);
+    lookTheme = theme;
     if (bridgeHas('setTheme')) {
-      try { bridge.setTheme(prefs.theme); } catch (e) { /* ignore */ }
+      try { bridge.setTheme(theme); } catch (e) { /* ignore */ }
     }
+  }
+  // the phone switches between light and dark while the app is open: follow it unless the reader chose a theme
+  function onSchemeChange() {
+    if (!prefs.themeChosen && themeNow() !== lookTheme) {
+      applyLook();
+      refreshSettingsSheet();
+    }
+  }
+  if (darkQuery) {
+    if (typeof darkQuery.addEventListener === 'function') darkQuery.addEventListener('change', onSchemeChange);
+    else if (typeof darkQuery.addListener === 'function') darkQuery.addListener(onSchemeChange);
   }
 
   var wakeLock = null;
@@ -515,9 +550,17 @@
       toast(t('failed') + (message ? ' (' + message + ')' : ''));
       return;
     }
-    if (action === 'copyText') toast(t('copied'));
+    // Android 13 and later confirm a copy themselves; a second message would repeat theirs
+    if (action === 'copyText') { if (!systemConfirmsCopy()) toast(t('copied')); }
     else if (action === 'saveImage') toast(t('saved'));
   };
+
+  // Inside the Android app on Android 13 or later the system shows its own confirmation of a copy.
+  function systemConfirmsCopy() {
+    if (!bridge) return false;
+    var m = /Android (\d+)/.exec(navigator.userAgent || '');
+    return !!m && +m[1] >= 13;
+  }
 
   /* ---- views -------------------------------------------------------------------------------------------- */
 
@@ -563,7 +606,7 @@
     var sc = prefs.script;
     var nRagas = ragaGroups.filter(function (g) { return g.name; }).length;
     var h = '<header class="hero"><div class="top"><a class="ib" href="#/about" aria-label="' + esc(t('about')) + '">' + icon('info') + '</a>' +
-      settingsBtn() + '</div>' + LOTUS + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
+      settingsBtn() + '</div>' + LOTUS + invocation(sc) + '<h1>' + esc(bookTitle(sc)) + '</h1><p class="sub">' + esc(t('padas', { n: num(pads.length) })) +
       (BOOK.meta && BOOK.meta.editor ? ' · ' + esc(cv(BOOK.meta.editor, sc)) : '') + '</p></header>';
     h += '<main class="page">';
     h += '<button class="search-cta" data-act="open-search">' + icon('search') + '<span>' + esc(t('searchPh')) + '</span></button>';
@@ -594,7 +637,12 @@
     return { html: h, title: bookTitle(sc) };
   }
   function tile(href, ic, label, sub) {
-    return '<a class="tile" href="' + href + '"><span class="ti">' + icon(ic) + '</span><b>' + esc(label) + '</b><small>' + esc(sub) + '</small></a>';
+    return '<a class="tile" href="' + href + '"><span class="ti">' + icon(ic) + '</span><span class="tt"><b>' + esc(label) + '</b><small>' + esc(sub) + '</small></span></a>';
+  }
+  // The invocation printed at the head of the book's body (meta.invocation[0]; the second line repeats the title).
+  function invocation(sc) {
+    var inv = BOOK.meta && Array.isArray(BOOK.meta.invocation) ? str(BOOK.meta.invocation[0]).trim() : '';
+    return inv ? '<p class="inv">' + esc(cv(inv, sc)) + '</p>' : '';
   }
 
   function viewSections() {
@@ -603,7 +651,7 @@
     h += '<main class="page"><ul class="list">';
     sections.forEach(function (s, i) {
       h += '<li><a class="row" href="#/section/' + enc(s.id) + '"><span class="sn">' + esc(num(i + 1)) + '</span><span class="tx">' +
-        '<span class="fl">' + esc(sectionTitle(s, sc)) + '</span><span class="mt">' + esc(rangeOf(s.pis, sc)) + '</span></span>' +
+        '<span class="fl">' + esc(sectionTitle(s, sc)) + '</span>' + (s.sub ? '<span class="sub">' + esc(cv(s.sub, sc)) + '</span>' : '') + '<span class="mt">' + esc(rangeOf(s.pis, sc)) + '</span></span>' +
         '<span class="ct">' + esc(num(s.pis.length)) + '</span></a></li>';
     });
     h += '</ul></main>';
@@ -615,7 +663,8 @@
     if (!s) return viewNotFound();
     var sc = prefs.script;
     var h = bar(sectionTitle(s, sc), t('padas', { n: num(s.pis.length) }) + ' · ' + rangeOf(s.pis, sc), searchBtn() + settingsBtn());
-    h += '<main class="page"><ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
+    h += '<main class="page">' + (s.sub ? '<p class="sec-sub">' + esc(cv(s.sub, sc)) + '</p>' : '') +
+      '<ul class="list">' + s.pis.map(function (pi) { return padRow(pi); }).join('') + '</ul></main>';
     return { html: h, title: sectionTitle(s, sc) };
   }
 
@@ -1240,7 +1289,7 @@
     h += '</span><button class="ib" data-act="size" data-v="1" aria-label="' + esc(t('larger')) + '"' + (prefs.size >= SIZE_STEPS.length - 1 ? ' disabled' : '') + '>A<small>+</small></button></div></div>';
     h += '<div class="opt"><div class="lab">' + esc(t('theme')) + '</div><div class="themes" role="group" aria-label="' + esc(t('theme')) + '">';
     ['light', 'sepia', 'dark'].forEach(function (th) {
-      h += '<button class="sw-' + th + '" data-act="set-theme" data-v="' + th + '" aria-pressed="' + (prefs.theme === th) + '"><i></i>' + esc(t(th)) + '</button>';
+      h += '<button class="sw-' + th + '" data-act="set-theme" data-v="' + th + '" aria-pressed="' + (themeNow() === th) + '"><i></i>' + esc(t(th)) + '</button>';
     });
     h += '</div></div>';
     h += '<div class="opt"><button class="tog" role="switch" data-act="keep-on" aria-checked="' + prefs.keepOn + '"><span>' + esc(t('keepOn')) +
@@ -1259,6 +1308,13 @@
     return pi === undefined ? -1 : pi;
   }
 
+  // An editorial note of this edition (an "n" block with its own Hindi and English wording, contract 1) is shown in
+  // the reader but is not part of the pada: it stays out of the shared and copied text and the image card. A footnote
+  // of the printed book (an "n" block without them) is part of the page and goes with it.
+  function isEditorial(ln) {
+    return ln.k === 'n' && !!ln.tr;
+  }
+
   function padText(pi, script) {
     var p = pads[pi];
     var out = [];
@@ -1269,7 +1325,7 @@
     var lines = linesOf(pi);
     var prevB = null;
     lines.forEach(function (ln) {
-      if (ln.k === 'h') return;
+      if (ln.k === 'h' || isEditorial(ln)) return;
       if (prevB !== null && ln.b !== prevB) out.push('');
       prevB = ln.b;
       out.push((ln.ind ? '    ' : '') + lineText(ln, script));
@@ -1343,7 +1399,7 @@
     var blocks = [];
     var cur = null;
     linesOf(pi).forEach(function (ln) {
-      if (ln.k === 'h') return;
+      if (ln.k === 'h' || isEditorial(ln)) return;
       var k = ln.k === 'c' || ln.k === 'p' || ln.k === 'n' ? ln.k : 'v';
       if (!cur || cur.b !== ln.b || k !== 'v') {
         cur = { k: k, b: ln.b, lines: [] };
@@ -1675,6 +1731,7 @@
       }
       case 'set-theme':
         prefs.theme = v;
+        prefs.themeChosen = true;
         savePrefs();
         applyLook();
         refreshSettingsSheet();

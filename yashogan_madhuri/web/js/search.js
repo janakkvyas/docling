@@ -12,6 +12,9 @@
  * starts; 4 every query word starts a word of one line, in order; 5 every query word starts a word somewhere in
  * the pada; 6 the query inside a word; 7 the loose pass (sub = its tier). Within a rank: whole words first, then
  * the smaller edit distance, then the first line before other lines, then the earlier line, then book order.
+ *
+ * A long pasted query (a whole verse) is matched on its first MAX_WORDS words only, so that the work per keystroke
+ * stays bounded on a slow phone; the result's q is the parsed shortened query (used for the highlights too).
  */
 (function (root, factory) {
   'use strict';
@@ -42,6 +45,20 @@
     return withinPad ? a.li - b.li : a.pi - b.pi;
   }
 
+  var MAX_WORDS = 12;
+  // the query cut to its first MAX_WORDS words (runs of non-space), or unchanged when it is shorter
+  function capWords(text) {
+    var s = String(text || '');
+    var re = /\S+/g;
+    var n = 0;
+    var m;
+    while ((m = re.exec(s)) !== null) {
+      n++;
+      if (n === MAX_WORDS) return re.lastIndex < s.replace(/\s+$/, '').length ? s.slice(0, re.lastIndex) : s;
+    }
+    return s;
+  }
+
   function bits(x) {
     var n = 0;
     while (x) { n += x & 1; x = x >>> 1; }
@@ -65,7 +82,7 @@
 
     function run(text, ids) {
       var t0 = Date.now();
-      var q = T.parseQuery(text || '');
+      var q = T.parseQuery(capWords(text));
       var out = { q: q, number: q.number, words: q.words.length, rows: [], ms: 0 };
       if (q.number !== null) {
         for (var p = 0; p < padLines.length; p++) {
@@ -122,5 +139,5 @@
     return { run: run, keysOf: keysOf, firstLineIndex: firstLineIndex };
   }
 
-  return { create: create, firstLineIndex: firstLineIndex };
+  return { create: create, firstLineIndex: firstLineIndex, capWords: capWords, MAX_WORDS: MAX_WORDS };
 }));

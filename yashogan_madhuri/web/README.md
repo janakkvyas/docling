@@ -11,7 +11,7 @@ search and of the share card.
 ```
 index.html          shell: CSP, splash (also the "could not load" message after 8 s), scripts in order
 css/app.css         the whole look: three themes on custom properties, layout for Chrome/WebView 80+
-js/boot.js          in <head>: applies the saved theme before the first paint
+js/boot.js          in <head>: applies the theme (saved choice, else the phone's dark mode) before the first paint
 js/lines.js         the lines of a pada in reading order (shared with build.js)        UMD, YMLines
 js/i18n.js          interface strings in Gujarati, Hindi and English                       YMI18n
 js/search.js        search over every line, ranked in tiers (lib/TRANSLIT.md "Ranking")    UMD, YMSearch
@@ -45,25 +45,39 @@ Then rebuild the APK (`../android/README.md`): it bundles a copy of `web/` (leav
 
 ## Screens and behaviour
 
-- `#/` home: title, search, sections · rāgas · first lines · favourites, continue reading, recently read, preface,
-  about. `#/sections`, `#/section/N`, `#/ragas` (by `ragaGroup`, alphabetical in the chosen script, "no rāga" last),
+- `#/` home: the invocation printed at the head of the book (`meta.invocation[0]`, in the chosen script), title,
+  search, sections · rāgas · first lines · favourites, continue reading, recently read, preface, about. A section's
+  subtitle (`sections[].sub`) is shown under its title in the sections list and at the head of the section screen. `#/sections`, `#/section/N`, `#/ragas` (by `ragaGroup`, alphabetical in the chosen script, "no rāga" last),
   `#/raga/NAME`, `#/first` (first lines sorted in the chosen script, letter index), `#/favs`, `#/recent`,
   `#/about`, `#/front/N` (preface).
 - `#/search?q=…`: as you type (70 ms debounce), Gujarati, Devanagari or Roman; one row per pada, ranked: pada
   number; first line starts with the query; query at word starts; words in order; all words in the pada; inside a
   word; then the loose pass ("similar spellings"). Whole aksharas highlighted (`Translit.matchRanges`). A number
-  (any digits) offers that pada. Rāga names matching the query are offered as chips. 50 rows, more on scroll.
+  (any digits) offers that pada. Rāga names matching the query are offered as chips. 50 rows, more on scroll. A long
+  pasted query (a whole verse) is matched on its first 12 words (`YMSearch.MAX_WORDS`), so typing stays responsive.
 - `#/pad/ID`: the reader. A pada id that occurs twice in the data gets `~2` on its second occurrence
   (`#/pad/229~2`); favourites and recents use the same key. Heading, label and title as printed, converted to the
   chosen script; section and printed page; stanzas with indented continuation lines and a hanging indent for wrapped
   lines; daṇḍa and verse number never separated from the word before them; optional second script under each line;
-  five text sizes (they scale the reader only, not lists or search); light / sepia / night themes; favourite; previous / next (buttons, horizontal swipe, arrow keys;
+  six text sizes, 17–30 px (Hinglish 0.93 of that); light / sepia / night themes; favourite; previous / next (buttons, horizontal swipe, arrow keys;
   these replace the history entry, so back returns to the list); keep-screen-on; share; report a mistake. Opened
   from search (`?hl=`), the matches are highlighted and the first is scrolled into view.
+- Text size scales the whole interface, not only the reader: every interface font size is `calc(N px * var(--ui))`,
+  with `--ui` = size ÷ 21 px (1 at the default step, which looks exactly as before; 1.43 at the largest; never below
+  0.9). The Android host pins the WebView's text zoom to 100 %, so this is the only way to get larger text in the
+  app. On a phone narrower than 440 px the share actions (sizes above the default) and the home tiles (the two
+  largest sizes) go to one column; under 375 px the bar title and the script switches grow to 1.2× at most, so the
+  pada number and "Hinglish" stay whole beside 44 px buttons.
+- Theme: until the reader picks one, the app follows the phone's dark mode (`prefers-color-scheme`, also when it
+  changes while the app is open) and tells the host through `setTheme`; `js/boot.js` decides before the first paint,
+  so there is no light frame. A pick in the settings (`themeChosen` in the prefs) wins from then on. Prefs saved by
+  earlier versions count a stored sepia or night as a choice, a stored light (the old default) as none.
 - Turning the phone keeps the line at the top of the reader. An editorial note that carries its own Hindi and English
   wording (contract 1) is shown in it, not as a script conversion; so are the edition line and the notes on this
   edition in About.
-- Share sheet: as text (heading, the pada in the script on screen, a closing line naming the book), as image, copy,
+- Share sheet: as text (heading, the pada in the script on screen, a closing line naming the book), as image, copy
+  (an editorial note of this edition, under padas 239 and 659, is not part of the pada and is left out of the text,
+  the copy and the card; a footnote of the printed book stays in),
   report a mistake (pick a line, add a correction; shared as text with pada id, page, line, the printed Gujarati and
   the line in the script on screen).
 - Interface language follows the script: Gujarati, Hindi, English (for Hinglish).
@@ -77,7 +91,8 @@ Then rebuild the APK (`../android/README.md`): it bundles a copy of `web/` (leav
 level (pada → its section → sections → home) when the screen was opened directly; `false` on the home screen.
 `AndroidBridge.setCanGoBack` is called after every screen and sheet change, `setTheme` on load and on every theme
 change, `setKeepScreenOn` when a pada opens or closes and the setting is on. `window.onAndroidResult` turns results
-into short messages (cancelled shares are silent). Optional methods are called only after a `typeof … ===
+into short messages (cancelled shares are silent; a successful copy is silent on Android 13 and later, read from
+the user agent, because the system shows its own confirmation). Optional methods are called only after a `typeof … ===
 "function"` check. The top bar and the page bottom are opaque.
 
 Without the bridge: text goes to the Web Share API, else to the clipboard; images to the Web Share API with files,
@@ -113,14 +128,22 @@ context with a mocked `AndroidBridge` and in a 1280×900 desktop context without
 error, page error, CSP violation or request that leaves the page. What it checks is listed at the top of
 `test/run.js` and printed line by line.
 
-Last run (2026-12-07, development data, 724 padas, desktop Chromium on the build machine): 211 checks passed,
-among them the regressions found in the review of that day (`regressions()` in `test/run.js`).
+Last run (2026-12-07, development data, 724 padas, desktop Chromium on the build machine): 243 checks passed,
+among them the regressions found in the review of that day (`regressions()` in `test/run.js`) and the reviewer's
+last pass (`lastPass()`: interface scaling at the default and the two largest sizes, with a layout check of every
+screen and sheet at 320 and 412 px in three scripts; dark mode on first use; copy messages on Android 13+;
+editorial notes and printed footnotes in shared text, copy and card; invocation and section subtitles; the
+12-word search cap; tile and About wording). A pasted 60-word verse is searched in about 20 ms.
 First contentful paint (the splash) 56–64 ms, first screen rendered from the data 112–116 ms, search keys loaded
 135 ms after navigation start; search 14 queries, matching ≤ 9.3 ms and matching plus rendering the first 50 rows
 5.6–6.1 ms median, 11.1 ms at most; every pada opened in 2.5 ms on average. A phone is several times slower.
 
 ## Known limits
 
+- At the default size the clear button in the search field and the suggestion chips are 40 px tall, as before (the
+  default look was kept unchanged); from the next size up they are 44 px or more.
+- "Android 13 or later" is read from the WebView's user agent (`Android NN`); a host that rewrites the user agent
+  would get the page's own "Copied" message as well.
 - Nothing has run on a real Android WebView here: the tests use desktop Chromium (with touch emulation). The CSS
   avoids features newer than Chrome 80 (no flex `gap`, `:is()`, `aspect-ratio`, `inset`), and the scripts parse as
   ES2017, but layout on an old WebView has not been seen.

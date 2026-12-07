@@ -183,8 +183,8 @@ Navigation (hash routes, real history entries so the system back gesture walks b
 
 Reader: heading (pada number and rāga, both as printed), the text block by block — stanzas with their indented
 continuation lines, centred lines, prose — in the chosen script; an optional second script shown smaller under
-each line; controls for script (ગુજરાતી · हिन्दी · Hinglish), text size (five steps, remembered), theme (light,
-sepia, dark), favourite, share, previous / next pada (buttons, and a horizontal swipe). Long lines wrap with a
+each line; controls for script (ગુજરાતી · हिन्दी · Hinglish), text size (six steps that scale the whole interface, remembered), theme (light,
+sepia, dark; the phone's dark mode is followed until the reader picks one), favourite, share, previous / next pada (buttons, and a horizontal swipe). Long lines wrap with a
 hanging indent; nothing is ever cut off or horizontally scrolled. The printed page number of the pada is shown
 discreetly so the reader can find it in the book.
 

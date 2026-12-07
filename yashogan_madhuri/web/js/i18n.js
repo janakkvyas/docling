@@ -19,7 +19,7 @@
       sections: 'વિભાગ',
       ragas: 'રાગ',
       firstLines: 'પ્રથમ પંક્તિ',
-      firstLinesSub: 'ક થી જ્ઞ',
+      firstLinesSub: 'અ થી જ્ઞ',
       favs: 'પસંદ',
       recent: 'તાજેતરમાં વાંચેલાં',
       seeAll: 'બધાં જુઓ',
@@ -131,7 +131,7 @@
       aboutPrivacyTitle: 'ખાનગીપણું',
       aboutPrivacy: 'એપ ઇન્ટરનેટ વાપરતી નથી. પસંદ, તાજેતરનાં પદ અને સેટિંગ ફક્ત આ ફોનમાં રહે છે. તમે જાતે મોકલો તે સિવાય કશું ફોનની બહાર જતું નથી.',
       aboutFontsTitle: 'અક્ષરો (ફોન્ટ)',
-      aboutFonts: 'Noto Serif Gujarati, Noto Serif Devanagari અને Noto Serif — SIL Open Font License 1.1 હેઠળ (પૂરો પરવાનો fonts/OFL.txt માં).',
+      aboutFonts: 'આ એપના અક્ષરો Noto Serif (Noto Serif Gujarati, Noto Serif Devanagari અને Noto Serif) છે, SIL Open Font License 1.1 હેઠળ. આ પરવાનાનો પૂરો પાઠ એપના પૅકેજમાં સાથે આપેલો છે.',
       aboutErrorsTitle: 'ભૂલ દેખાય તો',
       aboutErrors: 'પદમાં “ભૂલ જણાવો” દબાવો: પદ નંબર, પૃષ્ઠ અને પંક્તિ સાથે સંદેશ તૈયાર થશે.'
     },
@@ -146,7 +146,7 @@
       sections: 'विभाग',
       ragas: 'राग',
       firstLines: 'प्रथम पंक्ति',
-      firstLinesSub: 'क से ज्ञ',
+      firstLinesSub: 'अ से ज्ञ',
       favs: 'पसंदीदा',
       recent: 'हाल में पढ़े',
       seeAll: 'सब देखें',
@@ -258,7 +258,7 @@
       aboutPrivacyTitle: 'निजता',
       aboutPrivacy: 'ऐप इंटरनेट का उपयोग नहीं करता। पसंदीदा, हाल के पद और सेटिंग केवल इसी फ़ोन में रहते हैं। आप स्वयं भेजें उसके सिवा कुछ भी फ़ोन से बाहर नहीं जाता।',
       aboutFontsTitle: 'अक्षर (फ़ॉन्ट)',
-      aboutFonts: 'Noto Serif Gujarati, Noto Serif Devanagari और Noto Serif — SIL Open Font License 1.1 के अंतर्गत (पूरा लाइसेंस fonts/OFL.txt में)।',
+      aboutFonts: 'इस ऐप के अक्षर Noto Serif (Noto Serif Gujarati, Noto Serif Devanagari और Noto Serif) हैं, SIL Open Font License 1.1 के अंतर्गत। इस लाइसेंस का पूरा पाठ ऐप के पैकेज में साथ दिया गया है।',
       aboutErrorsTitle: 'गलती दिखे तो',
       aboutErrors: 'पद में “गलती बताएँ” दबाएँ: पद संख्या, पृष्ठ और पंक्ति के साथ संदेश तैयार होगा।'
     },
@@ -385,7 +385,7 @@
       aboutPrivacyTitle: 'Privacy',
       aboutPrivacy: 'The app does not use the internet. Favourites, recent padas and settings stay on this phone. Nothing leaves it unless you share it yourself.',
       aboutFontsTitle: 'Fonts',
-      aboutFonts: 'Noto Serif Gujarati, Noto Serif Devanagari and Noto Serif, under the SIL Open Font License 1.1 (full text in fonts/OFL.txt).',
+      aboutFonts: 'The fonts of this app are Noto Serif (Noto Serif Gujarati, Noto Serif Devanagari and Noto Serif), under the SIL Open Font License 1.1. The full text of the licence is included in the app package.',
       aboutErrorsTitle: 'If you see a mistake',
       aboutErrors: 'Tap “Report a mistake” in a pada: a message with the pada number, page and line is prepared for you to send.'
     }

@@ -402,7 +402,7 @@ async function flows(browser, mode, base, origin) {
   await page.reload();
   await page.waitForSelector('#reader');
   const st = await page.evaluate(() => ({ cls: document.documentElement.className, rs: document.documentElement.style.getPropertyValue('--rs'), fav: document.querySelector('[data-act="fav"]').getAttribute('aria-pressed') }));
-  check(tag + 'theme, size and favourite survive a reload', st.cls === 't-sepia' && st.rs === '23.5px' && st.fav === 'true', st);
+  check(tag + 'theme, size and favourite survive a reload', /(^| )t-sepia( |$)/.test(st.cls) && st.rs === '23.5px' && st.fav === 'true', st);
   const calls = await page.evaluate(() => window.__calls.map((c) => c.fn + ':' + JSON.stringify(c.args)));
   check(tag + 'AndroidBridge.setTheme and setKeepScreenOn called', calls.includes('setTheme:["sepia"]') && calls.includes('setKeepScreenOn:[true]'), calls.filter((c) => !c.startsWith('setCanGoBack')).slice(-4).join(' '));
   await hashTo(page, '#/favs');
@@ -626,7 +626,7 @@ async function gallery(browser, base, origin) {
     await page.click('[data-act="settings"]');
     await shot(page, 'theme-' + theme + '-settings-gu');
   }
-  for (let s = 0; s < 5; s += 4) {
+  for (const s of [0, SIZE_MAX]) {
     await setPrefs(page, base, { script: 'gu', theme: 'light', size: s });
     await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
     await shot(page, 'size-' + s + '-pad-gu');
@@ -811,8 +811,9 @@ async function regressions(browser, mode, base, origin) {
     await c2.ctx.close();
   }
 
-  // 8. an editorial note that carries its own Hindi and English wording (DESIGN.md contract 1) is shown as written,
-  //    not as a script conversion of the Gujarati: in the reader, in the shared text and on the card
+  // 8. an editorial note that carries its own Hindi and English wording (DESIGN.md contract 1) is shown in the reader
+  //    as written, not as a script conversion of the Gujarati; it is not part of the pada, so the shared text and the
+  //    card leave it out (last pass, item 4)
   const notePi = pads.findIndex((p) => (p.body || []).some((b) => b.k === 'n' && typeof b.hi === 'string' && typeof b.en === 'string'));
   if (notePi >= 0) {
     const nb = pads[notePi].body.find((b) => b.k === 'n' && typeof b.hi === 'string');
@@ -822,16 +823,8 @@ async function regressions(browser, mode, base, origin) {
       await goto(page, base, '#/pad/' + encodeURIComponent(uids[notePi]), true);
       const shown = clean(await page.locator('.pad-body .fn').first().innerText());
       if (shown !== clean(nb[sc])) bad.push(sc + ' reader: ' + shown.slice(0, 40));
-      await page.click('.r-actions [data-act="share-text"]');
-      const txt = await page.evaluate(() => window.__lastText);
-      if (!txt.includes(nb[sc])) bad.push(sc + ' text');
-      await page.click('.r-actions [data-act="share-image"]');
-      await page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 15000 });
-      const rows = await page.evaluate(() => window.YM_LAST_CARD.cards.map((c) => c.rows.filter((r) => r.k === 'n').map((r) => r.text).join(' ')).join(' '));
-      if (clean(rows) !== clean(nb[sc])) bad.push(sc + ' card: ' + rows.slice(0, 40));
-      await page.evaluate(() => { window.onAndroidBack(); window.YM_LAST_CARD = null; });
     }
-    check(tag + 'an editorial note is shown in its own Hindi / English wording (pada ' + uids[notePi] + ')', !bad.length, bad.join('; '));
+    check(tag + 'an editorial note is shown in the reader in its own Hindi / English wording (pada ' + uids[notePi] + ')', !bad.length, bad.join('; '));
     await setPrefs(page, base, { script: 'gu', size: 2 });
     await goto(page, base, '#/', true);
   }
@@ -860,6 +853,336 @@ async function regressions(browser, mode, base, origin) {
     const sendVis = await inView('.sheet [data-act="report-send"]');
     check(tag + '320×640: Share (image) and Send (report) are in view without scrolling the sheet', shareVis && sendVis, 'share ' + shareVis + ', send ' + sendVis);
     await c3.ctx.close();
+  }
+
+  check(tag + 'no console errors or page errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
+  await ctx.close();
+}
+
+/* ---- last pass of the review (2026-12-07): size, dark mode, copy, editorial notes, invocation, search cap ---- */
+
+const SIZE_MAX = 5; // the sixth reading step (js/app.js SIZE_STEPS)
+
+// Layout faults on the screen shown: text cut off inside its box, boxes of one row / bar / grid overlapping, touch
+// targets under 44 px, horizontal scrolling. Ellipsis on purpose (bar subtitles, two-line clamps) is not a fault;
+// the bar's main title on a pada screen (the pada number) must be whole.
+async function layoutFaults(page, label) {
+  return page.evaluate((lab) => {
+    const out = [];
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+    const name = (e) => (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : e.tagName.toLowerCase()) + ' "' + (e.textContent || '').trim().slice(0, 16) + '"';
+    if (document.documentElement.scrollWidth > window.innerWidth || document.body.scrollWidth > window.innerWidth) out.push(lab + ': horizontal scroll');
+    const textBoxes = '.tile b, .tile small, .seg button, .act, .btn, .letters a, .row .no, .row .ct, .row .sn, .chip, .themes button, .r-actions button, .tog, .sheet .sh h2, .hero .inv, .hero h1, .sec-sub, .row .sub, .grp, .sizes .ib, #reader .pad-head h1';
+    document.querySelectorAll(textBoxes).forEach((e) => {
+      if (vis(e) && e.scrollWidth > e.clientWidth + 1) out.push(lab + ': text cut off in ' + name(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
+    });
+    const padTitle = document.querySelector('#reader') && document.querySelector('.bar .ttl > span');
+    if (padTitle) {
+      const r = document.createRange();
+      r.selectNodeContents(padTitle);
+      if (r.getBoundingClientRect().width > padTitle.parentNode.clientWidth + 1) out.push(lab + ': pada number cut off in the bar');
+    }
+    const overlap = (a, b) => { const x = a.getBoundingClientRect(); const y = b.getBoundingClientRect(); return x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1; };
+    const groups = [];
+    document.querySelectorAll('.bar, .row, .tiles, .actions, .seg, .themes, .sizes, .btnrow, .pn, .hero .top').forEach((g) => groups.push([...g.children].filter(vis)));
+    document.querySelectorAll('.tile').forEach((t) => groups.push([t.querySelector('.ti'), t.querySelector('b'), t.querySelector('small')].filter(Boolean)));
+    groups.forEach((kids) => {
+      for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) if (overlap(kids[i], kids[j])) out.push(lab + ': ' + name(kids[i]) + ' overlaps ' + name(kids[j]));
+    });
+    const targets = '.bar button, .bar a, .bar input, .hero .ib, .search-cta, .tile, .list .row, .letters a, .sheet button, .r-actions button, .pn a, .foot .links a, .sect-h a, .chip, .more';
+    document.querySelectorAll(targets).forEach((e) => {
+      if (!vis(e)) return;
+      const r = e.getBoundingClientRect();
+      if (r.height < 44 - 0.5 || r.width < 44 - 0.5) out.push(lab + ': touch target ' + name(e) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
+    });
+    return out;
+  }, label);
+}
+
+async function lastPass(browser, mode, base, origin) {
+  const tag = '[' + mode + ' last pass] ';
+  const P = { ctx: { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true }, bridge: true, origin };
+  const { ctx, page, log } = await newPage(browser, P);
+  await goto(page, base, '');
+  await useBookOf(page);
+  await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 5000 });
+  const fsz = (sel) => page.evaluate((q) => { const e = document.querySelector(q); return e ? parseFloat(getComputedStyle(e).fontSize) : null; }, sel);
+
+  // 1. text size scales the whole interface; the default looks as before; a sixth, larger step for the reader
+  {
+    const probes = [['#/sections', '.list .row .fl', 17], ['#/sections', '.bar .ttl', 18], ['#/sections', '.row .mt', 13.5], ['#/', '.tile b', 17],
+      ['#/', '.search-cta', 16], ['#/', '.hero h1', 27], ['#/first', '.letters a', 17], ['#/search?q=radha', '.bar .sf input', 17]];
+    const atDefault = [];
+    const atMax = [];
+    for (const [size, list] of [[2, atDefault], [SIZE_MAX, atMax]]) {
+      await setPrefs(page, base, { script: 'gu', theme: 'light', size });
+      await goto(page, base, '#/', true);
+      for (const [h, sel, px] of probes) {
+        await hashTo(page, h);
+        list.push({ sel, px, got: await fsz(sel) });
+      }
+    }
+    const offDefault = atDefault.filter((x) => Math.abs(x.got - x.px) > 0.01);
+    check(tag + 'default size: interface font sizes as before (' + probes.length + ' probes)', !offDefault.length, offDefault.map((x) => x.sel + ' ' + x.got).join('; '));
+    const k = 30 / 21;
+    const offMax = atMax.filter((x) => Math.abs(x.got - x.px * k) > 0.05);
+    check(tag + 'largest size: lists, index, search, tiles, bar scale by 30/21', !offMax.length, offMax.map((x) => x.sel + ' ' + x.got + ' ≠ ' + (x.px * k).toFixed(2)).join('; '));
+    await setPrefs(page, base, { script: 'en', theme: 'light', size: SIZE_MAX });
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
+    const rs = await page.evaluate(() => ({ gu: getComputedStyle(document.documentElement).getPropertyValue('--rs').trim(), en: parseFloat(getComputedStyle(document.getElementById('reader')).fontSize) }));
+    await page.click('[data-act="settings"]');
+    const dots = await page.locator('.sheet .sizes .dots i').count();
+    const maxed = await page.locator('.sheet [data-act="size"][data-v="1"]').isDisabled();
+    await page.evaluate(() => window.onAndroidBack());
+    check(tag + 'sixth reading size: 30 px (Hinglish ' + rs.en.toFixed(1) + ' px), six steps, "larger" disabled at the last', rs.gu === '30px' && Math.abs(rs.en - 27.9) < 0.05 && dots === 6 && maxed, JSON.stringify({ rs, dots, maxed }));
+
+    // every screen and sheet at 320 px and at 412 px, at the two largest sizes, in three scripts
+    const c2 = await newPage(browser, { ctx: { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true }, bridge: true, origin });
+    const faults = [];
+    const secWithSub = (BOOK.sections || []).find((x) => x.sub) || BOOK.sections[0];
+    let screens = 0;
+    for (const width of [320, 412]) {
+      await c2.page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
+      for (const size of [SIZE_MAX - 1, SIZE_MAX]) {
+        for (const sc of ['gu', 'hi', 'en']) {
+          if (width === 412 && size !== SIZE_MAX) continue;
+          await goto(c2.page, base, '', true);
+          await setPrefs(c2.page, base, { script: sc, theme: 'light', size });
+          await c2.page.evaluate((u) => { localStorage.setItem('ym.recent.v1', JSON.stringify(u)); localStorage.setItem('ym.last.v1', JSON.stringify({ uid: u[0], y: 0 })); }, [uids[mid], uids[0], uids[longest]]);
+          await goto(c2.page, base, '#/', true);
+          const lab = width + ' ' + sc + ' size ' + size + ' ';
+          for (const h of ['#/', '#/sections', '#/section/' + encodeURIComponent(secWithSub.id), '#/ragas', '#/first', '#/favs', '#/recent', '#/about',
+            '#/search?q=' + encodeURIComponent('shri vallabh'), '#/search', '#/search?q=qqqqxxxzzz', '#/pad/' + encodeURIComponent(uids[mid]), '#/pad/' + encodeURIComponent(uids[longest]), '#/front/0']) {
+            await hashTo(c2.page, h);
+            await c2.page.waitForTimeout(20);
+            faults.push(...(await layoutFaults(c2.page, lab + h)));
+            screens++;
+          }
+          await hashTo(c2.page, '#/pad/' + encodeURIComponent(uids[withLabel >= 0 ? withLabel : mid]));
+          for (const [open, name] of [['.bar [data-act="settings"]', 'settings'], ['.bar [data-act="share"]', 'share'], ['.r-actions [data-act="share-image"]', 'image'], ['.r-actions [data-act="report"]', 'report']]) {
+            await c2.page.click(open);
+            if (name === 'image') await c2.page.waitForSelector('#cardimg', { timeout: 20000 });
+            await c2.page.waitForTimeout(260);
+            faults.push(...(await layoutFaults(c2.page, lab + 'sheet ' + name)));
+            screens++;
+            await c2.page.evaluate(() => window.onAndroidBack());
+          }
+        }
+      }
+    }
+    if (mode === 'http' && !QUICK) {
+      await c2.page.setViewportSize({ width: 320, height: 640 });
+      for (const sc of ['gu', 'en']) {
+        await setPrefs(c2.page, base, { script: sc, theme: sc === 'gu' ? 'light' : 'dark', size: SIZE_MAX });
+        for (const [n, h] of [['home', '#/'], ['section', '#/section/' + encodeURIComponent(secWithSub.id)], ['search', '#/search?q=shri%20vallabh'], ['pad', '#/pad/' + encodeURIComponent(uids[mid])]]) {
+          await goto(c2.page, base, h, true);
+          await shot(c2.page, 'size-5-320-' + n + '-' + sc);
+        }
+        await c2.page.click('.bar [data-act="settings"]');
+        await shot(c2.page, 'size-5-320-settings-' + sc);
+      }
+    }
+    check(tag + 'two largest sizes, 320 and 412 px, 3 scripts (' + screens + ' screens and sheets): no horizontal scroll, cut-off text, overlap or target under 44 px', !faults.length, faults.slice(0, 4).join('; '));
+    check(tag + 'no errors at the large sizes', !c2.log.errors.length, c2.log.errors.slice(0, 3).join('; '));
+    await c2.ctx.close();
+  }
+
+  // 2. the phone's dark mode on first use; the reader's own choice wins afterwards
+  {
+    // every class the root element takes, from before js/boot.js runs (the observer is on the document, whose root
+    // element the parser has not created yet when init scripts run)
+    const watch = `window.__cls = []; new MutationObserver(function (ms) { ms.forEach(function (m) {
+        if (m.target === document.documentElement) window.__cls.push(m.target.className); }); })
+      .observe(document, { attributes: true, attributeFilter: ['class'], subtree: true });`;
+    const c3 = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 }, colorScheme: 'dark' }, bridge: true, origin });
+    await c3.ctx.addInitScript(watch); // added after the page exists: it applies from the next navigation on
+    await goto(c3.page, base, '#/');
+    const first = await c3.page.evaluate(() => ({ cls: window.__cls.slice(), calls: window.__calls.filter((c) => c.fn === 'setTheme').map((c) => c.args[0]) }));
+    check(tag + 'never chose a theme + phone in dark mode: dark from the first frame, never light; host told "dark"',
+      first.cls.length && first.cls.every((c) => /\bt-dark\b/.test(c)) && first.calls.length && first.calls.every((c) => c === 'dark'), JSON.stringify(first));
+    await c3.page.click('[data-act="settings"]');
+    const pressed = await c3.page.locator('.sheet [data-act="set-theme"][aria-pressed="true"]').getAttribute('data-v');
+    await c3.page.click('.sheet [data-act="set-theme"][data-v="light"]');
+    await c3.page.reload();
+    await c3.page.waitForSelector('.hero');
+    const after = await c3.page.evaluate(() => ({ cls: window.__cls.slice(), calls: window.__calls.filter((c) => c.fn === 'setTheme').map((c) => c.args[0]) }));
+    check(tag + 'once the reader picks light, it stays light in dark mode (no dark frame either)', pressed === 'dark' && after.cls.every((c) => /\bt-light\b/.test(c)) && after.calls.every((c) => c === 'light'), JSON.stringify({ pressed, after }));
+    await c3.ctx.close();
+    const c4 = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 }, colorScheme: 'light' }, bridge: true, origin });
+    await goto(c4.page, base, '#/');
+    await c4.page.evaluate(() => localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: 'gu', theme: 'sepia', size: 2 })));
+    await goto(c4.page, base, '#/', true);
+    const lightPhone = await c4.page.evaluate(() => document.documentElement.className);
+    await c4.page.emulateMedia({ colorScheme: 'dark' });
+    await c4.page.waitForTimeout(50);
+    const keptSepia = await c4.page.evaluate(() => document.documentElement.className);
+    await c4.page.evaluate(() => localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: 'gu', size: 2 })));
+    await c4.page.emulateMedia({ colorScheme: 'light' });
+    await goto(c4.page, base, '#/', true);
+    await c4.page.emulateMedia({ colorScheme: 'dark' });
+    await c4.page.waitForTimeout(50);
+    const followed = await c4.page.evaluate(() => document.documentElement.className);
+    check(tag + 'a chosen sepia ignores dark mode; with no choice the app follows the phone switching to dark', /t-sepia/.test(lightPhone) && /t-sepia/.test(keptSepia) && /t-dark/.test(followed), [lightPhone, keptSepia, followed].join(' / '));
+    if (mode === 'http' && !QUICK) await shot(c4.page, 'theme-system-dark-home-gu');
+    await c4.ctx.close();
+  }
+
+  // 3. copy in the Android app: Android 13+ confirms it itself, so no "Copied" message there; elsewhere one
+  {
+    const toastFor = async (ua, bridge) => {
+      const c = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 }, userAgent: ua }, bridge, origin });
+      await goto(c.page, base, '#/');
+      const r = await c.page.evaluate(() => {
+        window.onAndroidResult('copyText', true, '');
+        const copied = document.querySelector('.toast') ? document.querySelector('.toast').textContent : '';
+        window.onAndroidResult('saveImage', true, '');
+        const saved = document.querySelector('.toast') ? document.querySelector('.toast').textContent : '';
+        return { copied, saved };
+      });
+      await c.ctx.close();
+      return r;
+    };
+    const ua = (v) => 'Mozilla/5.0 (Linux; Android ' + v + '; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+    const a14 = await toastFor(ua('14'), true);
+    const a13 = await toastFor(ua('13'), true);
+    const a12 = await toastFor(ua('12'), true);
+    const copiedGu = 'નકલ થઈ ગઈ';
+    check(tag + 'copy via the bridge: no page message on Android 13 and 14, the message on Android 12; other results still shown',
+      a14.copied === '' && a13.copied === '' && a12.copied === copiedGu && !!a14.saved, JSON.stringify({ a14, a13, a12 }));
+    if (mode === 'http') {
+      const c = await newPage(browser, { ctx: { viewport: { width: 412, height: 915 }, userAgent: ua('14'), permissions: ['clipboard-read', 'clipboard-write'] }, bridge: false, origin });
+      await goto(c.page, base, '#/pad/' + encodeURIComponent(uids[0]));
+      await c.page.click('[data-act="share"]');
+      await c.page.click('.sheet [data-act="copy"]');
+      await c.page.waitForSelector('.toast', { timeout: 3000 }).catch(() => null);
+      const msg = await c.page.locator('.toast').count() ? await c.page.locator('.toast').innerText() : '';
+      check(tag + 'copy without the bridge (a browser on Android 14) still says "copied"', msg === copiedGu, msg);
+      await c.ctx.close();
+    }
+  }
+
+  // 4. an editorial note is not part of the pada: out of the shared text, the copied text and the card; a footnote of
+  //    the printed book (an "n" block without hi/en) stays in all three
+  const notePi = pads.findIndex((p) => (p.body || []).some((b) => b.k === 'n' && typeof b.hi === 'string' && typeof b.en === 'string'));
+  if (notePi >= 0) {
+    const nb = pads[notePi].body.find((b) => b.k === 'n' && typeof b.hi === 'string');
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/pad/' + encodeURIComponent(uids[notePi]), true);
+      const words = { gu: nb.t, hi: nb.hi, en: nb.en }[sc];
+      if (!(await page.locator('.pad-body .fn').count())) bad.push(sc + ': note not in the reader');
+      await page.click('.r-actions [data-act="share-text"]');
+      const txt = await page.evaluate(() => window.__lastText);
+      if (txt.includes(words.slice(0, 20))) bad.push(sc + ' shared text has the note');
+      if (!bodyLines[notePi].filter((l) => l.k === 'v').every((l) => txt.includes(conv(l.t, sc)))) bad.push(sc + ' shared text lost a verse line');
+      await page.click('[data-act="share"]');
+      await page.click('.sheet [data-act="copy"]');
+      const cp = await page.evaluate(() => window.__lastText);
+      if (cp.includes(words.slice(0, 20))) bad.push(sc + ' copied text has the note');
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 15000 });
+      const nrows = await page.evaluate(() => window.YM_LAST_CARD.cards.reduce((n, c) => n + c.rows.filter((r) => r.k === 'n').length, 0));
+      if (nrows) bad.push(sc + ' card has ' + nrows + ' note rows');
+      await page.evaluate(() => { window.onAndroidBack(); window.YM_LAST_CARD = null; });
+    }
+    check(tag + 'editorial note (pada ' + uids[notePi] + ') left out of shared text, copied text and card, kept in the reader', !bad.length, bad.join('; '));
+    await setPrefs(page, base, { script: 'gu', size: 2 });
+  }
+  if (origin) {
+    // a printed footnote: the data has none today, so one is added to a pada of the served book
+    const src = fs.readFileSync(path.join(WEB, 'data', 'book.js'), 'utf8');
+    const box = {};
+    new Function('window', src)(box);
+    const fnPi = mid;
+    const footnote = 'પાદટીપ: આ પાનાની નીચે છાપેલી ટીપ';
+    box.BOOK.pads[fnPi].body.push({ k: 'n', t: footnote });
+    const c5 = await newPage(browser, P);
+    await c5.page.route('**/data/book.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: 'window.BOOK = ' + JSON.stringify(box.BOOK) + ';\n' }));
+    await goto(c5.page, base, '#/pad/' + encodeURIComponent(uids[fnPi]));
+    const inReader = (await c5.page.locator('.pad-body .fn').innerText()).includes(footnote);
+    await c5.page.click('.r-actions [data-act="share-text"]');
+    const txt = await c5.page.evaluate(() => window.__lastText);
+    await c5.page.click('[data-act="share"]');
+    await c5.page.click('.sheet [data-act="copy"]');
+    const cp = await c5.page.evaluate(() => window.__lastText);
+    await c5.page.click('.r-actions [data-act="share-image"]');
+    await c5.page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 15000 });
+    const card = await c5.page.evaluate(() => window.YM_LAST_CARD.cards.map((c) => c.rows.filter((r) => r.k === 'n').map((r) => r.text).join(' ')).join(' '));
+    check(tag + 'a footnote of the printed book stays in the reader, the shared and copied text and the card', inReader && txt.includes(footnote) && cp.includes(footnote) && clean(card) === clean(footnote), JSON.stringify({ inReader, card }));
+    await c5.ctx.close();
+  }
+
+  // 5. the invocation on the home screen; a section's subtitle on its screen and in the sections list
+  {
+    const inv = BOOK.meta && Array.isArray(BOOK.meta.invocation) ? BOOK.meta.invocation : [];
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/', true);
+      const shown = await page.locator('.hero .inv').count() ? clean(await page.locator('.hero .inv').innerText()) : '';
+      if (inv.length && shown !== clean(conv(inv[0], sc))) bad.push(sc + ': "' + shown + '"');
+      const h1 = await page.locator('.hero h1').evaluate((e) => e.getBoundingClientRect().top);
+      const it = await page.locator('.hero .inv').evaluate((e) => e.getBoundingClientRect().bottom).catch(() => 0);
+      if (inv.length && !(it <= h1)) bad.push(sc + ': not above the title');
+    }
+    check(tag + 'home shows the invocation (meta.invocation[0]) above the title, in the chosen script', inv.length > 0 && !bad.length, bad.join('; '));
+    const subs = (BOOK.sections || []).filter((x) => x.sub);
+    const bad2 = [];
+    for (const sc of ['gu', 'en']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      for (const x of subs) {
+        await goto(page, base, '#/section/' + encodeURIComponent(x.id), true);
+        const shown = await page.locator('.sec-sub').count() ? clean(await page.locator('.sec-sub').innerText()) : '';
+        if (shown !== clean(conv(x.sub, sc))) bad2.push(sc + ' section ' + x.id + ': "' + shown + '"');
+        await hashTo(page, '#/sections');
+        const row = page.locator('.list .row[href="#/section/' + encodeURIComponent(x.id) + '"]');
+        const rs = await row.locator('.sub').count() ? clean(await row.locator('.sub').innerText()) : '';
+        if (rs !== clean(conv(x.sub, sc))) bad2.push(sc + ' list: "' + rs + '"');
+      }
+      const extra = await page.locator('.list .row .sub').count();
+      if (extra !== subs.length) bad2.push(sc + ': ' + extra + ' subtitles in the list, ' + subs.length + ' in the data');
+    }
+    check(tag + 'section subtitles (' + subs.length + ') under the title on the section screen and in the sections list', subs.length > 0 && !bad2.length, bad2.join('; '));
+    await setPrefs(page, base, { script: 'gu', size: 2 });
+  }
+
+  // 6. a long pasted verse is matched on its first 12 words
+  {
+    await goto(page, base, '#/search', true);
+    await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 5000 });
+    const verse = bodyLines[longest].map((l) => l.t).join(' ');
+    const words = verse.split(/\s+/);
+    const long = T.toRoman(words.slice(0, 60).join(' '), { capitalize: false });
+    const first12 = long.split(/\s+/).slice(0, 12).join(' ');
+    const r = await page.evaluate((a) => ({ long: window.YM_TEST.search(a[0]), short: window.YM_TEST.search(a[1]) }), [long, first12]);
+    await page.fill('#q', long);
+    await page.waitForFunction((qq) => window.YM_PERF.lastSearch && window.YM_PERF.lastSearch.q === qq, long);
+    const perf = await page.evaluate(() => window.YM_PERF.lastSearch);
+    const hl = await page.locator('#rlist .row').first().getAttribute('href');
+    const kept = await page.inputValue('#q');
+    check(tag + 'a pasted verse of ' + long.split(/\s+/).length + ' words is matched on its first 12 (same results, pada ' + uids[longest] + ' first, ' + perf.total.toFixed(1) + ' ms)',
+      r.long.length > 0 && JSON.stringify(r.long) === JSON.stringify(r.short) && r.long[0] === uids[longest] && kept === long && decodeURIComponent(hl.split('?hl=')[1] || '').split(/\s+/).length <= 12,
+      r.long.length + ' / ' + r.short.length + ' ' + hl);
+    metrics[mode + '.pastedVerse_ms'] = +perf.total.toFixed(1);
+  }
+
+  // 7. wording: the first-lines tile names the letter the index begins with; About does not point at a file
+  {
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en']) {
+      await setPrefs(page, base, { script: sc, size: 2 });
+      await goto(page, base, '#/', true);
+      const sub = (await page.locator('.tile small').allInnerTexts())[2];
+      await hashTo(page, '#/first');
+      const firstLetter = await page.locator('.letters a').first().innerText();
+      if (!sub.startsWith(firstLetter)) bad.push(sc + ': tile "' + sub + '", index starts with "' + firstLetter + '"');
+      await hashTo(page, '#/about');
+      const about = await page.locator('main').innerText();
+      if (about.includes('OFL.txt') || !about.includes('SIL Open Font License 1.1') || !about.includes('Noto Serif')) bad.push(sc + ': about fonts');
+    }
+    check(tag + 'first-lines tile starts with the index\'s first letter; About names Noto Serif and the OFL 1.1 without a file path', !bad.length, bad.join('; '));
+    await setPrefs(page, base, { script: 'gu', size: 2 });
   }
 
   check(tag + 'no console errors or page errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
@@ -905,6 +1228,8 @@ function es2017() {
     await flows(browser, 'http', httpBase, origin);
     await regressions(browser, 'file', fileBase, null);
     await regressions(browser, 'http', httpBase, origin);
+    await lastPass(browser, 'file', fileBase, null);
+    await lastPass(browser, 'http', httpBase, origin);
     await desktop(browser, 'file', fileBase, null);
     await desktop(browser, 'http', httpBase, origin);
     await robustness(browser, httpBase, origin, true);
