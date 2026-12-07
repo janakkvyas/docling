@@ -200,7 +200,7 @@ html:not([data-kb]) :focus { outline: none; }
 }
 .tab { flex: 1 1 0; min-width: 0; min-height: var(--tabh); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 2px 8px; color: var(--muted); position: relative; text-align: center; }
 .tab .ico { width: 28px; height: 28px; }
-.tab span { display: block; max-width: 100%; margin-top: 3px; font-size: calc(15px * min(var(--ui, 1), 1.1)); line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tab span { display: block; max-width: 100%; margin-top: 3px; font-size: 15px; line-height: 1.25; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tab.on { color: var(--maroon); }
 .tab.on::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 4px; border-radius: 0 0 4px 4px; background: var(--maroon); }
 .tab.on .ico { stroke-width: 2.2; }
@@ -208,6 +208,10 @@ html:not([data-kb]) :focus { outline: none; }
 /* while a field is typed into on a touch screen (app.js data-typing): on Android the keyboard shrinks the page, and
    the bar would sit on the keyboard over the results */
 html[data-typing] .tabbar { display: none; }
+/* the words grow with the text size only where four of them fit side by side */
+@media (min-width: 400px) {
+  .tab span { font-size: calc(15px * min(var(--ui, 1), 1.12)); }
+}
 @media (max-width: 359px) {
   .tab { padding-left: 0; padding-right: 0; }
   .tab span { font-size: 13px; letter-spacing: -0.2px; }

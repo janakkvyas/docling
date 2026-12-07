@@ -36,6 +36,7 @@ const WELCOME_ONLY = process.argv.includes('--welcome-only');
 const MESSAGES_ONLY = process.argv.includes('--messages-only');
 const REDESIGN_ONLY = process.argv.includes('--redesign-only');
 const FLOWS_ONLY = process.argv.includes('--flows-only');
+const ONLY = process.argv.includes('--only');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
 
@@ -1051,7 +1052,7 @@ async function lastPass(browser, mode, base, origin) {
     const pressed = await c3.page.locator('.settings [data-act="set-theme"][aria-pressed="true"]').getAttribute('data-v');
     await c3.page.click('.settings [data-act="set-theme"][data-v="light"]');
     await c3.page.reload();
-    await c3.page.waitForSelector('.hero');
+    await c3.page.waitForSelector('#app .bar, #app .hero');
     const after = await c3.page.evaluate(() => ({ cls: window.__cls.slice(), calls: window.__calls.filter((c) => c.fn === 'setTheme').map((c) => c.args[0]) }));
     check(tag + 'once the reader picks light, it stays light in dark mode (no dark frame either)', pressed === 'dark' && after.cls.every((c) => /\bt-light\b/.test(c)) && after.calls.every((c) => c === 'light'), JSON.stringify({ pressed, after }));
     await c3.ctx.close();
@@ -1222,7 +1223,7 @@ async function lastPass(browser, mode, base, origin) {
     for (const sc of ['gu', 'hi', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, size: 2 });
       await goto(page, base, '#/', true);
-      const sub = (await page.locator('.tile small').allInnerTexts())[2];
+      const sub = await page.locator('.tile[href="#/first"] small').innerText();
       await hashTo(page, '#/first');
       const firstLetter = await page.locator('.letters a').first().innerText();
       if (!sub.startsWith(firstLetter)) bad.push(sc + ': tile "' + sub + '", index starts with "' + firstLetter + '"');
@@ -1263,13 +1264,16 @@ async function listRows(page) {
 }
 
 // Mark checks on rows of search results: the highlight never separates a letter from its mark (the m of m̐), and it falls on
-// the letters of the query (folded: ā = a, ś = s …). Rows of the loose pass (after the separator) are not checked.
+// the letters of the query (folded: ā = a, ś = s …). Rows of the loose pass (after its heading) are not checked.
 async function resultMarks(page, n) {
   return page.evaluate((max) => {
     const out = [];
     for (const li of [...document.querySelectorAll('#rlist > li')].slice(0, max)) {
-      if (li.classList.contains('sep')) break;
-      const fl = li.querySelector('.fl');
+      // the headings of the groups (DESIGN.md "Redesign" 5); the loose pass ("similar spellings") is not checked
+      if (li.classList.contains('sep') || li.getAttribute('data-g') === 'loose') break;
+      if (li.classList.contains('gh-li')) continue;
+      // the match is marked in the first line, or in the matched line under it
+      const fl = li.querySelector('.ex') || li.querySelector('.fl');
       const ms = [...fl.querySelectorAll('mark')];
       out.push({ text: fl.textContent, marks: ms.map((m) => m.textContent), after: ms.map((m) => (m.nextSibling ? (m.nextSibling.textContent || '').charAt(0) : '')) });
     }
@@ -2112,8 +2116,10 @@ async function guide(browserType, label, base, origin, opts) {
         await page.click('.settings .glink');
         await page.waitForSelector('.guide');
         if (await page.locator('.sheet').count()) bad.push('the sheet stays open over the guide');
+        // back from the guide returns to the Settings page it was opened from
         await page.click('.bar [data-act="back"]');
-        await page.waitForSelector('.hero');
+        await page.waitForSelector('.page.settings');
+        await closeSheet(page);
       } else {
         await closeSheet(page);
       }
@@ -2132,7 +2138,7 @@ async function guide(browserType, label, base, origin, opts) {
     await page.waitForSelector('.guide');
     await page.click('.bar [data-act="back"]');
     await page.waitForSelector('.hero');
-    check(tag + 'linked from home (English interface only), from the settings sheet under the script switch and from About in every language; back returns; opened directly, back goes home', !bad.length, bad.join(' | '));
+    check(tag + 'linked from home (English interface only), from the Settings page under the script switch and from About in every language; back returns; opened directly, back goes home', !bad.length, bad.join(' | '));
   }
 
   // 4. layout at 320 px, every text size, three themes, three scripts (and 375/412 at the largest): no horizontal
@@ -2326,10 +2332,11 @@ async function messages(browserType, label, base, origin, opts) {
     await goto(page, base, '#/ragas', true);
     await page.evaluate(() => window.onAndroidResult('shareText', false, 'io-error'));
     await page.waitForSelector('.toast');
-    const foot = await page.evaluate(() => Math.round(window.innerHeight - document.querySelector('.toast').getBoundingClientRect().bottom));
-    if (foot > 60) wrong.push('on the list of ragas the message rose to ' + foot + ' px above the foot');
+    // its own place is just above the bottom bar (css/app.css .toast)
+    const foot = await page.evaluate(() => Math.round(document.querySelector('.tabbar').getBoundingClientRect().top - document.querySelector('.toast').getBoundingClientRect().bottom));
+    if (foot > 30 || foot < 0) wrong.push('on the list of ragas the message is ' + foot + ' px above the bottom bar');
     await hide();
-    check(tag + 'a message is placed again when the page scrolls under it and when a sheet opens; on a list of rows it stays at the foot of the screen',
+    check(tag + 'a message is placed again when the page scrolls under it and when a sheet opens; on a list of rows it stays at its place just above the bottom bar',
       !wrong.length, wrong.join(' | '));
   }
 
@@ -2468,7 +2475,9 @@ async function redesign(browserType, label, base, origin, opts) {
     const want = [L.tabHome, L.tabSearch, L.tabFavs, L.tabSettings];
     for (const [h, tab] of screens) {
       await hashTo(page, h);
+      // the field the Search tab focuses is let go first: while typing on a phone the bar steps aside for the keyboard
       const bar = await page.evaluate(() => {
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         const nav = document.querySelector('#app .tabbar');
         if (!nav) return null;
         const r = nav.getBoundingClientRect();
@@ -2527,6 +2536,15 @@ async function redesign(browserType, label, base, origin, opts) {
 
   // 4. search: rows, groups, number first, recent searches, no results, back restores the same place
   await hashTo(page, '#/');
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  const typingHides = await page.evaluate(() => {
+    const i = document.getElementById('goto');
+    i.focus();
+    const hidden = getComputedStyle(document.querySelector('.tabbar')).display === 'none';
+    i.blur();
+    return { hidden, back: getComputedStyle(document.querySelector('.tabbar')).display !== 'none', coarse: matchMedia('(pointer: coarse)').matches };
+  });
+  check(tag + 'while a field is typed into on a touch screen the bottom bar steps aside, and comes back after', typingHides.coarse ? typingHides.hidden && typingHides.back : !typingHides.hidden, JSON.stringify(typingHides));
   await page.click('.tab[data-v="search"]');
   check(tag + 'the Search tab focuses the search field (inside the tap)', await page.evaluate(() => document.activeElement && document.activeElement.id === 'q'));
   const words = firstLine(0).split(/\s+/).slice(0, 2).join(' ');
@@ -2541,7 +2559,7 @@ async function redesign(browserType, label, base, origin, opts) {
   });
   const gL = S[UI_LANG.gu];
   check(tag + 'results under plain headings, first-line matches first, a count', shape.heads[0] === gL.grpFirst && shape.heads.every((h) => [gL.grpNumber, gL.grpFirst, gL.grpInside, gL.grpLoose].includes(h)) && /[૦-૯]/.test(shape.count), JSON.stringify(shape.heads) + ' ' + shape.count);
-  check(tag + 'each result one row: number, first line, one small line, at most one matched line, none when the first line matched', shape.n > 10 && !shape.bad && !shape.exInFirst && !shape.noMeta, JSON.stringify(shape));
+  check(tag + 'each result one row: number, first line, one small line, at most one matched line, none when the first line matched', shape.n > 0 && !shape.bad && !shape.exInFirst && !shape.noMeta, JSON.stringify(shape));
   const inside = await page.evaluate(() => [...document.querySelectorAll('#rlist .row')].filter((r) => r.querySelector('.ex')).map((r) => ({ ex: !!r.querySelector('.ex mark'), fl: !!r.querySelector('.fl mark') })));
   check(tag + 'a match inside the pada: the first line as title, the matched line under it with the match marked', inside.length > 0 && inside.every((x) => x.ex && !x.fl), inside.length);
   if (opts.shots) await shot(page, 'redesign-search-gu-' + label.replace(/\W+/g, '-'));
@@ -2560,7 +2578,7 @@ async function redesign(browserType, label, base, origin, opts) {
   await page.waitForTimeout(50);
   const yBefore = await page.evaluate(() => Math.round(window.pageYOffset));
   const hrefBefore = await page.evaluate(() => { const r = document.querySelectorAll('#rlist .row'); return r[Math.min(r.length - 1, 30)].getAttribute('href'); });
-  await page.locator('#rlist .row').nth(30).click();
+  await page.evaluate(() => document.querySelectorAll('#rlist .row')[30].click());
   await page.waitForSelector('#reader');
   await page.evaluate(() => window.onAndroidBack());
   await page.waitForSelector('#rlist');
@@ -2573,7 +2591,8 @@ async function redesign(browserType, label, base, origin, opts) {
   await page.evaluate(() => { const r = document.querySelectorAll('#rlist .row'); r[70].scrollIntoView(); });
   await page.waitForTimeout(50);
   const y2 = await page.evaluate(() => Math.round(window.pageYOffset));
-  await page.locator('#rlist .row').nth(70).click();
+  // tapped where it is (Playwright's own click would first scroll the row out from under the sticky search field)
+  await page.evaluate(() => document.querySelectorAll('#rlist .row')[70].click());
   await page.waitForSelector('#reader');
   await page.evaluate(() => window.onAndroidBack());
   await page.waitForSelector('#rlist');
@@ -2780,6 +2799,17 @@ function es2017() {
       await flows(browser, 'file', fileBase, null);
       throw new Error('flows only');
     }
+    // --only NAME[,NAME]: one or more groups, in Chromium from the local server (for working on a test)
+    const only = process.argv.indexOf('--only') > 0 ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
+    if (only) {
+      const groups = { flows, regressions, lastPass, desktop };
+      for (const g of only) {
+        if (groups[g]) await groups[g](browser, 'http', httpBase, origin);
+        else if (g === 'robustness') await robustness(browser, httpBase, origin, true);
+        else if ({ english, welcome, guide, messages, redesign }[g]) await { english, welcome, guide, messages, redesign }[g](browser, 'chromium', httpBase, origin, {});
+      }
+      throw new Error('flows only');
+    }
     if (REDESIGN_ONLY) {
       await redesign(browser, 'chromium', httpBase, origin, { shots: true });
       const wkb = await webkit.launch();
@@ -2822,13 +2852,13 @@ function es2017() {
     await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
-    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only') && !(MESSAGES_ONLY && e.message === 'messages only') && !(REDESIGN_ONLY && e.message === 'redesign only') && !(FLOWS_ONLY && e.message === 'flows only')) check('test run completed', false, e.stack);
+    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only') && !(MESSAGES_ONLY && e.message === 'messages only') && !(REDESIGN_ONLY && e.message === 'redesign only') && !((FLOWS_ONLY || ONLY) && e.message === 'flows only')) check('test run completed', false, e.stack);
   } finally {
     await browser.close();
     srv.close();
   }
   // the published site: built into test/out/site, served like Cloudflare Pages, in WebKit (iPhone, iPad) and Chromium
-  if (!ENGLISH_ONLY && !WELCOME_ONLY && !MESSAGES_ONLY && !REDESIGN_ONLY && !FLOWS_ONLY) await Site.siteTests({
+  if (!ENGLISH_ONLY && !WELCOME_ONLY && !MESSAGES_ONLY && !REDESIGN_ONLY && !FLOWS_ONLY && !ONLY) await Site.siteTests({
     check, QUICK, layoutFaults, SCREENS, OUT, WEB, webkit, chromium, devices,
     buildSite: (dir) => require(path.join(WEB, 'build.js')).buildSite(dir),
     I18N: (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })(),

@@ -298,12 +298,18 @@ desktop browser.
 
 Navigation (hash routes, real history entries so the system back gesture walks back):
 
-- `#/` Home: the title, a search field, and four ways in — વિભાગ (sections), રાગ (rāgas), પ્રથમ પંક્તિ (first
-  lines A–Z), પસંદ (favourites) — plus "continue reading" (the last pada opened) and recently opened padas.
-- `#/section/N`, `#/raga/NAME`: lists of padas (number, first line, rāga).
+- Every screen ends in a bottom bar of four labelled tabs: Home, Search, Favourites (`#/favs`), Settings
+  (`#/settings`) (the redesign of December 2026, below).
+- `#/` Home: the invocation and the title, a "Go to pada number" box, "continue reading" (the last pada opened) and
+  recently opened padas, and four ways in — વિભાગ (sections), રાગ (rāgas), કવિ (poets), પ્રથમ પંક્તિ (first lines
+  A–Z).
+- `#/section/N`, `#/raga/NAME`, `#/poets`, `#/poet/NAME`: lists of padas (number, first line, and a small line with
+  section, rāga and poet).
 - `#/pad/ID`: the reader.
-- `#/search?q=…`: results while typing (debounced), each with pada number, rāga and the matching line, the match
-  highlighted; a bare number offers that pada first. Empty and no-result states are designed, not blank.
+- `#/search?q=…`: results while typing (debounced), grouped under plain headings, each one pada: its number, its
+  first line, a small line with section, rāga and poet, and the matching line (the match highlighted) when it is not
+  the first line; a bare number offers that pada first; a poet's name offers the poet and narrows to them. Recent
+  searches before typing; empty and no-result states are designed, not blank.
 - `#/about`: the printed edition's credits; how this edition was made and verified; what Hindi, Hinglish and
   English are (script conversions, by rule, of the printed Gujarati); licences of the fonts.
 - `#/guide`: how to read the English letters (contract 4). Linked from the home screen when the interface is

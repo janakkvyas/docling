@@ -1473,7 +1473,7 @@
       var it = list[i];
       var row = it.row;
       if (i === 0 || list[i - 1].g !== it.g) {
-        out += '<li class="gh-li" role="presentation"><h2 class="gh">' + esc(t(GROUP_KEY[it.g])) + '</h2></li>';
+        out += '<li class="gh-li" data-g="' + it.g + '" role="presentation"><h2 class="gh">' + esc(t(GROUP_KEY[it.g])) + '</h2></li>';
       }
       var ls = linesOf(row.pi);
       var fi = YMSearch.firstLineIndex(ls);

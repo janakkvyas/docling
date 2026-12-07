@@ -439,7 +439,28 @@ node web/test/run.js --site-only  # only the web site (WebKit and Chromium)
 node web/test/run.js --english-only  # only the English (IAST) checks, Chromium and WebKit iPhone (about 2.5 min)
 node web/test/run.js --welcome-only  # only the first launch and the guide, Chromium and WebKit iPhone (about 2 min)
 node web/test/run.js --messages-only # only the messages: placement, wording, duration (about 1 min)
+node web/test/run.js --redesign-only # only the redesign's checks, Chromium and WebKit iPhone (under 1 min)
+node web/test/run.js --flows-only    # only the main flows from file:// in Chromium (under 1 min)
 ```
+
+The redesign (December 2026) is tested by `redesign()` in `test/run.js`, in Chromium (390×844, bridge; from the
+local server and from `file://`) and in WebKit with iPhone 15 emulation: the bottom bar on ten screens in four
+renderings (the four words of `js/i18n.js`, an icon each, fixed at the foot, the screen marked, no word cut off);
+every control on eight screens at least 48×48 px at the default and the largest size; the bar stepping aside while a
+field is typed into on a touch screen; Go to pada number (numeric keypad, Enter and Open, Gujarati digits, a number
+not in the book); the Search tab focusing the field inside the tap; results under their headings, first-line matches
+first, each row number · first line · small line · at most one matched line (none when the first line matched), the
+count; a number first under "Pada number"; the no-results screen; Back from a result to the same query, rows and
+place (also past the first fifty rows) with the keyboard closed; recent searches shown, run again, cleared; Poets:
+one row per poet, every poet's page equal to the padas with that poet, the poet in a pada's heading line, no empty
+label without one, search by a poet's name in Gujarati, Hindi and English letters offering the poet first, the
+narrowing chip; contrast in three themes (pada text 7:1, every other text 4.5:1, computed from the colours on
+screen); the largest size at 320 px in four renderings on nine screens and the Text size sheet (`layoutFaults`:
+nothing cut off or overlapping, no sideways scroll, targets 48 px); dark appearance from the phone; the safe-area
+insets in the style sheet; the last list row clear of the bar; the pada's Favourite / Share / Text size, and Text size
+changing the reading size. Every older test was kept and follows the new screens: the settings are opened from the
+Settings tab (`openSettings` in `test/site.js`), the reader's buttons are found in `.tools`, the sizes are the new
+ones (19–34 px), and targets are measured against 48 px.
 
 Uses the Playwright and Chromium already installed (`require('playwright')`). The report is written to
 `web/test/out/report.json`, the shared text to `web/test/out/share-text-*.txt`, card PNGs to
