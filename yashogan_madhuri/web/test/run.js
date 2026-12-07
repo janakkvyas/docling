@@ -8,6 +8,8 @@
  *   node web/test/run.js --quick      skips the per-pada sweeps in Hindi and Hinglish and most screenshots, and
  *                                     checks fewer widths and text sizes on the iPhone
  *   node web/test/run.js --site-only  only the published site (WebKit iPhone and iPad, Chromium), see test/site.js
+ *   node web/test/run.js --english-only  only the checks of the English (IAST) rendering, in Chromium and WebKit
+ *   node web/test/run.js --welcome-only  only the first launch (welcome sheet) and the guide to the English letters
  *
  * window.AndroidBridge is mocked (calls recorded); every network request that is not the page's own file or the
  * local server fails the run; console errors, page errors and CSP violations fail it too.
@@ -27,6 +29,8 @@ const SCREENS = path.join(__dirname, 'screens');
 const OUT = path.join(__dirname, 'out');
 const QUICK = process.argv.includes('--quick');
 const SITE_ONLY = process.argv.includes('--site-only');
+const ENGLISH_ONLY = process.argv.includes('--english-only');
+const WELCOME_ONLY = process.argv.includes('--welcome-only');
 const T = require(path.join(WEB, 'lib', 'translit.js'));
 const Lines = require(path.join(WEB, 'js', 'lines.js'));
 
@@ -73,7 +77,10 @@ function firstLine(i) {
 
 function gd(n) { return String(n).replace(/[0-9]/g, (c) => '૦૧૨૩૪૫૬૭૮૯'[c]); }
 function clean(s) { return String(s).replace(/[ ]/g, ' ').replace(/⁠/g, '').replace(/\s+/g, ' ').trim(); }
-function conv(gu, sc, plain) { return sc === 'gu' ? gu : T.convert(gu, sc, sc === 'en' ? { capitalize: !plain } : undefined); }
+// the app's script ids: gu, hi, en (Hinglish), ia (English, IAST; 'iast' in lib/translit.js)
+function conv(gu, sc, plain) { return sc === 'gu' ? gu : T.convert(gu, sc === 'ia' ? 'iast' : sc, sc === 'en' ? { capitalize: !plain } : undefined); }
+// IAST with its marks folded away, as an English reader types it without them and as the app sorts it
+function bare(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
 
 /* ---- results ------------------------------------------------------------------------------------------ */
 
@@ -134,8 +141,16 @@ const CSP_WATCH = `
   document.addEventListener('securitypolicyviolation', function (e) { window.__csp.push(e.violatedDirective + ' ' + e.blockedURI); });
 `;
 
+// A reader who has used the app before: the page finds saved settings (empty ones, '{}', when the test saved none),
+// so it opens in Gujarati (the default for saved settings without a script) and the welcome sheet of the first
+// launch does not appear. Every flow starts this way except the first-launch tests (welcome(), opts.firstRun).
+// Done by answering the read, never by writing: an init script that writes localStorage races with what the test
+// saves next in Chromium's file:// pages.
+const RETURNING = `(function () { try { var get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { var v = get.call(this, k); if (v === null && k === 'ym.prefs.v1' && get.call(this, 'ym.welcome.v1') === null) return '{}'; return v; }; } catch (e) { /* no storage */ } }());`;
+
 async function newPage(browser, opts) {
   const ctx = await browser.newContext(Object.assign({ deviceScaleFactor: 1 }, opts.ctx));
+  if (!opts.firstRun) await ctx.addInitScript(RETURNING);
   if (opts.bridge) await ctx.addInitScript(BRIDGE_MOCK);
   if (opts.noStorage) {
     await ctx.addInitScript(`Object.defineProperty(window, 'localStorage', { get: function () { throw new Error('storage denied'); } });`);
@@ -313,6 +328,18 @@ async function flows(browser, mode, base, origin) {
     const swEn = await sweep('en');
     check(tag + 'every pada renders in Hinglish', !swEn.fails.length, swEn.fails.slice(0, 5).join('; '));
   }
+  await hashTo(page, '#/pad/' + encodeURIComponent(uids[0]));
+  await page.click('[data-act="settings"]');
+  await page.click('[data-act="set-script"][data-v="ia"]');
+  await page.click('.sheet [data-act="close-sheet"]');
+  const iaFirst = clean(await page.locator('#reader .pad-body [data-li]').first().innerText());
+  check(tag + 'script switch to English (IAST) converts the text, unchanged and lower case', iaFirst === clean(T.toIAST(bodyLines[0][0].t)), iaFirst);
+  check(tag + 'interface follows the script (English for IAST)', (await page.locator('.bar .ttl span').innerText()).startsWith('Pada'));
+  if (shots) await shot(page, 'phone-pad-ia-light');
+  if (!QUICK) {
+    const swIa = await sweep('ia');
+    check(tag + 'every pada renders in English (IAST)', !swIa.fails.length, swIa.fails.slice(0, 5).join('; '));
+  }
 
   // second script under each line
   await hashTo(page, '#/pad/' + encodeURIComponent(uids[mid]));
@@ -333,7 +360,9 @@ async function flows(browser, mode, base, origin) {
   const searchCases = [
     ['gu', words],
     ['hi', T.toDevanagari(words)],
-    ['en', T.toRoman(words, { capitalize: false })]
+    ['en', T.toRoman(words, { capitalize: false })],
+    ['ia', T.toIAST(words)],
+    ['ia', bare(T.toIAST(words))]
   ];
   const lat = [];
   for (const [sc, q] of searchCases) {
@@ -503,7 +532,8 @@ async function flows(browser, mode, base, origin) {
   check(tag + 'previous button opens the previous pada', true);
 
   // share image: every script, a long pada, three styles
-  const cardCases = [['gu', mid, 'pothi'], ['hi', mid, 'maroon'], ['en', mid, 'plain'], ['gu', longest, 'pothi'], ['en', longest, 'pothi']];
+  const cardCases = [['gu', mid, 'pothi'], ['hi', mid, 'maroon'], ['en', mid, 'plain'], ['gu', longest, 'pothi'], ['en', longest, 'pothi'],
+    ['ia', mid, 'pothi'], ['ia', mid, 'maroon'], ['ia', mid, 'plain'], ['ia', longest, 'maroon']];
   if (proseOnly >= 0) cardCases.push(['gu', proseOnly, 'pothi']);
   for (const [sc, pi, style] of cardCases) {
     await setScript(page, sc);
@@ -565,7 +595,7 @@ async function flows(browser, mode, base, origin) {
 
   // horizontal overflow on every screen, every script
   const overflow = [];
-  for (const sc of ['gu', 'hi', 'en']) {
+  for (const sc of ['gu', 'hi', 'en', 'ia']) {
     await setScript(page, sc);
     for (const h of ['#/', '#/sections', '#/ragas', '#/first', '#/favs', '#/recent', '#/search?q=' + encodeURIComponent(words), '#/about',
       '#/pad/' + encodeURIComponent(uids[longest]), '#/pad/' + encodeURIComponent(uids[mid]), '#/front/0']) {
@@ -574,7 +604,7 @@ async function flows(browser, mode, base, origin) {
       if (!r.ok) overflow.push(r.label + ' ' + JSON.stringify(r.w));
     }
   }
-  check(tag + 'no horizontal scrolling on any screen (3 scripts)', !overflow.length, overflow.slice(0, 3).join('; '));
+  check(tag + 'no horizontal scrolling on any screen (4 scripts)', !overflow.length, overflow.slice(0, 3).join('; '));
   await setScript(page, 'gu');
 
   // the record
@@ -613,7 +643,7 @@ async function gallery(browser, base, origin) {
   await useBookOf(page);
   const padLabel = withLabel >= 0 ? withLabel : mid;
   for (const theme of ['light', 'sepia', 'dark']) {
-    for (const sc of ['gu', 'hi', 'en']) {
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, theme, size: 2 });
       await goto(page, base, '#/pad/' + encodeURIComponent(uids[padLabel]), true);
       await shot(page, 'theme-' + theme + '-pad-' + sc);
@@ -948,7 +978,7 @@ async function lastPass(browser, mode, base, origin) {
     for (const width of [320, 412]) {
       await c2.page.setViewportSize({ width, height: width === 320 ? 640 : 915 });
       for (const size of [SIZE_MAX - 1, SIZE_MAX]) {
-        for (const sc of ['gu', 'hi', 'en']) {
+        for (const sc of ['gu', 'hi', 'en', 'ia']) {
           if (width === 412 && size !== SIZE_MAX) continue;
           await goto(c2.page, base, '', true);
           await setPrefs(c2.page, base, { script: sc, theme: 'light', size });
@@ -986,7 +1016,7 @@ async function lastPass(browser, mode, base, origin) {
         await shot(c2.page, 'size-5-320-settings-' + sc);
       }
     }
-    check(tag + 'two largest sizes, 320 and 412 px, 3 scripts (' + screens + ' screens and sheets): no horizontal scroll, cut-off text, overlap or target under 44 px', !faults.length, faults.slice(0, 4).join('; '));
+    check(tag + 'two largest sizes, 320 and 412 px, 4 scripts (' + screens + ' screens and sheets): no horizontal scroll, cut-off text, overlap or target under 44 px', !faults.length, faults.slice(0, 4).join('; '));
     check(tag + 'no errors at the large sizes', !c2.log.errors.length, c2.log.errors.slice(0, 3).join('; '));
     await c2.ctx.close();
   }
@@ -1071,10 +1101,12 @@ async function lastPass(browser, mode, base, origin) {
   if (notePi >= 0) {
     const nb = pads[notePi].body.find((b) => b.k === 'n' && typeof b.hi === 'string');
     const bad = [];
-    for (const sc of ['gu', 'hi', 'en']) {
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, size: 2 });
       await goto(page, base, '#/pad/' + encodeURIComponent(uids[notePi]), true);
-      const words = { gu: nb.t, hi: nb.hi, en: nb.en }[sc];
+      const words = { gu: nb.t, hi: nb.hi, en: nb.en, ia: nb.en }[sc];
+      // the note carries its own English wording: shown as written for Hinglish and for IAST alike
+      if (sc !== 'gu' && !clean(await page.locator('.pad-body .fn').first().innerText()).includes(clean(words))) bad.push(sc + ': the note is not its own wording');
       if (!(await page.locator('.pad-body .fn').count())) bad.push(sc + ': note not in the reader');
       await page.click('.r-actions [data-act="share-text"]');
       const txt = await page.evaluate(() => window.__lastText);
@@ -1121,7 +1153,7 @@ async function lastPass(browser, mode, base, origin) {
   {
     const inv = BOOK.meta && Array.isArray(BOOK.meta.invocation) ? BOOK.meta.invocation : [];
     const bad = [];
-    for (const sc of ['gu', 'hi', 'en']) {
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, size: 2 });
       await goto(page, base, '#/', true);
       const shown = await page.locator('.hero .inv').count() ? clean(await page.locator('.hero .inv').innerText()) : '';
@@ -1133,7 +1165,7 @@ async function lastPass(browser, mode, base, origin) {
     check(tag + 'home shows the invocation (meta.invocation[0]) above the title, in the chosen script', inv.length > 0 && !bad.length, bad.join('; '));
     const subs = (BOOK.sections || []).filter((x) => x.sub);
     const bad2 = [];
-    for (const sc of ['gu', 'en']) {
+    for (const sc of ['gu', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, size: 2 });
       for (const x of subs) {
         await goto(page, base, '#/section/' + encodeURIComponent(x.id), true);
@@ -1174,7 +1206,7 @@ async function lastPass(browser, mode, base, origin) {
   // 7. wording: the first-lines tile names the letter the index begins with; About does not point at a file
   {
     const bad = [];
-    for (const sc of ['gu', 'hi', 'en']) {
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
       await setPrefs(page, base, { script: sc, size: 2 });
       await goto(page, base, '#/', true);
       const sub = (await page.locator('.tile small').allInnerTexts())[2];
@@ -1191,6 +1223,969 @@ async function lastPass(browser, mode, base, origin) {
 
   check(tag + 'no console errors or page errors', !log.errors.length, log.errors.slice(0, 3).join('; '));
   await ctx.close();
+}
+
+/* ---- the fourth rendering: English (IAST), DESIGN.md contract 4 "The English reader" ---------------------- */
+
+// In a browser without the app bridge (WebKit as an iPhone): the share sheet and the clipboard, recorded.
+const SHARE_RECORDER = `
+  window.__shared = [];
+  Object.defineProperty(navigator, 'share', { configurable: true, value: function (d) {
+    window.__shared.push(d);
+    if (d && typeof d.text === 'string') window.__lastText = d.text;
+    return Promise.resolve();
+  } });
+  Object.defineProperty(navigator, 'canShare', { configurable: true, value: function () { return true; } });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: function (t) { window.__lastText = t; window.__copied = t; return Promise.resolve(); } } });
+`;
+const UI_LANG = { gu: 'gu', hi: 'hi', en: 'en', ia: 'en' };
+const TEXT_LANG = { gu: 'gu', hi: 'hi', en: 'en', ia: 'gu-Latn' };
+const I18N_STRINGS = (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })();
+const isMarkChar = (c) => /[\u0300-\u036f]/.test(c || '');
+const letters = (s) => bare(s).replace(/[^a-z0-9]/g, '');
+
+// The rows of the first-lines index or of the rāga list, read from the page.
+async function listRows(page) {
+  return page.evaluate(() => [...document.querySelectorAll('main .list .row .fl')].map((e) => e.textContent.replace(/\u2060/g, '')));
+}
+
+// Mark checks on rows of search results: the highlight never separates a letter from its mark (the m of m̐), and it falls on
+// the letters of the query (folded: ā = a, ś = s …). Rows of the loose pass (after the separator) are not checked.
+async function resultMarks(page, n) {
+  return page.evaluate((max) => {
+    const out = [];
+    for (const li of [...document.querySelectorAll('#rlist > li')].slice(0, max)) {
+      if (li.classList.contains('sep')) break;
+      const fl = li.querySelector('.fl');
+      const ms = [...fl.querySelectorAll('mark')];
+      out.push({ text: fl.textContent, marks: ms.map((m) => m.textContent), after: ms.map((m) => (m.nextSibling ? (m.nextSibling.textContent || '').charAt(0) : '')) });
+    }
+    return out;
+  }, n);
+}
+function markFaults(rows, q) {
+  const bad = [];
+  const qw = q.split(/\s+/).map(letters).filter(Boolean);
+  rows.forEach((r) => {
+    if (!r.marks.length) { bad.push('no highlight in "' + r.text + '"'); return; }
+    if (r.marks.some((m) => isMarkChar(m.charAt(0))) || r.after.some(isMarkChar)) bad.push('a mark split from its letter in "' + r.text + '"');
+    const joined = letters(r.marks.join(''));
+    const miss = qw.filter((w) => !joined.includes(w));
+    if (miss.length) bad.push('highlight ' + JSON.stringify(r.marks) + ' lacks ' + miss.join(',') + ' in "' + r.text + '"');
+  });
+  return bad;
+}
+
+async function english(browserType, label, base, origin, opts) {
+  const tag = '[' + label + ' English/IAST] ';
+  const wk = !!opts.webkit;
+  const ctxOpts = wk ? Object.assign({}, devices['iPhone 15']) : { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
+  const { ctx, page, log } = await newPage(browserType, { ctx: ctxOpts, bridge: !wk, origin });
+  if (wk) await ctx.addInitScript(SHARE_RECORDER);
+  const shots = !QUICK && wk;
+  const name = (s) => (wk ? 'ios-' : 'phone-') + s;
+  await goto(page, base, '');
+  await useBookOf(page);
+  await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 8000 });
+  const open = async (prefs, hash) => {
+    await setPrefs(page, base, prefs);
+    await goto(page, base, hash, true);
+  };
+  const L = bodyLines[mid];
+
+  // 1. settings saved by earlier versions keep their meaning; the new id works; unknown ids fall back
+  {
+    const bad = [];
+    const cases = [
+      [{ script: 'en', second: 'hi', theme: 'sepia', size: 3, keepOn: true }, 'en', 'hi'],   // saved before IAST existed
+      [{ script: 'hi', second: 'en', size: 2 }, 'hi', 'en'],
+      [{ script: 'ia', second: 'gu', size: 2 }, 'ia', 'gu'],
+      [{ script: 'gu', second: 'ia', size: 2 }, 'gu', 'ia'],
+      [{ script: 'iast', second: 'English', size: 2 }, 'gu', ''],
+      [{ script: 'ia', second: 'ia', size: 2 }, 'ia', '']
+    ];
+    for (const [p, sc, sec] of cases) {
+      await open(p, '#/pad/' + encodeURIComponent(uids[mid]));
+      const r = await page.evaluate(() => {
+        const first = document.querySelector('#reader .pad-body [data-li]');
+        const c = first.cloneNode(true);
+        c.querySelectorAll('.ln2').forEach((x) => x.remove());
+        const l2 = document.querySelector('#reader .ln2');
+        return { body: document.body.className, html: document.documentElement.lang, art: document.querySelector('#reader .pad-body').getAttribute('lang'),
+          first: c.textContent, n2: document.querySelectorAll('#reader .ln2').length, second: l2 ? l2.textContent : '', lang2: l2 ? l2.getAttribute('lang') : '',
+          theme: document.documentElement.className };
+      });
+      const want = { body: 's-' + sc, html: UI_LANG[sc], art: TEXT_LANG[sc], first: clean(conv(L[0].t, sc)), n2: sec ? L.length : 0,
+        second: sec ? clean(conv(L[0].t, sec, true)) : '', lang2: sec ? TEXT_LANG[sec] : '' };
+      const got = { body: r.body, html: r.html, art: r.art, first: clean(r.first), n2: r.n2, second: clean(r.second), lang2: r.lang2 || '' };
+      if (JSON.stringify(got) !== JSON.stringify(want)) bad.push(JSON.stringify(p) + ' → ' + JSON.stringify(got) + ' ≠ ' + JSON.stringify(want));
+      if (p.theme === 'sepia' && !/t-sepia/.test(r.theme)) bad.push('sepia lost');
+    }
+    check(tag + 'saved settings: "en" is still Hinglish, "ia" is IAST, as script and as second script; unknown ids fall back; lang: page "en", IAST text "gu-Latn"', !bad.length, bad.slice(0, 2).join(' | '));
+  }
+
+  // 2. the reader in IAST: heading, label, title, section, printed page, stanzas, prose, size, neighbours
+  {
+    const bad = [];
+    const pis = [mid, withLabel, proseOnly, longest, 0].filter((x) => x >= 0);
+    for (const size of [0, SIZE_MAX]) {
+      for (const pi of pis) {
+        await open({ script: 'ia', size }, '#/pad/' + encodeURIComponent(uids[pi]));
+        const p = pads[pi];
+        const r = await page.evaluate(() => {
+          const q = (s) => { const e = document.querySelector(s); return e ? e.textContent : null; };
+          const rd = document.getElementById('reader');
+          return { h1: q('.pad-head h1'), lbl: q('.pad-head .lbl'), meta: q('.pad-head .meta'), bar: q('.bar .ttl span'), sub: q('.bar .ttl small'),
+            lines: [...document.querySelectorAll('#reader .pad-body [data-li]')].map((e) => e.textContent), fs: parseFloat(getComputedStyle(rd).fontSize),
+            rs: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--rs')), next: q('.pn .nx .f') };
+        });
+        const lab = 'pada ' + uids[pi] + ' size ' + size + ': ';
+        if (p.heading && clean(r.h1) !== clean(conv(p.heading, 'ia'))) bad.push(lab + 'heading "' + r.h1 + '"');
+        if (p.label && clean(r.lbl) !== clean(conv(p.label, 'ia'))) bad.push(lab + 'label "' + r.lbl + '"');
+        if (p.page && !clean(r.meta).includes(I18N_STRINGS.en.pageRef.replace('{n}', p.page))) bad.push(lab + 'printed page "' + r.meta + '"');
+        if (!r.bar.startsWith('Pada ')) bad.push(lab + 'bar "' + r.bar + '"');
+        if (p.raga && clean(r.sub) !== clean(conv(p.raga, 'ia'))) bad.push(lab + 'rāga "' + r.sub + '"');
+        const exp = bodyLines[pi].map((l) => clean(l.tr && l.tr.en ? l.tr.en : conv(l.t, 'ia')));
+        const got = r.lines.map(clean);
+        if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(lab + 'lines differ, first: ' + got.find((g, i) => g !== exp[i]));
+        if (Math.abs(r.fs - r.rs * 0.93) > 0.05) bad.push(lab + 'size ' + r.fs + ' ≠ 0.93 × ' + r.rs);
+        if (r.next !== null && /[\u0900-\u0aff]/.test(r.next)) bad.push(lab + 'next pada not in IAST: "' + r.next + '"');
+      }
+    }
+    check(tag + 'reader in IAST: heading, label, rāga, printed page, every line exactly Translit.toIAST (notes in their own English), 0.93 of the reading size, at the smallest and largest size', !bad.length, bad.slice(0, 3).join(' | '));
+  }
+
+  // 3. lists: sections (with subtitles), rāgas, first lines with their order and letter index, favourites, recent
+  {
+    const bad = [];
+    await open({ script: 'ia', size: 2 }, '#/sections');
+    const secs = await page.evaluate(() => [...document.querySelectorAll('.list .row')].map((r) => ({ t: r.querySelector('.fl').textContent, s: r.querySelector('.sub') ? r.querySelector('.sub').textContent : '' })));
+    (BOOK.sections || []).forEach((x, i) => {
+      if (x.title && (!secs[i] || clean(secs[i].t) !== clean(conv(x.title, 'ia')))) bad.push('section ' + x.id + ' "' + (secs[i] && secs[i].t) + '"');
+      if (x.sub && (!secs[i] || clean(secs[i].s) !== clean(conv(x.sub, 'ia')))) bad.push('section ' + x.id + ' subtitle');
+    });
+    const inv = (BOOK.meta.invocation || [])[0];
+    await hashTo(page, '#/');
+    if (inv && clean(await page.locator('.hero .inv').innerText()) !== clean(conv(inv, 'ia'))) bad.push('invocation');
+    if (clean(await page.locator('.hero h1').innerText()) !== clean(conv(BOOK.meta.title, 'ia'))) bad.push('title');
+    check(tag + 'sections, subtitles, invocation and title in IAST', !bad.length, bad.slice(0, 3).join(' | '));
+
+    // order: the English alphabet with the marks folded (ā with a, ś with s, ṭ with t), plain before marked
+    const sortedOk = async (rows) => page.evaluate((rs) => {
+      const col = new Intl.Collator('en');
+      const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const key = (s) => s.replace(/^[^A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff]+/, '');
+      const out = [];
+      for (let i = 1; i < rs.length; i++) {
+        const a = key(rs[i - 1]);
+        const b = key(rs[i]);
+        const c = col.compare(fold(a), fold(b)) || col.compare(a, b);
+        if (c > 0) out.push('"' + rs[i - 1] + '" before "' + rs[i] + '"');
+      }
+      return out;
+    }, rows);
+    await hashTo(page, '#/first');
+    const rows = await listRows(page);
+    const idx = await page.locator('.letters a').allInnerTexts();
+    const groups = await page.evaluate(() => [...document.querySelectorAll('h2.grp')].map((h) => ({ k: h.textContent, rows: [...h.nextElementSibling.querySelectorAll('.row .fl')].map((e) => e.textContent.replace(/\u2060/g, '')) })));
+    const bad2 = await sortedOk(rows);
+    const lead = (s) => bare(s.replace(/^[^A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff]+/, '')).charAt(0).toUpperCase();
+    groups.forEach((g) => { g.rows.forEach((r) => { if (lead(r) !== g.k) bad2.push('"' + r + '" under ' + g.k); }); });
+    const expIdx = [...new Set(rows.map(lead))];
+    if (JSON.stringify(idx) !== JSON.stringify(expIdx)) bad2.push('index ' + idx.join('') + ' ≠ ' + expIdx.join(''));
+    if (rows.length !== pads.length) bad2.push(rows.length + ' rows');
+    const marked = rows.filter((r) => /^[^a-z]/.test(r.replace(/^[^A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff]+/, '')));
+    const sGroup = groups.find((g) => g.k === 'S');
+    const sHasBoth = sGroup && sGroup.rows.some((r) => /^ś/.test(r)) && sGroup.rows.some((r) => /^s/.test(r));
+    check(tag + 'first lines in IAST: ' + rows.length + ' rows in English alphabetical order with the marks folded, index ' + idx.join(' ') + ' (' + marked.length + ' lines start with a marked letter, filed under its plain letter: śrī under S)',
+      !bad2.length && sHasBoth !== false, bad2.slice(0, 3).join(' | '));
+    if (shots) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, name('first-ia-light'));
+      const sg = groups.findIndex((g) => g.k === 'S');
+      if (sg >= 0) {
+        await page.click('.letters a[data-to="g' + sg + '"]');
+        await shot(page, name('first-ia-s-light'));
+      }
+    }
+    await hashTo(page, '#/ragas');
+    const rg = await listRows(page);
+    const named = rg.filter((x) => x !== I18N_STRINGS.en.noRaga);
+    const bad3 = await sortedOk(named.map((x) => x.toLowerCase()));
+    if (named.length !== ragaNames.length) bad3.push(named.length + ' rāgas');
+    check(tag + 'rāgas in IAST, in the same folded order', !bad3.length, bad3.slice(0, 3).join(' | '));
+
+    // favourites and recent show IAST rows
+    await page.evaluate((u) => { localStorage.setItem('ym.favs.v1', JSON.stringify(u)); localStorage.setItem('ym.recent.v1', JSON.stringify(u)); }, [uids[mid], uids[0]]);
+    const bad4 = [];
+    for (const h of ['#/favs', '#/recent']) {
+      await goto(page, base, h, true);
+      const fl = (await listRows(page)).map(clean);
+      const want = [mid, 0].map((pi) => clean(conv(pads[pi].first || firstLine(pi), 'ia')));
+      if (JSON.stringify(fl.map((x) => x.slice(0, 12))) !== JSON.stringify(want.map((x) => x.slice(0, 12)))) bad4.push(h + ': ' + fl.join(' / '));
+    }
+    check(tag + 'favourites and recently read list their padas in IAST', !bad4.length, bad4.join(' | '));
+  }
+
+  // 4. search: IAST typed with its marks and without them finds the pada; the highlight falls on the right letters
+  {
+    const step = Math.max(1, Math.floor(pads.length / 30));
+    const bad = [];
+    let firstWith = 0;
+    let firstBare = 0;
+    let n = 0;
+    for (let pi = 0; pi < pads.length; pi += step) {
+      const w = clean(conv(firstLine(pi), 'ia')).split(' ').filter((x) => /[a-zāīūṛṃḥṅñṭḍṇśṣḷ]/.test(x)).slice(0, 3).join(' ');
+      if (!w) continue;
+      n++;
+      const r = await page.evaluate((qs) => qs.map((q) => window.YM_TEST.search(q)), [w, bare(w)]);
+      if (!r[0].includes(uids[pi])) bad.push('"' + w + '" misses pada ' + uids[pi]);
+      if (!r[1].includes(uids[pi])) bad.push('"' + bare(w) + '" misses pada ' + uids[pi]);
+      if (r[0][0] === uids[pi]) firstWith++;
+      if (r[1][0] === uids[pi]) firstBare++;
+    }
+    // the habits of typing IAST without marks: ṃ as m at the end of a word and inside it, ā as a, ś as s, ṭ as t
+    const habit = [];
+    for (let pi = 0; pi < pads.length && habit.length < 6; pi++) {
+      for (const l of bodyLines[pi]) {
+        const word = conv(l.t, 'ia').split(/\s+/).find((x) => /[iīuūeo]ṃ$/.test(x) && x.length > 3);
+        if (word && !habit.some((h) => h[0] === bare(word))) { habit.push([bare(word), pi]); break; }
+      }
+    }
+    for (const [q, pi] of habit) {
+      const r = await page.evaluate((qq) => window.YM_TEST.search(qq), q);
+      if (!r.includes(uids[pi])) bad.push('"' + q + '" (a final ṃ typed m) misses pada ' + uids[pi]);
+    }
+    check(tag + 'search: the first three words of ' + n + ' first lines in IAST find their pada with the marks (' + firstWith + ' first) and without them (' + firstBare + ' first); final ṃ typed m: ' + habit.map((h) => h[0]).join(', '),
+      !bad.length, bad.slice(0, 4).join(' | '));
+
+    // highlights on screen, IAST with and without marks
+    const bad2 = [];
+    const queries = [clean(conv(firstLine(0), 'ia')).split(' ').slice(0, 3).join(' '), 'śrī vallabha', 'sri vallabha', clean(conv(firstLine(mid), 'ia')).split(' ').slice(1, 3).join(' ')];
+    queries.push(bare(queries[3]));
+    const cand = bodyLines.findIndex((ls) => ls.some((l) => /m\u0310/.test(conv(l.t, 'ia'))));
+    if (cand >= 0) {
+      const ln = bodyLines[cand].find((l) => /m\u0310/.test(conv(l.t, 'ia')));
+      queries.push(conv(ln.t, 'ia').split(/\s+/).find((x) => /m\u0310/.test(x)).replace(/[^a-zāīūṛṃḥṅñṭḍṇśṣḷü\u0310]/g, ''));
+    }
+    await open({ script: 'ia', size: 2 }, '#/search');
+    await page.waitForFunction(() => window.BOOK_KEYS, null, { timeout: 8000 });
+    for (const q of queries) {
+      await runQuery(page, q);
+      const rows = await resultMarks(page, 40);
+      if (!rows.length) bad2.push('"' + q + '": no rows');
+      bad2.push(...markFaults(rows, q).map((x) => '"' + q + '": ' + x));
+    }
+    if (shots) await shot(page, name('search-ia-light'));
+    check(tag + 'search highlights in IAST rows (' + queries.join(' · ') + '): on the query\'s letters, never splitting a letter from its mark', !bad2.length, bad2.slice(0, 3).join(' | '));
+
+    // the reader opened from a result: highlight in IAST, and in the second script under it
+    const bad3 = [];
+    await open({ script: 'ia', second: 'gu', size: 2 }, '#/search?q=' + encodeURIComponent('sri vallabha'));
+    await page.waitForSelector('#rlist .row');
+    await page.locator('#rlist .row').first().click();
+    await page.waitForSelector('#reader mark');
+    const rm = await page.evaluate(() => ({ main: [...document.querySelectorAll('#reader .pad-body [data-li] > mark, #reader .ln > mark, #reader .cl > mark')].map((m) => [m.textContent, m.nextSibling ? (m.nextSibling.textContent || '').charAt(0) : '']),
+      second: document.querySelectorAll('#reader .ln2 mark').length }));
+    if (!rm.main.length) bad3.push('no highlight');
+    rm.main.forEach(([m, a]) => { if (letters(m) !== 'srivallabha' && !letters(m).includes('srivallabha') && !/^(sri|vallabha)/.test(letters(m))) bad3.push('mark "' + m + '"'); if (isMarkChar(a) || isMarkChar(m.charAt(0))) bad3.push('split "' + m + '"'); });
+    if (!rm.second) bad3.push('no highlight in the Gujarati under it');
+    check(tag + 'a result opens the reader with the IAST highlighted, and the Gujarati line under it too', !bad3.length, bad3.slice(0, 3).join(' | '));
+  }
+
+  // 5. share text, copy, report a mistake in IAST
+  {
+    const bad = [];
+    const pi = withLabel >= 0 ? withLabel : mid;
+    await open({ script: 'ia', size: 2 }, '#/pad/' + encodeURIComponent(uids[pi]));
+    await page.click('.r-actions [data-act="share-text"]');
+    await page.waitForFunction(() => window.__lastText, null, { timeout: 3000 });
+    const txt = await page.evaluate(() => { const t = window.__lastText; window.__lastText = null; return t; });
+    const p = pads[pi];
+    const lines = txt.split('\n');
+    if (p.label && lines[0] !== conv(p.label, 'ia')) bad.push('label "' + lines[0] + '"');
+    if (!lines.includes(padHeadingOf(pi, 'ia'))) bad.push('heading');
+    bodyLines[pi].filter((l) => !(l.k === 'n' && l.tr)).forEach((l) => { if (!lines.some((x) => x.trim() === conv(l.t, 'ia'))) bad.push('line "' + conv(l.t, 'ia') + '"'); });
+    if (!lines[lines.length - 1].includes(conv(BOOK.meta.title, 'ia')) || !lines[lines.length - 1].includes('Pada ' + conv(String(p.no || p.id), 'ia'))) bad.push('closing "' + lines[lines.length - 1] + '"');
+    if (/[\u0900-\u0aff]/.test(txt)) bad.push('Indic letters in the text');
+    fs.writeFileSync(path.join(OUT, 'share-text-ia-' + label.replace(/\W+/g, '-') + '.txt'), txt);
+    await page.click('[data-act="share"]');
+    await page.click('.sheet [data-act="copy"]');
+    await page.waitForFunction(() => window.__lastText, null, { timeout: 3000 });
+    const cp = await page.evaluate(() => { const t = window.__lastText; window.__lastText = null; return t; });
+    if (cp !== txt) bad.push('copied text differs from the shared text');
+    await page.click('.r-actions [data-act="report"]');
+    await page.locator('.sheet [data-act="pick-line"]').nth(2).click();
+    const picked = clean(await page.locator('.sheet [data-act="pick-line"]').nth(2).innerText());
+    await page.fill('#note', 'IAST note');
+    await page.click('[data-act="report-send"]');
+    await page.waitForFunction(() => window.__lastText, null, { timeout: 3000 });
+    const rep = await page.evaluate(() => window.__lastText);
+    const ln = bodyLines[pi][1];
+    if (picked !== clean(conv(ln.t, 'ia'))) bad.push('report offers "' + picked + '"');
+    if (!rep.includes(ln.t) || !rep.includes(conv(ln.t, 'ia')) || !rep.includes('IAST note') || !rep.includes('Pada ')) bad.push('report "' + rep.split('\n').slice(0, 4).join(' / ') + '"');
+    check(tag + 'share as text and copy: label, heading, every line exactly in IAST, closing line naming the book; report a mistake: the printed Gujarati and the IAST line', !bad.length, bad.slice(0, 3).join(' | '));
+  }
+
+  // 6. the share card in IAST, three styles: only the bundled Latin font, and no mark cut off or touching a row
+  {
+    const bad = [];
+    let cards = 0;
+    let rowsN = 0;
+    for (const [pi, style] of [[mid, 'pothi'], [mid, 'maroon'], [mid, 'plain'], [withLabel >= 0 ? withLabel : 0, 'pothi'], [longest, 'plain']]) {
+      await open({ script: 'ia', size: 2, cardStyle: style }, '#/pad/' + encodeURIComponent(uids[pi]));
+      await page.evaluate(() => { window.YM_LAST_CARD = null; });
+      await page.click('.r-actions [data-act="share-image"]');
+      await page.waitForFunction(() => window.YM_LAST_CARD && document.getElementById('cardimg'), null, { timeout: 20000 });
+      const r = await page.evaluate(() => {
+        const res = window.YM_LAST_CARD;
+        const out = { faults: [], rows: 0, cards: res.cards.length, fam: '' };
+        const ctx = document.createElement('canvas').getContext('2d');
+        res.cards.forEach((c, ci) => {
+          const ink = [];
+          c.rows.forEach((row) => {
+            out.rows++;
+            ctx.font = row.font;
+            const m = ctx.measureText(row.text);
+            const fam = row.font.replace(/^.*?px\s*/, '');
+            out.fam = fam;
+            if (!/^"?YM Latin"?,/.test(fam)) out.faults.push('font ' + row.font);   // WebKit gives the families unquoted
+            ctx.font = row.weight + ' ' + row.size + 'px "YM Latin", monospace';
+            const w2 = ctx.measureText(row.text).width;
+            if (Math.abs(w2 - m.width) > 0.01) out.faults.push('card ' + ci + ': fallback in "' + row.text + '" (' + m.width + ' / ' + w2 + ')');
+            ink.push({ text: row.text, top: row.y - m.actualBoundingBoxAscent, bottom: row.y + m.actualBoundingBoxDescent });
+          });
+          ink.sort((a, b) => a.top - b.top);
+          ink.forEach((x, i) => {
+            if (x.top < 60 || x.bottom > c.height - 60) out.faults.push('card ' + ci + ': "' + x.text + '" outside the frame');
+            if (i && x.top < ink[i - 1].bottom) out.faults.push('card ' + ci + ': "' + ink[i - 1].text + '" and "' + x.text + '" touch (' + ink[i - 1].bottom.toFixed(1) + ' > ' + x.top.toFixed(1) + ')');
+          });
+        });
+        return out;
+      });
+      cards += r.cards;
+      rowsN += r.rows;
+      bad.push(...r.faults.map((f) => uids[pi] + ' ' + style + ': ' + f));
+      if (!wk || pi === mid) {
+        const urls = await page.evaluate(() => window.YM_LAST_CARD.cards.slice(0, 2).map((c) => c.canvas.toDataURL('image/png')));
+        urls.forEach((u, i) => fs.writeFileSync(path.join(SCREENS, 'cards', 'card-ia-' + (wk ? 'webkit-' : '') + uids[pi] + '-' + style + '-' + (i + 1) + '.png'), Buffer.from(u.split(',')[1], 'base64')));
+      }
+      if (shots && pi === mid && style === 'pothi') await shot(page, name('image-sheet-ia-light'));
+      await page.evaluate(() => window.onAndroidBack());
+    }
+    check(tag + 'share card in IAST, three styles (' + cards + ' cards, ' + rowsN + ' rows): every row in the bundled Latin font with nothing from another font, inside the frame, no row\'s marks touching the next', !bad.length, bad.slice(0, 3).join(' | '));
+  }
+
+  // 7. every IAST text of the book is drawn by the bundled Latin font, Regular and Bold: on the page (the app's own
+  //    font stack for IAST) and on the card (its canvas font), nothing falls back to another font or to a box
+  {
+    const B = require(path.join(WEB, 'build.js'));
+    const texts = [...new Set(B.bookTexts().map((x) => T.toIAST(x)))];
+    const cardFam = '"YM Latin", "YM Gujarati", "YM Devanagari"';
+    const r = await page.evaluate(async ([ts, cardFamily]) => {
+      const sample = ts.join(' ').slice(0, 4000);
+      await document.fonts.load('400 20px "YM Latin"', sample);
+      await document.fonts.load('700 20px "YM Latin"', sample);
+      const bad = [];
+      const make = (weight, family, cls) => {
+        const d = document.createElement('div');
+        d.setAttribute('aria-hidden', 'true');
+        if (cls) d.className = cls;
+        d.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;font-size:20px;line-height:1;font-weight:' + weight + ';' + (family ? 'font-family:' + family + ';' : '');
+        ts.forEach((t) => { const s = document.createElement('span'); s.textContent = t; d.appendChild(s); d.appendChild(document.createElement('br')); });
+        document.body.appendChild(d);
+        return d;
+      };
+      let spans = 0;
+      for (const w of [400, 700]) {
+        const app = make(w, '', 's-ia');
+        const mono = make(w, '"YM Latin", monospace');
+        const serif = make(w, '"YM Latin", serif');
+        const a = app.querySelectorAll('span');
+        const b = mono.querySelectorAll('span');
+        const c = serif.querySelectorAll('span');
+        for (let i = 0; i < a.length; i++) {
+          spans++;
+          const wa = a[i].getBoundingClientRect().width;
+          const wb = b[i].getBoundingClientRect().width;
+          const wc = c[i].getBoundingClientRect().width;
+          if (Math.abs(wa - wb) > 0.02 || Math.abs(wb - wc) > 0.02) bad.push('page ' + w + ': "' + ts[i] + '" ' + [wa, wb, wc].map((x) => x.toFixed(2)).join('/'));
+        }
+        [app, mono, serif].forEach((d) => d.remove());
+      }
+      const ctx = document.createElement('canvas').getContext('2d');
+      let drawn = 0;
+      for (const w of [400, 700]) {
+        for (const t of ts) {
+          drawn++;
+          ctx.font = w + ' 44px ' + cardFamily;
+          const x = ctx.measureText(t).width;
+          ctx.font = w + ' 44px "YM Latin", monospace';
+          const y = ctx.measureText(t).width;
+          if (Math.abs(x - y) > 0.01) bad.push('card ' + w + ': "' + t + '" ' + x + ' / ' + y);
+        }
+      }
+      // no character of the set draws as the box of a character no font has (U+E000)
+      const chars = [...new Set(ts.join(''))].filter((ch) => ch.trim());
+      for (const w of [400, 700]) {
+        for (const fam of ['"YM Latin", monospace', '"YM Latin", serif']) {
+          ctx.font = w + ' 44px ' + fam;
+          const box = ctx.measureText('\ue000').width;
+          const boxM = ctx.measureText('m\ue000').width;
+          chars.forEach((ch) => {
+            const comb = /[\u0300-\u036f]/.test(ch);
+            const wd = ctx.measureText(comb ? 'm' + ch : ch).width;
+            if (comb ? Math.abs(wd - boxM) < 0.01 : (wd <= 0 || Math.abs(wd - box) < 0.01)) bad.push('box ' + w + ' ' + fam + ': U+' + ch.charCodeAt(0).toString(16));
+          });
+        }
+      }
+      return { bad, spans, drawn, chars: chars.length };
+    }, [texts, cardFam]);
+    check(tag + 'font: ' + texts.length + ' IAST texts of the book (every line, heading, rāga, title; ' + r.chars + ' characters) drawn in YM Latin Regular and Bold on the page (' + r.spans + ' spans) and on the card canvas (' + r.drawn + '): no fallback, no missing-glyph box',
+      !r.bad.length, r.bad.slice(0, 3).join(' | '));
+  }
+
+  // 8. the four-way switch and the line under it: at 320 px and every width up to 600, at every text size
+  {
+    const faults = [];
+    const notes = [];
+    let sheets = 0;
+    const widths = QUICK ? [320, 390, 480] : [320, 360, 375, 390, 412, 430, 480, 600];
+    const sizes = QUICK ? [0, 2, SIZE_MAX] : [0, 2, 3, 4, SIZE_MAX];
+    for (const w of widths) {
+      await page.setViewportSize({ width: w, height: w <= 375 ? 640 : 860 });
+      for (const size of sizes) {
+        await open({ script: 'gu', size }, '#/pad/' + encodeURIComponent(uids[mid]));
+        for (const sc of ['gu', 'hi', 'en', 'ia']) {
+          if (!(await page.locator('.sheet').count())) await page.click('.bar [data-act="settings"]');
+          await page.click('.sheet [data-act="set-script"][data-v="' + sc + '"]');
+          await page.waitForTimeout(30);
+          const lab = w + ' px size ' + size + ' ' + sc + ' ';
+          faults.push(...(await layoutFaults(page, lab + 'settings')));
+          const geo = await page.evaluate(() => [...document.querySelectorAll('.sheet .seg.s4')].map((g) => {
+            const bs = [...g.children].map((b) => b.getBoundingClientRect());
+            const tops = [...new Set(bs.map((b) => Math.round(b.top)))];
+            const cut = [...g.children].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent);
+            return { n: bs.length, rows: tops.length, cut, lang: [...g.children].map((b) => b.getAttribute('lang') || '').join(',') };
+          }));
+          geo.forEach((g, gi) => {
+            if (g.n !== 4 || !(g.rows === 1 || g.rows === 2) || g.cut.length) faults.push(lab + 'switch ' + gi + ': ' + JSON.stringify(g));
+          });
+          const note = await page.evaluate(() => { const e = document.getElementById('scriptnote'); return e ? e.textContent : ''; });
+          const wantNote = sc === 'ia' ? I18N_STRINGS.en.scriptNoteIa : (sc === 'en' ? I18N_STRINGS.en.scriptNoteEn : '');
+          if (note !== wantNote) notes.push(lab + 'note "' + note + '"');
+          sheets++;
+          if (shots && size === SIZE_MAX && w === 320 && sc === 'ia') await shot(page, name('settings-ia-320-size5'));
+          if (shots && size === 2 && w === 320 && sc === 'gu') await shot(page, name('settings-gu-320'));
+        }
+        await page.evaluate(() => window.onAndroidBack());
+      }
+    }
+    // the line under the second-script switch, in Gujarati and Hindi
+    for (const [sc, sec, key] of [['gu', 'ia', 'scriptNoteIa'], ['gu', 'en', 'scriptNoteEn'], ['hi', 'ia', 'scriptNoteIa'], ['hi', 'en', 'scriptNoteEn']]) {
+      await open({ script: sc, second: sec, size: 2 }, '#/pad/' + encodeURIComponent(uids[mid]));
+      await page.click('.bar [data-act="settings"]');
+      const note = await page.evaluate(() => { const e = document.getElementById('secondnote'); return e ? e.textContent : ''; });
+      if (note !== I18N_STRINGS[sc][key]) notes.push(sc + ' + ' + sec + ': second note "' + note + '"');
+      await page.evaluate(() => window.onAndroidBack());
+    }
+    await page.setViewportSize(ctxOpts.viewport);
+    check(tag + 'script switch ગુજરાતી · हिन्दी · Hinglish · English and the second-script switch: four choices, whole, in one row or two, at ' + widths.join('/') + ' px and sizes ' + sizes.join('/') + ' (' + sheets + ' sheets): no layout fault',
+      !faults.length, faults.slice(0, 3).join(' | '));
+    check(tag + 'the line under the switch: IAST and Hinglish explained, not a translation (English; Gujarati and Hindi under the second-script switch)', !notes.length, notes.slice(0, 3).join(' | '));
+  }
+
+  // 9. About: the four renderings in each interface language; the edition line and notes in their own English
+  {
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
+      await open({ script: sc, size: 2 }, '#/about');
+      const txt = await page.locator('main').innerText();
+      const S = I18N_STRINGS[UI_LANG[sc]];
+      if (!txt.includes(S.aboutScriptsTitle) || !txt.includes(S.aboutScripts)) bad.push(sc + ': renderings');
+      if (!['Hinglish', 'English', 'IAST'].every((x) => S.aboutScripts.includes(x))) bad.push(sc + ': the text does not name all four');
+      if (UI_LANG[sc] === 'en') {
+        if (!txt.includes(BOOK.meta.edition_en)) bad.push(sc + ': edition line');
+        (BOOK.meta.editionNotes || []).forEach((nn) => { if (nn.en && !txt.includes(nn.en)) bad.push(sc + ': edition note'); });
+      }
+      if (sc === 'ia' && !txt.includes(conv(BOOK.meta.editor, 'ia'))) bad.push('ia: editor');
+    }
+    check(tag + 'About explains the four renderings in Gujarati, Hindi and English; for IAST the edition line and the notes are their own English wording', !bad.length, bad.join(' | '));
+  }
+
+  // 10. screenshots to look at: a pada in IAST with Gujarati under it and the other way round, light and dark
+  if (shots) {
+    const pi = withLabel >= 0 ? withLabel : mid;
+    for (const theme of ['light', 'dark']) {
+      for (const [sc, sec] of [['ia', 'gu'], ['gu', 'ia'], ['ia', '']]) {
+        await open({ script: sc, second: sec, size: 2, theme, themeChosen: true }, '#/pad/' + encodeURIComponent(uids[pi]));
+        await shot(page, name('pad-' + sc + (sec ? '-second-' + sec : '') + '-' + theme));
+      }
+    }
+    await open({ script: 'ia', size: 2, theme: 'light', themeChosen: true }, '#/');
+    await shot(page, name('home-ia-light'));
+  }
+  // (WebKit reports Playwright's own screenshot stylesheet as refused by the page's CSP; test/site.js ignores it too)
+  const errs = log.errors.filter((x) => !/^console: Refused to apply a stylesheet/.test(x));
+  check(tag + 'no console errors or page errors', !errs.length, errs.slice(0, 3).join('; '));
+  check(tag + 'no request left the page', !log.offsite.length, log.offsite.slice(0, 3).join('; '));
+  await ctx.close();
+}
+/* ---- the English reader: first launch, the guide to the English letters (DESIGN.md contract 4) ----------- */
+
+const GUIDE = JSON.parse(fs.readFileSync(path.join(ROOT, 'lib', 'roman-guide.json'), 'utf8'));
+const SCRIPT_LABEL = { gu: 'ગુજરાતી', hi: 'हिन्दी', en: 'Hinglish', ia: 'English' };
+// The order of the welcome sheet's buttons for a device language: its own first; English first and Hinglish second
+// on any other device.
+const WELCOME_ORDER = { gu: ['gu', 'hi', 'ia', 'en'], hi: ['hi', 'gu', 'ia', 'en'], ia: ['ia', 'en', 'gu', 'hi'] };
+// The first line of the first pada as the app takes it (js/app.js firstLineOf: the printed index line, else the
+// first line of the text without its closing daṇḍa and number).
+function firstLineOfFirst() {
+  if (pads[0].first) return pads[0].first;
+  return firstLine(0).replace(/\s*[।॥][\s।॥૦-૯]*$/, '');
+}
+const languagesInit = (list) => `Object.defineProperty(Navigator.prototype, 'languages', { configurable: true, get: function () { return ${JSON.stringify(list)}; } });
+Object.defineProperty(Navigator.prototype, 'language', { configurable: true, get: function () { return ${JSON.stringify(list[0])}; } });`;
+
+// What the welcome sheet shows, read from the page.
+async function welcomeState(page) {
+  return page.evaluate(() => {
+    const sh = document.querySelector('.sheet.welcome');
+    let store = {};
+    try { store = { prefs: localStorage.getItem('ym.prefs.v1'), welcome: localStorage.getItem('ym.welcome.v1') }; } catch (e) { store = {}; }
+    return {
+      open: !!sh,
+      body: document.body.className,
+      lang: document.documentElement.lang,
+      title: sh ? sh.querySelector('.sh h2').textContent : '',
+      buttons: sh ? [...sh.querySelectorAll('[data-act="welcome"]')].map((b) => ({
+        v: b.getAttribute('data-v'), label: b.getAttribute('aria-label'), pressed: b.getAttribute('aria-pressed'), mine: b.classList.contains('mine'),
+        name: b.querySelector('.wn').textContent, tag: b.querySelector('.wtag') ? b.querySelector('.wtag').textContent : '',
+        sample: (b.querySelector('.ws') || { textContent: '' }).textContent.replace(/⁠/g, ''),
+        sampleLang: b.querySelector('.ws') ? b.querySelector('.ws').getAttribute('lang') : '',
+        h: Math.round(b.getBoundingClientRect().height)
+      })) : [],
+      invite: !!document.getElementById('invite'),
+      store
+    };
+  });
+}
+
+async function welcome(browserType, label, base, origin, opts) {
+  const tag = '[' + label + ' first launch] ';
+  const wk = !!opts.webkit;
+  const device = wk ? devices['iPhone 15'] : { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
+  const name = (s) => (wk ? 'ios-' : 'phone-') + s;
+  const fl = firstLineOfFirst();
+  // the device's script for a list of languages, as the contract says: the first entry that is gu or hi decides
+  const expectFor = (list) => {
+    for (const l of list) { if (/^gu([-_]|$)/i.test(l)) return 'gu'; if (/^hi([-_]|$)/i.test(l)) return 'hi'; }
+    return 'ia';
+  };
+  const fresh = async (list, extra) => {
+    const P = await newPage(browserType, { ctx: Object.assign({}, device, { locale: list[0] }, extra && extra.ctx), bridge: !wk, origin, firstRun: true });
+    await P.ctx.addInitScript(languagesInit(list));
+    if (extra && extra.init) await P.ctx.addInitScript(extra.init);
+    return P;
+  };
+  const errors = [];
+
+  // 1. a device in English (England), Gujarati, Hindi and French: the page in the device's rendering, the sheet
+  //    with four large buttons in the right order, the device's own first and marked, each with its name and the
+  //    first line of the first pada in that rendering; one tap chooses, closes, and is kept
+  const cases = [
+    [['en-GB'], 'en'],     // choose Hinglish on an English device
+    [['gu-IN'], 'ia'],     // choose English on a Gujarati device
+    [['hi-IN'], 'hi'],     // keep the device's own
+    [['fr-FR'], 'gu'],     // choose Gujarati on a French device
+    [['en-GB', 'gu-IN'], 'gu']
+  ];
+  for (const [list, choose] of cases) {
+    const want = expectFor(list);
+    const P = await fresh(list);
+    const { page } = P;
+    await goto(page, base, '');
+    await page.waitForSelector('.sheet.welcome');
+    const st = await welcomeState(page);
+    const bad = [];
+    if (!st.body.includes('s-' + want)) bad.push('page rendered as ' + st.body + ', not s-' + want);
+    if (st.lang !== UI_LANG[want]) bad.push('html lang ' + st.lang);
+    if (st.title !== I18N_STRINGS[UI_LANG[want]].welcomeTitle) bad.push('title "' + st.title + '"');
+    const order = st.buttons.map((b) => b.v);
+    if (JSON.stringify(order) !== JSON.stringify(WELCOME_ORDER[want])) bad.push('order ' + order.join(','));
+    st.buttons.forEach((b, i) => {
+      if (b.name !== SCRIPT_LABEL[b.v] || b.label !== SCRIPT_LABEL[b.v]) bad.push(b.v + ': name "' + b.name + '" label "' + b.label + '"');
+      const mine = b.v === want;
+      if (mine !== b.mine || String(mine) !== b.pressed || (mine ? b.tag !== I18N_STRINGS[UI_LANG[want]].welcomeDevice : b.tag !== '')) bad.push(b.v + ': mark ' + JSON.stringify([b.mine, b.pressed, b.tag]));
+      if (mine && i !== 0) bad.push('the device\'s own is not first');
+      const exp = conv(fl, b.v);
+      if (clean(b.sample) !== clean(exp)) bad.push(b.v + ': sample "' + b.sample + '" ≠ "' + exp + '"');
+      if (b.sampleLang !== TEXT_LANG[b.v]) bad.push(b.v + ': sample lang ' + b.sampleLang);
+      if (b.h < 88) bad.push(b.v + ': button only ' + b.h + ' px high');
+    });
+    if (want === 'ia' && (order[0] !== 'ia' || order[1] !== 'en')) bad.push('English device: English then Hinglish');
+    if (!st.buttons.length || clean(st.buttons.find((b) => b.v === 'ia').sample) !== clean(T.toIAST(fl))) bad.push('the English sample is not Translit.toIAST of the first line');
+    check(tag + list.join(',') + ': the page in ' + SCRIPT_LABEL[want] + '; four buttons ' + order.map((v) => SCRIPT_LABEL[v]).join(' · ') + ', the device\'s own first and marked, each with the first line of pada 1 from the library', !bad.length, bad.join(' | '));
+    if (!QUICK && list.length === 1) await shot(page, name('welcome-' + list[0]));
+    await page.click('.sheet [data-act="welcome"][data-v="' + choose + '"]');
+    await page.waitForFunction(() => !document.querySelector('.sheet'));
+    const after = await welcomeState(page);
+    const saved = JSON.parse(after.store.prefs || '{}');
+    const w = JSON.parse(after.store.welcome || '{}');
+    const ok1 = after.body.includes('s-' + choose) && saved.script === choose && w.done === true &&
+      (await page.locator('.hero h1').innerText()) === conv(BOOK.meta.title, choose);
+    await goto(page, base, '#/pad/' + encodeURIComponent(uids[mid]), true);
+    const again = await welcomeState(page);
+    const line = await page.evaluate(() => document.querySelector('#reader .pad-body [data-li]').textContent.replace(/⁠/g, ''));
+    const ok2 = !again.open && again.body.includes('s-' + choose) && clean(line).startsWith(clean(conv(bodyLines[mid][0].t, choose)).slice(0, 12));
+    check(tag + list.join(',') + ': one tap on ' + SCRIPT_LABEL[choose] + ' chooses it, closes the sheet, is saved, and the sheet never comes back', ok1 && ok2,
+      JSON.stringify({ body: after.body, saved, w, again: again.open, line: line.slice(0, 30) }));
+    errors.push(...P.log.errors.filter((x) => !/Refused to apply a stylesheet/.test(x)), ...P.log.offsite);
+    await P.ctx.close();
+  }
+
+  // 2. closing it without a choice (the close button, the back gesture) keeps the device's rendering, and it is not
+  //    shown again; the back gesture of the apps closes it first
+  {
+    const P = await fresh(['fr-FR']);
+    const { page } = P;
+    await goto(page, base, '');
+    await page.waitForSelector('.sheet.welcome');
+    let backOk = true;
+    if (!wk) {
+      const canBack = await page.evaluate(() => window.__calls.filter((c) => c.fn === 'setCanGoBack').map((c) => c.args[0]).pop());
+      const consumed = await page.evaluate(() => window.onAndroidBack());
+      backOk = canBack === true && consumed === true;
+    } else {
+      await page.click('.sheet [data-act="close-sheet"]');
+    }
+    await page.waitForFunction(() => !document.querySelector('.sheet'));
+    const st = await welcomeState(page);
+    await goto(page, base, '', true);
+    const st2 = await welcomeState(page);
+    check(tag + (wk ? 'the close button' : 'the back gesture') + ' closes the sheet, keeps English (the device\'s rendering), and it is not shown again',
+      backOk && JSON.parse(st.store.prefs || '{}').script === 'ia' && !st2.open && st2.body.includes('s-ia'), JSON.stringify({ backOk, st: st.store, again: st2.open }));
+    errors.push(...P.log.errors.filter((x) => !/Refused to apply a stylesheet/.test(x)));
+    await P.ctx.close();
+  }
+
+  // 2b. the Home Screen app on an iPhone (navigator.standalone): the same welcome
+  if (wk) {
+    const P = await fresh(['en-GB'], { init: "Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: function () { return true; } });" });
+    const { page } = P;
+    await goto(page, base, '');
+    await page.waitForSelector('.sheet.welcome');
+    const st = await welcomeState(page);
+    await page.click('.sheet [data-act="welcome"][data-v="ia"]');
+    await page.waitForFunction(() => !document.querySelector('.sheet'));
+    check(tag + 'from the Home Screen (standalone): the same welcome, English first; one tap closes it', st.open && st.buttons[0].v === 'ia' && st.body.includes('s-ia'), JSON.stringify(st.buttons.map((x) => x.v)));
+    await P.ctx.close();
+  }
+
+  // 3. not shown to someone with saved settings: prefs; a reader of an earlier version with only favourites, recents
+  //    and a last pada (Gujarati, the old default); shown again if the app was closed while it was open
+  {
+    const bad = [];
+    const P = await fresh(['en-GB']);
+    const { page } = P;
+    await page.goto(base);
+    await page.waitForSelector('.sheet.welcome');
+    const variants = [
+      ['saved settings (Hindi)', { 'ym.prefs.v1': { script: 'hi', size: 2 } }, false, 'hi'],
+      ['saved settings without a script', { 'ym.prefs.v1': { size: 3 } }, false, 'gu'],
+      ['an earlier version\'s reader (recents, last pada, favourites)', { 'ym.recent.v1': [uids[0]], 'ym.last.v1': { uid: uids[0], y: 0 }, 'ym.favs.v1': [uids[0]] }, false, 'gu'],
+      ['the app closed while the welcome was open', { 'ym.welcome.v1': { done: false }, 'ym.recent.v1': [uids[0]] }, true, 'ia']
+    ];
+    for (const [what, store, shown, sc] of variants) {
+      await page.goto('about:blank');
+      await page.goto(base);
+      await page.evaluate((s) => { localStorage.clear(); Object.keys(s).forEach((k) => localStorage.setItem(k, JSON.stringify(s[k]))); }, store);
+      await page.goto('about:blank');
+      await goto(page, base, '');
+      await page.waitForTimeout(150);
+      const st = await welcomeState(page);
+      if (st.open !== shown || !st.body.includes('s-' + sc)) bad.push(what + ': ' + JSON.stringify({ open: st.open, body: st.body }));
+    }
+    check(tag + 'not shown with saved settings or to a reader of an earlier version (who keeps Gujarati); shown again if the app was closed with it open', !bad.length, bad.join(' | '));
+    errors.push(...P.log.errors.filter((x) => !/Refused to apply a stylesheet/.test(x)));
+    await P.ctx.close();
+  }
+
+  // 4. the install invitation waits for the welcome: a browser that offers to install (beforeinstallprompt) while
+  //    the welcome is open shows the invitation only once it is answered, in the language chosen
+  if (!wk && /^http/.test(base)) {
+    const P = await newPage(browserType, { ctx: Object.assign({}, device, { locale: 'en-GB' }), bridge: false, origin, firstRun: true });
+    await P.ctx.addInitScript(languagesInit(['en-GB']));
+    const { page } = P;
+    await goto(page, base, '');
+    await page.waitForSelector('.sheet.welcome');
+    await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt', { cancelable: true });
+      e.prompt = function () { return Promise.resolve(); };
+      e.userChoice = new Promise(function () {});
+      window.dispatchEvent(e);
+    });
+    await page.waitForTimeout(100);
+    const during = await welcomeState(page);
+    await page.click('.sheet [data-act="welcome"][data-v="gu"]');
+    await page.waitForSelector('#invite');
+    const inv = await page.locator('#invite b').innerText();
+    check(tag + 'the install invitation waits until the welcome is answered, then appears in the language chosen', during.open && !during.invite && inv === I18N_STRINGS.gu.installApp, inv);
+    await P.ctx.close();
+  }
+
+  // 5. layout: the welcome sheet at 320, 375 and 412 px, at the smallest, default and largest text size, for each
+  //    device language, light and dark: no fault, nothing cut off, every button reachable by scrolling the sheet
+  {
+    const faults = [];
+    let n = 0;
+    const widths = QUICK ? [320, 412] : [320, 375, 412];
+    const sizes = QUICK ? [2, SIZE_MAX] : [0, 2, SIZE_MAX];
+    for (const list of [['en-GB'], ['gu-IN'], ['hi-IN']]) {
+      const P = await fresh(list, { ctx: { viewport: { width: 320, height: 640 } } });
+      const { page } = P;
+      await page.goto(base);
+      await page.waitForSelector('.sheet.welcome');
+      for (const w of widths) {
+        await page.setViewportSize({ width: w, height: w === 320 ? 568 : 760 });
+        for (const size of sizes) {
+          for (const theme of ['light', 'dark']) {
+            // a welcome still to be answered, with a text size and theme saved: the sheet comes back at that size
+            await page.evaluate(([z, th]) => { localStorage.clear(); localStorage.setItem('ym.welcome.v1', '{"done":false}'); localStorage.setItem('ym.prefs.v1', JSON.stringify({ size: z, theme: th, themeChosen: true })); }, [size, theme]);
+            await page.goto('about:blank');
+            await goto(page, base, '');
+            await page.waitForSelector('.sheet.welcome');
+            await page.waitForTimeout(320); // the sheet slides up for 0.22 s
+            const lab = list[0] + ' ' + w + ' px size ' + size + ' ' + theme + ' ';
+            faults.push(...(await layoutFaults(page, lab + 'welcome')));
+            const g = await page.evaluate(() => {
+              const sh = document.querySelector('.sheet.welcome');
+              const out = [];
+              sh.querySelectorAll('.wl, .wl > span, .wl-note, .wl-lead').forEach((e) => {
+                if (e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + e.className + ' "' + e.textContent.slice(0, 20) + '"');
+                const r = e.getBoundingClientRect();
+                if (r.right > window.innerWidth + 0.5 || r.left < -0.5) out.push('outside: ' + e.className);
+              });
+              const last = [...sh.querySelectorAll('.wl')].pop();
+              last.scrollIntoView({ block: 'end' });
+              const r = last.getBoundingClientRect();
+              if (r.bottom > window.innerHeight + 1) out.push('the last button cannot be reached');
+              sh.scrollTop = 0;
+              return out;
+            });
+            g.forEach((x) => faults.push(lab + x));
+            n++;
+            if (!QUICK && wk && w === 320 && size === SIZE_MAX && theme === 'light' && list[0] === 'en-GB') await shot(page, name('welcome-320-size5'));
+            if (!QUICK && wk && w === 320 && size === SIZE_MAX && theme === 'dark' && list[0] === 'gu-IN') await shot(page, name('welcome-gu-320-size5-dark'));
+          }
+        }
+      }
+      errors.push(...P.log.errors.filter((x) => !/Refused to apply a stylesheet/.test(x)));
+      await P.ctx.close();
+    }
+    check(tag + 'the welcome sheet at ' + widths.join('/') + ' px, sizes ' + sizes.join('/') + ', light and dark, in three device languages (' + n + ' sheets): no layout fault, nothing cut off, every button reachable',
+      !faults.length, faults.slice(0, 4).join(' | '));
+  }
+  check(tag + 'no console errors, page errors or requests leaving the page', !errors.length, errors.slice(0, 3).join('; '));
+}
+
+// The guide to the English letters (#/guide): built from lib/roman-guide.json; every example equal to the library's
+// output in both spellings; the reader's own spelling leads; title translated, body English; linked from home
+// (English interface), the settings sheet and About; layout at 320 px at every text size in three themes.
+async function guide(browserType, label, base, origin, opts) {
+  const tag = '[' + label + ' guide] ';
+  const wk = !!opts.webkit;
+  const device = wk ? devices['iPhone 15'] : { viewport: { width: 412, height: 915 }, hasTouch: true, isMobile: true };
+  const name = (s) => (wk ? 'ios-' : 'phone-') + s;
+  const { ctx, page, log } = await newPage(browserType, { ctx: device, bridge: !wk, origin });
+  await goto(page, base, '');
+  await useBookOf(page);
+  const open = async (prefs, hash) => {
+    await setPrefs(page, base, prefs);
+    await goto(page, base, hash, true);
+  };
+  const ROWS = GUIDE.groups.flatMap((g) => g.rows);
+  const EXAMPLES = ROWS.flatMap((r) => r.examples);
+
+  // 1. every group, row and example, in both spellings, equal to the library's output; the order of the columns
+  for (const sc of ['ia', 'en']) {
+    await open({ script: sc, size: 2 }, '#/guide');
+    await page.waitForSelector('.guide');
+    const got = await page.evaluate(() => ({
+      groups: [...document.querySelectorAll('.guide .g-grp h2')].map((e) => e.textContent),
+      heads: [...document.querySelectorAll('.g-row')].map((r) => ({
+        letters: [...r.querySelectorAll('.g-head .g-l b')].map((b) => b.textContent),
+        caps: [...r.querySelectorAll('.g-head .g-l small')].map((b) => b.textContent),
+        gu: r.querySelector('.g-head .g-gu').textContent,
+        sound: r.querySelector('.g-sound').textContent,
+        ex: [...r.querySelectorAll('.g-ex tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent))
+      })),
+      intro: [...document.querySelectorAll('.guide > [lang="en"] > p')].map((p) => p.textContent),
+      cautions: [...document.querySelectorAll('.g-cautions li')].map((e) => e.textContent),
+      words: [...document.querySelectorAll('.g-words dt')].map((dt) => [...dt.children].filter((x) => !x.classList.contains('g-sep')).map((x) => x.textContent)),
+      meanings: [...document.querySelectorAll('.g-words dd')].map((e) => e.textContent)
+    }));
+    const bad = [];
+    const iFirst = sc === 'ia';
+    const order = (iast, roman) => (iFirst ? [iast, roman] : [roman, iast]);
+    if (got.heads.length !== ROWS.length) bad.push(got.heads.length + ' rows on the page, ' + ROWS.length + ' in the guide');
+    let exN = 0;
+    ROWS.forEach((r, i) => {
+      const h = got.heads[i];
+      if (!h) return;
+      if (JSON.stringify(h.letters) !== JSON.stringify(order(r.iast, r.roman))) bad.push('row ' + r.iast + ': letters ' + h.letters.join(' '));
+      if (JSON.stringify(h.caps) !== JSON.stringify(order('English', 'Hinglish'))) bad.push('row ' + r.iast + ': captions');
+      if (h.gu !== r.gu.join(' ') || h.sound !== r.sound) bad.push('row ' + r.iast + ': Gujarati letters or sound');
+      if (h.ex.length !== r.examples.length) bad.push('row ' + r.iast + ': ' + h.ex.length + ' examples');
+      r.examples.forEach((x, k) => {
+        const cells = h.ex[k] || [];
+        const iast = T.toIAST(x.gu);
+        const roman = T.toRoman(x.gu, { capitalize: false });
+        if (iast !== x.iast || roman !== x.roman) bad.push('the guide\'s ' + x.gu + ' is not the library\'s output (' + iast + ', ' + roman + ')');
+        if (JSON.stringify(cells) !== JSON.stringify(order(iast, roman).concat([x.gu]))) bad.push(x.gu + ': cells ' + JSON.stringify(cells));
+        exN++;
+      });
+    });
+    if (JSON.stringify(got.groups.slice(0, GUIDE.groups.length)) !== JSON.stringify(GUIDE.groups.map((g) => g.title))) bad.push('groups ' + got.groups.join(', '));
+    if (JSON.stringify(got.intro) !== JSON.stringify(GUIDE.intro)) bad.push('intro');
+    if (JSON.stringify(got.cautions) !== JSON.stringify(GUIDE.cautions)) bad.push('cautions');
+    GUIDE.words.forEach((w, k) => {
+      const iast = T.toIAST(w.gu);
+      const roman = T.toRoman(w.gu, { capitalize: false });
+      if (iast !== w.iast || roman !== w.roman) bad.push('word ' + w.gu + ' is not the library\'s output');
+      if (JSON.stringify(got.words[k]) !== JSON.stringify(order(iast, roman).concat([w.gu])) || got.meanings[k] !== w.meaning) bad.push('word ' + w.gu + ': ' + JSON.stringify(got.words[k]));
+    });
+    check(tag + (iFirst ? 'English' : 'Hinglish') + ' leads: ' + ROWS.length + ' rows in ' + GUIDE.groups.length + ' groups, all ' + exN + ' examples and ' + GUIDE.words.length + ' words equal to Translit.toIAST and Translit.toRoman in both spellings, intro and ' + GUIDE.cautions.length + ' cautions',
+      !bad.length && exN === EXAMPLES.length, bad.slice(0, 4).join(' | '));
+  }
+
+  // 2. the title in the interface language, the body English in every language
+  {
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
+      await open({ script: sc, size: 2 }, '#/guide');
+      await page.waitForSelector('.guide');
+      const r = await page.evaluate(() => ({
+        h1: document.querySelector('.guide .cap h1').textContent, bar: document.querySelector('.bar .ttl > span').textContent, title: document.title,
+        body: document.querySelector('.guide > [lang="en"]') ? document.querySelector('.guide > [lang="en"]').textContent : '',
+        note: document.querySelector('.g-lang') ? document.querySelector('.g-lang').textContent : ''
+      }));
+      const want = GUIDE.title[UI_LANG[sc]];
+      if (r.h1 !== want || r.bar !== want || r.title !== want) bad.push(sc + ': title ' + JSON.stringify([r.h1, r.bar, r.title]));
+      if (!GUIDE.intro.every((p) => r.body.includes(p)) || !r.body.includes(GUIDE.groups[0].rows[0].sound)) bad.push(sc + ': the body is not the English of the guide');
+      if (UI_LANG[sc] !== 'en' && r.note !== I18N_STRINGS[sc].guideInEnglish) bad.push(sc + ': no note that the page is in English');
+    }
+    check(tag + 'title in Gujarati, Hindi and English; the body English in every interface language', !bad.length, bad.join(' | '));
+  }
+
+  // 3. the links: home in an English interface only; settings under the script switch and About in every language;
+  //    back from the guide returns where the reader was; opened directly, back goes home
+  {
+    const bad = [];
+    for (const sc of ['gu', 'hi', 'en', 'ia']) {
+      await open({ script: sc, size: 2 }, '#/');
+      const home = await page.locator('main .glink[href="#/guide"]').count();
+      if (home !== (UI_LANG[sc] === 'en' ? 1 : 0)) bad.push(sc + ': ' + home + ' links on home');
+      await page.click('.hero [data-act="settings"]');
+      const placed = await page.evaluate(() => {
+        const l = document.querySelector('.sheet .glink[href="#/guide"]');
+        const seg = document.querySelector('.sheet .seg[role="group"]');
+        return !!l && !!seg && seg.parentNode === l.parentNode && !!(seg.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          l.parentNode.querySelectorAll('.seg').length === 1;
+      });
+      if (!placed) bad.push(sc + ': no link under the script switch');
+      if (sc === 'hi') {
+        await page.click('.sheet .glink');
+        await page.waitForSelector('.guide');
+        if (await page.locator('.sheet').count()) bad.push('the sheet stays open over the guide');
+        await page.click('.bar [data-act="back"]');
+        await page.waitForSelector('.hero');
+      } else {
+        await page.click('.sheet [data-act="close-sheet"]');
+      }
+      await hashTo(page, '#/about');
+      await page.waitForSelector('.prose');
+      if ((await page.locator('.prose .glink[href="#/guide"]').count()) !== 1) bad.push(sc + ': no link in About');
+      if (sc === 'ia') {
+        await page.click('.prose .glink');
+        await page.waitForSelector('.guide');
+        await page.click('.bar [data-act="back"]');
+        await page.waitForSelector('.prose:not(.guide)');
+        if (!/#\/about$/.test(page.url())) bad.push('back from the guide did not return to About: ' + page.url());
+      }
+    }
+    await open({ script: 'ia', size: 2 }, '#/guide');
+    await page.waitForSelector('.guide');
+    await page.click('.bar [data-act="back"]');
+    await page.waitForSelector('.hero');
+    check(tag + 'linked from home (English interface only), from the settings sheet under the script switch and from About in every language; back returns; opened directly, back goes home', !bad.length, bad.join(' | '));
+  }
+
+  // 4. layout at 320 px, every text size, three themes, three scripts (and 375/412 at the largest): no horizontal
+  //    scroll, no box past the edge, the big letters, the Gujarati letters and every example whole, no overlap
+  {
+    const faults = [];
+    let n = 0;
+    const runs = [];
+    for (const size of (QUICK ? [0, 2, SIZE_MAX] : [0, 1, 2, 3, 4, SIZE_MAX])) for (const theme of ['light', 'sepia', 'dark']) runs.push([320, size, theme]);
+    runs.push([375, SIZE_MAX, 'light'], [412, SIZE_MAX, 'dark']);
+    for (const [w, size, theme] of runs) {
+      await page.setViewportSize({ width: w, height: 700 });
+      for (const sc of ['ia', 'en', 'gu']) {
+        await open({ script: sc, size, theme, themeChosen: true }, '#/guide');
+        await page.waitForSelector('.guide');
+        const lab = w + ' px size ' + size + ' ' + theme + ' ' + sc + ' ';
+        faults.push(...(await layoutFaults(page, lab)));
+        const g = await page.evaluate(() => {
+          const out = [];
+          const W = window.innerWidth;
+          document.querySelectorAll('.guide *').forEach((e) => {
+            const r = e.getBoundingClientRect();
+            if (r.width && (r.right > W + 0.5 || r.left < -0.5) && !e.closest('.vh')) out.push('outside: ' + e.tagName + '.' + e.className + ' "' + e.textContent.slice(0, 12) + '"');
+          });
+          document.querySelectorAll('.g-l b, .g-head .g-gu, .g-ex td, .g-words dt, .g-cautions li, .guide .cap h1').forEach((e) => {
+            if (e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + e.className + ' "' + e.textContent.slice(0, 16) + '"');
+          });
+          // a word of an example broken across two lines
+          document.querySelectorAll('.g-ex td > span').forEach((s) => {
+            if (!/\s/.test(s.textContent.trim()) && s.getClientRects().length > 1) out.push('a word broken: "' + s.textContent + '"');
+          });
+          const ov = (a, b) => { const x = a.getBoundingClientRect(); const y = b.getBoundingClientRect(); return x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1; };
+          document.querySelectorAll('.g-head').forEach((h) => {
+            const k = [...h.children];
+            for (let i = 0; i < k.length; i++) for (let j = i + 1; j < k.length; j++) if (ov(k[i], k[j])) out.push('overlap in the row of "' + h.textContent.slice(0, 10) + '"');
+          });
+          return out;
+        });
+        g.slice(0, 5).forEach((x) => faults.push(lab + x));
+        n++;
+        if (wk && !QUICK && w === 320 && ((size === SIZE_MAX && sc === 'ia') || (size === 2 && sc === 'en'))) {
+          await shot(page, name('guide-' + sc + '-320-size' + size + '-' + theme));
+          await page.evaluate(() => { const e = document.querySelectorAll('.g-grp')[4]; if (e) e.scrollIntoView(); });
+          await shot(page, name('guide-' + sc + '-320-size' + size + '-' + theme + '-b'));
+        }
+      }
+    }
+    await page.setViewportSize(device.viewport);
+    check(tag + 'layout at 320 px at every text size in light, sepia and night, and at 375/412 px at the largest, in three scripts (' + n + ' pages): no horizontal scroll, nothing cut off, no word of an example broken, no overlap',
+      !faults.length, faults.slice(0, 4).join(' | '));
+  }
+  if (wk && !QUICK) {
+    await open({ script: 'ia', size: 2, theme: 'light', themeChosen: true }, '#/');
+    await shot(page, name('home-ia-guide-link'));
+    await page.click('.hero [data-act="settings"]');
+    await shot(page, name('settings-ia-guide-link'));
+  }
+  const errs = log.errors.filter((x) => !/^console: Refused to apply a stylesheet/.test(x));
+  check(tag + 'no console errors or page errors; no request left the page', !errs.length && !log.offsite.length, errs.concat(log.offsite).slice(0, 3).join('; '));
+  await ctx.close();
+}
+
+// The heading of a pada in a script, as js/app.js padHeading builds it.
+function padHeadingOf(pi, sc) {
+  const p = pads[pi];
+  if (p.heading) return conv(p.heading, sc);
+  return conv('પદ-' + (p.no || p.id) + (p.raga ? ' રાગ ' + p.raga : ''), sc);
 }
 
 /* ---- ES2017 ------------------------------------------------------------------------------------------- */
@@ -1230,25 +2225,53 @@ function es2017() {
     const fileBase = 'file://' + path.join(WEB, 'index.html');
     const httpBase = origin + '/index.html';
     if (SITE_ONLY) throw new Error('site only');
+    if (WELCOME_ONLY) {
+      await welcome(browser, 'chromium', httpBase, origin, {});
+      await guide(browser, 'chromium', httpBase, origin, {});
+      const wkb = await webkit.launch();
+      try {
+        await welcome(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+        await guide(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+      } finally { await wkb.close(); }
+      throw new Error('welcome only');
+    }
+    if (ENGLISH_ONLY) {
+      await english(browser, 'chromium', httpBase, origin, {});
+      const wkb = await webkit.launch();
+      try { await english(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true }); } finally { await wkb.close(); }
+      throw new Error('english only');
+    }
     await flows(browser, 'file', fileBase, null);
     await flows(browser, 'http', httpBase, origin);
     await regressions(browser, 'file', fileBase, null);
     await regressions(browser, 'http', httpBase, origin);
     await lastPass(browser, 'file', fileBase, null);
     await lastPass(browser, 'http', httpBase, origin);
+    await english(browser, 'chromium', httpBase, origin, {});
+    await welcome(browser, 'chromium', httpBase, origin, {});
+    await welcome(browser, 'chromium file', fileBase, null, {});
+    await guide(browser, 'chromium', httpBase, origin, {});
+    {
+      const wkb = await webkit.launch();
+      try {
+        await english(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+        await welcome(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+        await guide(wkb, 'webkit iPhone 15', httpBase, origin, { webkit: true });
+      } finally { await wkb.close(); }
+    }
     await desktop(browser, 'file', fileBase, null);
     await desktop(browser, 'http', httpBase, origin);
     await robustness(browser, httpBase, origin, true);
     await robustness(browser, fileBase, null, false);
     if (!QUICK) await gallery(browser, httpBase, origin);
   } catch (e) {
-    if (!SITE_ONLY) check('test run completed', false, e.stack);
+    if (!SITE_ONLY && !(ENGLISH_ONLY && e.message === 'english only') && !(WELCOME_ONLY && e.message === 'welcome only')) check('test run completed', false, e.stack);
   } finally {
     await browser.close();
     srv.close();
   }
   // the published site: built into test/out/site, served like Cloudflare Pages, in WebKit (iPhone, iPad) and Chromium
-  await Site.siteTests({
+  if (!ENGLISH_ONLY && !WELCOME_ONLY) await Site.siteTests({
     check, QUICK, layoutFaults, SCREENS, OUT, WEB, webkit, chromium, devices,
     buildSite: (dir) => require(path.join(WEB, 'build.js')).buildSite(dir),
     I18N: (() => { const sb = {}; new Function('self', fs.readFileSync(path.join(WEB, 'js', 'i18n.js'), 'utf8'))(sb); return sb.YMI18n.strings; })(),

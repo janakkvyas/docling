@@ -1,28 +1,29 @@
-# book/ — the three searchable PDF editions
+# book/ — the four searchable PDF editions
 
-`node book/build.js` typesets *શ્રી વલ્લભ યશોગાન માધુરી* from `data/book.json` in three scripts and tests the
-result:
+`node book/build.js` typesets *શ્રી વલ્લભ યશોગાન માધુરી* from `data/book.json` in four renderings and tests
+the result:
 
 | file in `dist/` | script | made by |
 |---|---|---|
 | `Vallabh-Yashogan-Madhuri-Gujarati.pdf` | Gujarati, as printed | the data as it is |
 | `Vallabh-Yashogan-Madhuri-Hindi.pdf` | Devanagari | `Translit.toDevanagari` (`lib/translit.js`) |
 | `Vallabh-Yashogan-Madhuri-Hinglish.pdf` | plain Roman | `Translit.toRoman` |
-| `pdf-text-check.txt` | | the test report of all three |
+| `Vallabh-Yashogan-Madhuri-English-IAST.pdf` | IAST, with its marks | `Translit.toIAST` |
+| `pdf-text-check.txt` | | the test report of all four |
 
-The kirtan text, the preface and every heading come only from `data/book.json`; the Hindi and Hinglish editions
-are script conversions of it, never edited. Three things the data gives in each language and that are printed as
-written, not converted: the edition line of the printed book (`meta.edition_hi`, `meta.edition_en`), the notes
-about this digital text (`meta.editionNotes`, on the page about the edition) and the editorial notes of this
-edition (an `n` block with `hi` and `en`; an `n` block without them is a footnote of the printed book and is
-converted). The wording written for the books (the page about the edition, "Contents", the index titles and
+The kirtan text, the preface and every heading come only from `data/book.json`; the Hindi, Hinglish and English
+editions are script conversions of it, never edited (the IAST is never capitalised or simplified). Three
+things the data gives in each language and that are printed as written, not converted: the edition line of the
+printed book (`meta.edition_hi`, `meta.edition_en`), the notes about this digital text (`meta.editionNotes`, on
+the page about the edition) and the editorial notes of this edition (an `n` block with `hi` and `en`; an `n` block
+without them is a footnote of the printed book and is converted). Both Roman editions print the `en` ones. The wording written for the books (the page about the edition, "Contents", the index titles and
 notes) is in `src/editions.js`, in each edition's own language.
 
 ## Rebuilding
 
 ```sh
 python3 tools/build_data.py        # after the verified pages change: rewrites data/book.json
-node book/build.js                 # all three editions and the test; about 2½ minutes
+node book/build.js                 # all four editions and the test; about 3½ minutes
 ```
 
 `node book/build.js` exits 0 when every gating check passes for every edition, 1 when one fails (the report names
@@ -31,7 +32,7 @@ command works unchanged on the verified data.
 
 | option | effect |
 |---|---|
-| `--edition gu` | build one edition (`gu`, `hi`, `en`, or a comma list) |
+| `--edition gu` | build one edition (`gu`, `hi`, `en`, `ia`, or a comma list) |
 | `--sample 40` | only the first 40 padas, written to `dist/sample/` (a few seconds) |
 | `--no-check` | skip the test |
 | `--keep-html` | also write the HTML that was printed, next to the PDF |
@@ -50,8 +51,9 @@ Serif, regular and bold. The build checks for all of these first and says what i
    paragraph after the one on spelling); the preface (`BOOK.front`); contents; the invocation (`meta.invocation`,
    centred above the first section heading, where the body begins); the padas in book order under their section
    headings (with the section's `sub`, if any, under its heading); the index of first
-   lines in the script's alphabetical order (`Intl.Collator` for `gu`, `hi`, `en`), with a strip of initial
-   letters; the index of rāgas by `ragaGroup`. Fonts are loaded by `@font-face` from the font files. A new section
+   lines in the script's alphabetical order (`Intl.Collator` for `gu`, `hi`, `en`; for `ia` see below), with a
+   strip of initial letters; the index of rāgas by `ragaGroup`. The two Roman editions also print the guide to the
+   English letters (below) after the contents. Fonts are loaded by `@font-face` from the font files. A new section
    heading starts wherever the section id changes, so a pada filed out of order still prints where the data puts
    it (the build warns about this, and about duplicate ids).
 2. **Two or more Chromium passes** (`build.js`). Every pada heading, part and index letter is the target of a link
@@ -62,6 +64,30 @@ Serif, regular and bold. The build checks for all of these first and says what i
    zero-height link fragments Chromium leaves when a line moves to the next page, writes the bookmarks from the
    data, and sets title, author, subject, keywords, XMP, `/Lang` and "display document title".
 4. **Test** (`pdftool.py check`, below), one report for all editions.
+
+### The English (IAST) edition and the guide to the English letters
+
+- **Text**: `Translit.toIAST`, exactly as it returns it: lower case (the title page too), the inherent a always
+  written, anusvara `ṃ`. The edition line and the editorial notes are the data's English ones (`edition_en`, `en`),
+  as in the Hinglish edition. The page about the edition says that IAST is the international scholarly spelling,
+  a script conversion of the printed Gujarati made by rule, not a translation.
+- **Font**: Noto Serif (regular, bold, italic) has every character `toIAST` writes for this book: ā ī ū ṛ ṃ ḥ ṅ ñ
+  ṭ ḍ ṇ ś ṣ ḷ ü precomposed, and the combining U+0310 of m̐, which the font places over the m. Noto Serif Gujarati
+  is in the edition only for the Gujarati letters of the guide. A gating check reads every character of the PDF
+  with MuPDF and requires every Latin one to be drawn with Noto Serif: no fallback font.
+- **Index of first lines**: English alphabetical order with the marks folded (`Intl.Collator('en',
+  {sensitivity: 'accent'})`): ā sorts as a, ś and ṣ as s, ṭ as t, ṃ and m̐ as m, ü as u, and ch is c then h, as in
+  an English dictionary. The Sanskrit order (a ā i ī … k kh g …) was not chosen: an English reader does not know
+  it. Two lines that differ only by a mark keep the plain letter first. The letter groups are the folded capitals
+  (A, B, C …); the note under the index title says how the order works.
+- **The guide** (`#/guide` in the app) is typeset from `lib/roman-guide.json` by `guideHTML` in `src/html.js`;
+  nothing of it is typed into `book/`. Title and intro; each group with its note; one row per sound (the leading
+  spelling large, the other spelling and the Gujarati letters under it, a vowel sign on a dotted circle; beside
+  them the sound and the example words); the cautions; the words. The English edition leads with IAST, the
+  Hinglish edition with Hinglish (`guideLead` in `src/editions.js`); the Gujarati and Hindi editions have no guide.
+  It is a part of its own after the contents and before the first section (contents entry, bookmark, running
+  head); each heading is bound to the first entry under it. Every printed line of it is a source line of the
+  test. Rebuild the books after changing the guide.
 
 ### Typesetting
 
@@ -125,13 +151,22 @@ Run for every edition on every build; results in `dist/pdf-text-check.txt`. Gati
 1. **pdftotext -raw**: every printed source line (verse lines, centred lines, prose, footnotes and editorial notes,
    headings, labels, section titles and subtitles, the invocation, the preface, the credits and every paragraph of
    the page about the edition including `meta.editionNotes`, and the index notes), each as the edition prints it
-   (converted, or as written in the data's `hi` / `en`), NFC, is found in the text of the page bodies with all
+   (converted, or as written in the data's `hi` / `en`), and every line of the guide pages, NFC, is found in the text of the page bodies with all
    whitespace removed from both sides. The running head and folio are cropped off so that a paragraph crossing a
    page reads continuously. The report also counts lines found in book order (each after the one before).
+   **Normalisation**: both sides are compared in NFC. NFC is also what a reader types: ā ṃ ś ṭ are single
+   precomposed characters, and m̐ is m + U+0310 because Unicode has no precomposed m with candrabindu. Chromium
+   writes the precomposed letters as they are, so the extracted text needs no normalising; check 4b proves it.
 2. **PDFium text** (`get_text_bounded`, same crop): the same.
 3. **PDFium search** (the engine behind the viewer's Find) finds the first three words of every pada on the page
    of its heading or the next.
 4. **pdffonts**: every font embedded, subset, with a ToUnicode map.
+   **4a. No fallback font** (Roman editions): every Latin character on every page (MuPDF spans) is drawn with
+   Noto Serif. **4b. Search with marks** (Roman editions): the pdftotext and PDFium texts are already NFC, and
+   PDFium search finds, and the pdftotext text contains as typed, the most frequent pair of words of the verse
+   (`śrī vallabha`, `shri vallabh`) and, for each letter beyond ASCII, the first verse word that has it (`meṃ`,
+   `pham̐de`, `duḥkha`, `jñāna` …). The probes are read from the printed lines, not written into the build. In the
+   Gujarati and Hindi editions 4a does not apply and 4b is reported only.
 5. **MuPDF** exact matches are counted, not gated (MuPDF doubles some vowel signs in Chrome PDFs; research §6.1).
 6. **Page numbers.** Every pada heading is found in PDFium's page text by a scan in book order. Every page number
    printed in the contents and in both indexes is then read back from the PDF itself, through its link (the text

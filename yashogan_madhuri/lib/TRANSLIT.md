@@ -217,6 +217,11 @@ duḥkha, જ્ઞાન jñāna, ક્ષમા kṣamā, ચરણ caraṇa,
 - letters outside IAST, ISO 15919-style: ઍ ê, ઑ ô (ડૉ ḍô), ઌ l̥, nukta letters q k͟h ġ z ṛ ṛh f ẏ;
 - `।` → `|`, `॥` → `||`, digits → ASCII, as in Hinglish. No capitals are added.
 
+Search reads IAST typed with its marks (they fold into the same keys, below) and without them: ā ī ū ṭ ḍ ṇ ś ṣ typed
+as plain letters fold the same way; ṃ typed m is accepted before a consonant (the strict rule "m for ં") and at the
+end of a word (loose, "IAST typed without its marks" in the table below). The app shows IAST as the rendering
+"English" (`ia` in its settings).
+
 ## Search key (`searchKey`)
 
 Both sides, Indic text and Roman typing, are read into one phoneme alphabet and folded by the same steps. The key
@@ -413,6 +418,7 @@ queries), not counting the habit's own variants. Re-run with `node lib/search-me
 | final ં dropped | nahi = નહીં, kaha = કહાં, mai = મેં | **strict**: a query word ending in a written vowel may have n after it, in the same printed word | 811 of 818 (2,061 of 2,068) | 402 pairs, all words the query already finds as a word prefix (le = લેન, seva = સેવન): they become whole-word matches at `dist` 1 | 60 % of Gujarati typists drop it; it also lets a phrase run on: "nahi koi" finds નહીં કોઈ |
 | the print lacks the query's final ં / ઃ | नहीं = નહી, कहाँ = કહા | **strict**, for Indic and IAST queries, only at the end of the printed word | 292 of 292 (4,773) | 94 (1,140), mostly -ાઉં = -ો through the au = o fold (રહાઉં = રહો) | the print has both forms of 286 words (નહી 41 / નહીં 116, કહા 61 / કહાં 14, કો 243 / કોં 57) |
 | Roman final -n the print lacks | nahin = નહી | **loose** (words of two syllables or more ending in -in / -un / -en / -on) | 186 of 286 (1,699 of 4,733) | 114 (1,236): tarun = તરુ, rahaaun = રહો, motin = મોતિ | a Roman n may be a real ન (kaun ≠ કો), so not strict |
+| IAST typed without its marks: final m for ં / ઁ | paum = pāuṃ = પાઉં, nahim = નહીં, jaham = જહાં | **loose**: a Roman m ending a word (after its first letter) also matches n | 863 of 878 (2,233 of 2,248) | 112 (1,966): naam = નમન, dhaam = ધન, vaam = વન | an English reader types what IAST shows, less the marks; a Roman final m is mostly a real મ (naam = નામ), so not strict. Medial ṃ typed m is the rule below |
 | m for ં before a non-labial | samsar = સંસાર, hamsa = હંસ | **strict**: a Roman m after a word's first letter, before a consonant, also matches n | 1,033 of 1,068 (2,896 of 2,954) | 18 (64), even with medial schwas dropped as typists do: kaamna = કાનન, samta = સંત | cheap and common |
 | -er for -ar | sunder = સુંદર | **strict**: a Roman word of two syllables or more ending in consonant + er may lack the e | 252 of 258 (695 of 705) | 1 (laher = લહર) | |
 | final ઃ dropped | prata = પ્રાતઃ | **off** | 6 of 12 (7 of 17) | 75 (926): de = દેહ, ne = નેહ, le = લેહ | 17 word-final visargas in the book; "praat" still finds પ્રાતઃ as a word prefix |
@@ -431,7 +437,10 @@ of વલ્લભ, while "sab" keeps its own lines first and finds સભા on
 
 ### Known misses (false negatives)
 
-- **duhkh**, typed with the h of the visarga, does not find દુઃખ (dukh and duḥkha do).
+- **duhkh**, typed with the h of the visarga, does not find દુઃખ (dukh and duḥkha do). This is also IAST typed
+  without its marks (duḥkha as "duhkha"); 20 words of the book have a visarga inside them (દુઃખ, અંતઃકરણ,
+  નિઃસાધન).
+- **IAST without marks, an anusvara before a vowel**: "cami" does not find cāṃī (ચાંઈ); type cāṃī, chain or chami.
 - **a word typed joined across a word that starts with a vowel**: folding the joined word merges the vowels (nitya
   uthi typed "nityauthi" has a + u = o; "vallabhavani" loses the a of અવની). Also a Roman join that reads as
   something else: t + h = th ("gaavathai" for ગાવત હૈ), m + p or m + v = anusvara ("tumpar"), j + n + a = jñ. Of

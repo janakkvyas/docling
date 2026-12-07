@@ -370,6 +370,7 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
                                + (f" (found on p. {', '.join(map(str, elsewhere[:5]))})" if elsewhere else ""))
     for tp in textpages.values():
         tp.close()
+    textpages.clear()
 
     # ---- 4: fonts
     out = subprocess.run(["pdffonts", pdf], check=True, capture_output=True, text=True).stdout.splitlines()
@@ -388,6 +389,59 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
             r4.failures.append(row)
     if r4.total == 0:
         r4.failures.append("pdffonts listed no fonts")
+
+    # ---- Roman editions: every Latin character is drawn with Noto Serif (no fallback font), and the text layer
+    # holds the letters as a reader types them (NFC: ā ṃ ś precomposed; m̐ is m + U+0310, which has no precomposed
+    # form), so that a search for a word with its marks finds it
+    roman = bool(m.get("roman"))
+    rl = Result("fonts: every Latin character is set in Noto Serif (no fallback font)", roman)
+    other_fonts: dict[str, int] = {}
+    for i, page in enumerate(mdoc if roman else []):
+        for block in page.get_text("rawdict").get("blocks", []):
+            for line in block.get("lines", []):
+                for span in line.get("spans", []):
+                    font = span.get("font", "").split("+")[-1]
+                    for ch in span.get("chars", []):
+                        c = ch.get("c", "")
+                        if not c or c.isspace() or "\u0900" <= c <= "\u0aff" or c == "\u25cc":
+                            continue
+                        rl.total += 1
+                        if font.startswith("NotoSerif-"):
+                            rl.passed += 1
+                        else:
+                            other_fonts[font] = other_fonts.get(font, 0) + 1
+                            if len(rl.failures) < 200:
+                                rl.failures.append(f"p. {i + 1}: {c!r} (U+{ord(c):04X}) in {font}")
+    rl.note = ("MuPDF spans, all pages; Gujarati and Devanagari letters and the dotted circle are not Latin"
+               + (f"; other fonts: {other_fonts}" if other_fonts else ""))
+    if not roman:
+        rl.note = "not applicable: in an Indic edition digits and punctuation are set in the script's own font"
+    rn = Result("search: the text layer is NFC and PDFium search finds words typed with their marks", roman)
+    raw_joined = "".join(raw_body)
+    fium_joined = "".join(fium_body)
+    probes = m.get("probes", [])
+    rn.total = len(probes) + 2
+    for label, text in (("pdftotext", raw_joined), ("PDFium", fium_joined)):
+        bad = [ch for ch in set(text) if unicodedata.normalize("NFC", ch) != ch]
+        if nfc(text) == text:
+            rn.passed += 1
+        else:
+            rn.failures.append(f"{label} text is not NFC (characters with a canonical decomposition-only form: "
+                               f"{', '.join(f'U+{ord(c):04X}' for c in bad[:10])})")
+    raw_nows_exact = WS.sub("", raw_joined)
+    for needle in probes:
+        pages_found = [i for i in range(1, n_pages + 1) if search(i, needle)]
+        if pages_found and WS.sub("", needle) in raw_nows_exact:
+            rn.passed += 1
+        else:
+            rn.failures.append(f"“{needle}”: PDFium search finds it on {len(pages_found)} pages; "
+                               f"{'in' if WS.sub('', needle) in raw_nows_exact else 'NOT in'} the pdftotext text as typed")
+    rn.note = "probes: " + ", ".join(probes)
+    if not roman:
+        rn.note = "reported only (an Indic edition); " + rn.note
+    for tp in textpages.values():
+        tp.close()
+    textpages.clear()
 
     # ---- where each part begins: the first page, in order, whose body text starts with the part's title
     found_part: dict[str, int] = {}
@@ -584,7 +638,7 @@ def cmd_check(manifest_file: str, report_file: str) -> int:
     # ---- Chromium's own outline, for the record (it is replaced by finalize)
     chromium_note = m.get("chromiumOutline", "")
 
-    results = [r1, r2, r3, r4, r5, rh, rp, pn, *index_results, ro, rm, rs, rf, ra, rw, rv, rd]
+    results = [r1, r2, r3, r4, rl, rn, r5, rh, rp, pn, *index_results, ro, rm, rs, rf, ra, rw, rv, rd]
     gating_ok = all(r.ok for r in results if r.gating)
 
     report: list[str] = []

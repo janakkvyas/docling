@@ -152,6 +152,13 @@ measure('Roman final n, print without ં (nahin = નહી)', 'looseFinalN', t
   words.filter((w) => /[ંઁ]$/.test(w) && wordCount.has(w.slice(0, -1))).map((w) => [w.slice(0, -1), roman(w)]),
   plainAll.filter(([, r]) => /[iueo]n$/.test(r)), (w, k) => hasPrinted(k, (p) => p + 'ં' === w || p + 'ઁ' === w));
 {
+  // IAST typed without its marks (ṃ and m̐ become m): pāuṃ "paum", nahīṃ "nahim", jahāṃ "jaham"
+  const bare = (w) => T.toIAST(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  measure('IAST without marks, final m for ં / ઁ (paum = પાઉં)', 'looseFinalM', true,
+    words.filter((w) => /[ંઁ]$/.test(w) && !/m$/.test(keyOf(w))).map((w) => [w, bare(w)]),
+    plainAll.filter(([, r]) => /m$/.test(r)), (w, k) => hasPrinted(k, (p) => /[ંઁ]$/.test(p)));
+}
+{
   const C = '[bcdfghjklmnpqrstvwyz]';
   const dropSchwa = (r) => r.replace(new RegExp('(' + C + ')a(?=' + C + '[aeiou])', 'g'), '$1');
   const nonLabial = 'કખગઘચછજઝટઠડઢતથદધનયરલશષસહ';

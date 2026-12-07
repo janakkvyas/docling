@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 'use strict';
-// Typesets the three searchable PDF editions of the book with Chromium (Playwright) and tests their text layer.
+// Typesets the four searchable PDF editions of the book with Chromium (Playwright) and tests their text layer.
 //
-//   node book/build.js                      all three editions, full book, then the text-layer test
-//   node book/build.js --edition gu         one edition (gu, hi, en; a comma list is allowed)
+//   node book/build.js                      all four editions, full book, then the text-layer test
+//   node book/build.js --edition gu         one edition (gu, hi, en, ia; a comma list is allowed)
 //   node book/build.js --sample 40          only the first 40 padas, written to dist/sample/ (fast iteration)
 //   node book/build.js --no-check           skip the text-layer test
 //   node book/build.js --keep-html          also copy the HTML of each edition to dist/ (for inspection)
 //   node book/build.js --data F --out D     read another book.json and write to another directory (for tests)
 //
-// Outputs: dist/Vallabh-Yashogan-Madhuri-{Gujarati,Hindi,Hinglish}.pdf and dist/pdf-text-check.txt.
+// Outputs: dist/Vallabh-Yashogan-Madhuri-{Gujarati,Hindi,Hinglish,English-IAST}.pdf and dist/pdf-text-check.txt.
 // Exit status 1 when a gating check fails, 2 when the build itself fails. See book/README.md.
 
 const fs = require('fs');
@@ -25,7 +25,7 @@ const MAX_PASSES = 6;
 const MM = 72 / 25.4;
 
 function parseArgs(argv) {
-  const opts = { editions: ['gu', 'hi', 'en'], sample: 0, check: true, keepHtml: false,
+  const opts = { editions: ['gu', 'hi', 'en', 'ia'], sample: 0, check: true, keepHtml: false,
     data: path.join(ROOT, 'data', 'book.json'), out: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -43,7 +43,7 @@ function parseArgs(argv) {
     } else throw new Error(`unknown argument ${a}`);
   }
   if (!opts.editions.length) throw new Error('no edition given');
-  for (const e of opts.editions) if (!EDITIONS[e]) throw new Error(`unknown edition ${e} (use gu, hi, en)`);
+  for (const e of opts.editions) if (!EDITIONS[e]) throw new Error(`unknown edition ${e} (use gu, hi, en, ia)`);
   if (Number.isNaN(opts.sample) || opts.sample < 0) throw new Error('--sample needs a positive number');
   return opts;
 }
@@ -227,6 +227,8 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
 
   // manifest for the test
   const manifest = {
+    roman: !!ed.roman,
+    probes: searchProbes(rendered.lines),
     edition: `${ed.s.editionName} (${ed.code})`,
     pdf: outPdf,
     lang: ed.lang,
@@ -250,6 +252,30 @@ async function buildEdition(browser, book, ed, opts, ver, dirs) {
   const manifestFile = path.join(dirs.work, `${tag}.manifest.json`);
   fs.writeFileSync(manifestFile, JSON.stringify(manifest), 'utf8');
   return { ed, outPdf, manifestFile, pages, rendered };
+}
+
+// Words a reader would search for, read from the printed verse lines (nothing here knows the book): the most
+// frequent pair of words, and the first word that holds each letter beyond ASCII (for IAST: ā ś ṃ m̐ ḥ ṛ …), as NFC.
+// The test searches the PDF for each with PDFium, as typed: precomposed letters, combining marks only where
+// Unicode has no precomposed letter.
+function searchProbes(lines) {
+  const verse = lines.filter((l) => / line \d+$/.test(l.where)).map((l) => l.text.normalize('NFC'));
+  const pairs = new Map();
+  const byLetter = new Map();
+  for (const text of verse) {
+    const words = text.split(/\s+/).filter((w) => /^[\p{L}\p{M}]+$/u.test(w));
+    words.forEach((w, i) => {
+      if (i + 1 < words.length) pairs.set(w + ' ' + words[i + 1], (pairs.get(w + ' ' + words[i + 1]) || 0) + 1);
+      // a letter: a base character with the combining marks that follow it
+      for (const letter of w.match(/\p{L}\p{M}*/gu) || []) {
+        if (/[^\x00-\x7f]/.test(letter) && !byLetter.has(letter)) byLetter.set(letter, w);
+      }
+    });
+  }
+  const top = [...pairs].sort((a, b) => b[1] - a[1])[0];
+  // Gujarati and Devanagari letters are many; the probes are for the Roman letters with marks
+  const marked = [...byLetter].filter(([letter]) => /^[\p{Script=Latin}]/u.test(letter)).map(([, w]) => w);
+  return [...new Set((top ? [top[0]] : []).concat(marked))];
 }
 
 // The tools the build and the test need, with what to do when one is missing.

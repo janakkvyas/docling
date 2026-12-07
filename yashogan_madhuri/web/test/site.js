@@ -270,6 +270,121 @@ async function siteTests(c) {
       await P.ctx.close();
     }
 
+    /* 1b. a new deployment: the update waits, a reload offline still opens the book, the switch is whole */
+    {
+      const dir2 = path.join(c.OUT, 'site-update');
+      fs.rmSync(dir2, { recursive: true, force: true });
+      fs.cpSync(dir, dir2, { recursive: true });
+      const srv2 = await serveSite(dir2);
+      const origin2 = 'http://127.0.0.1:' + srv2.address().port;
+      const base2 = origin2 + '/';
+      const P = await newSitePage(browser, Object.assign({}, devices['iPhone 15'], { userAgent: UA.safari26 }), origin2);
+      allLogs.push(P.log);
+      const { page } = P;
+      // a deployment: one file changes, and with it the version of sw.js (every occurrence, as build.js writes it)
+      const deploy = (tag, change) => {
+        change();
+        const swPath = path.join(dir2, 'sw.js');
+        const sw = fs.readFileSync(swPath, 'utf8');
+        const v = /VERSION = '(\w+)'/.exec(sw)[1];
+        fs.writeFileSync(swPath, sw.split(v).join(tag));
+      };
+      const state = () => page.evaluate(async () => ({ v2: !!window.__V2, sw: window.YM_SW.state, notice: !!document.querySelector('.notice'),
+        hero: !!document.querySelector('.hero'), caches: (await caches.keys()).sort() }));
+      try {
+        await open(page, base2);
+        await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 60000 });
+        deploy('000000000002', () => fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V2 = 1;\n'));
+        await page.reload();
+        await page.waitForSelector('.hero');
+        await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 });
+        const s1 = await state();
+        check('[webkit update] a new deployment installs in the background and waits: the page keeps the version it opened with and offers Reload',
+          !s1.v2 && s1.notice && s1.caches.length === 2, JSON.stringify(s1));
+        // the notice sits over the bottom of the screen: the last thing on a page must still come out from under it
+        await page.goto(base2 + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
+        await page.waitForSelector('#reader');
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(200);
+        const under = await page.evaluate(() => {
+          const n = document.querySelector('.notice').getBoundingClientRect();
+          const next = document.querySelector('#app [data-act="next"]').getBoundingClientRect();
+          return { noticeTop: Math.round(n.top), nextBottom: Math.round(next.bottom) };
+        });
+        check('[webkit update] with the update notice shown, the next-pada button at the end of a pada scrolls clear of it',
+          under.nextBottom <= under.noticeTop, JSON.stringify(under));
+        await page.goto(base2 + '#/');
+        await page.waitForSelector('.hero');
+        // the reader reloads, or reopens the Home Screen app, with no signal (once a worker that was replaced during
+        // the page load made WebKit fetch every file from the network: "The book did not open")
+        srv2.state.offline = true;
+        srv2.state.offlineHits = [];
+        await page.reload({ waitUntil: 'commit' }).catch(() => null);
+        const opened = await page.waitForSelector('.hero', { timeout: 15000 }).then(() => true, () => false);
+        const hits = srv2.state.offlineHits.filter((u) => u !== '/sw.js');
+        check('[webkit update, offline] with an update waiting, a reload without network opens the book from the cache',
+          opened && !hits.length, 'opened ' + opened + '; asked the network for ' + hits.join(' '));
+        srv2.state.offline = false;
+        for (let i = 0; i < 2; i++) {
+          await page.reload();
+          await page.waitForSelector('.hero');
+        }
+        await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 });
+        const s2 = await state();
+        check('[webkit update] two more reloads: still one whole version (the old), the notice still offered', !s2.v2 && s2.notice, JSON.stringify(s2));
+        // the reader puts the app aside and iOS freezes the page at once; an hour later the reader comes back
+        await page.evaluate(() => {
+          let hidden = true;
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+          document.dispatchEvent(new Event('visibilitychange'));
+          hidden = false;
+          const real = Date.now;
+          Date.now = () => real() + 61 * 60 * 1000;
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await page.waitForFunction(() => !!window.__V2, null, { timeout: 20000 }).catch(() => null);
+        await page.waitForSelector('.hero');
+        await page.waitForFunction(() => window.YM_SW.state === 'ready', null, { timeout: 30000 }).catch(() => null);
+        const s3 = await state();
+        check('[webkit update] back after an hour (the page was frozen when put aside): the new version is loaded, one cache left, no notice',
+          s3.v2 && !s3.notice && s3.caches.length === 1 && s3.caches[0] === 'ym-000000000002', JSON.stringify(s3));
+        // another deployment; this time the page is put aside and not frozen: the switch happens off screen
+        deploy('000000000004', () => fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V4 = 1;\n'));
+        await page.reload();
+        await page.waitForSelector('.hero');
+        await page.waitForFunction(() => window.YM_SW.state === 'update', null, { timeout: 30000 });
+        await page.evaluate(() => {
+          Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await page.waitForFunction(() => !!window.__V4, null, { timeout: 20000 }).catch(() => null);
+        await page.waitForSelector('.hero');
+        const s3b = await state();
+        const v4 = await page.evaluate(() => !!window.__V4);
+        check('[webkit update] put aside, the page switches to the new version by itself: one cache left, no notice',
+          v4 && !s3b.notice && s3b.caches.length === 1 && s3b.caches[0] === 'ym-000000000004', JSON.stringify(s3b));
+        // a deployment caught half-way (a file not there yet: the host answers with its root page)
+        deploy('000000000003', () => {
+          fs.appendFileSync(path.join(dir2, 'js', 'i18n.js'), '\nwindow.__V3 = 1;\n');
+          fs.rmSync(path.join(dir2, 'js', 'search.js'));
+        });
+        await page.reload();
+        await page.waitForSelector('.hero');
+        await page.waitForTimeout(3000);
+        const s4 = await state();
+        const v3 = await page.evaluate(() => !!window.__V3);
+        await page.click('[data-act="open-search"]');
+        await page.fill('#q', 'shri vallabh');
+        const found = await page.waitForSelector('#rlist .row', { timeout: 10000 }).then(() => true, () => false);
+        check('[webkit update] a half-deployed version (a file missing) is refused: the version in use stays whole, no notice, search works',
+          s4.v2 && !v3 && !s4.notice && s4.caches.length === 1 && s4.caches[0] === 'ym-000000000004' && found, JSON.stringify(s4) + ' v3 ' + v3);
+      } catch (e) {
+        check('[webkit update] update test run completed', false, e.stack);
+      }
+      await P.ctx.close();
+      srv2.close();
+    }
+
     /* 2. iPhone 15: the main flows, sharing, copying (navigator.share recorded) */
     {
       const P = await wk('iPhone 15', { ctx: { userAgent: UA.safari26 } });
@@ -277,6 +392,18 @@ async function siteTests(c) {
       const { page } = P;
       await open(page, base);
       check('[webkit iPhone] home renders the title', (await page.locator('.hero h1').innerText()) === D.title);
+      {
+        const appName = () => page.evaluate(() => document.querySelector('meta[name="apple-mobile-web-app-title"]').getAttribute('content'));
+        const gu = await appName();
+        await page.click('[data-act="settings"]');
+        await page.click('.sheet [data-act="set-script"][data-v="ia"]');
+        const ia = await appName();
+        const want = await page.evaluate((g) => Translit.toIAST(g), gu);
+        await page.click('.sheet [data-act="set-script"][data-v="gu"]');
+        await page.click('.sheet [data-act="close-sheet"]');
+        check('[webkit iPhone] the name offered for the Home Screen icon follows the letters chosen (' + gu + ' → ' + ia + ')',
+          gu === 'યશોગાન માધુરી' && ia === want && /^[\x00-\x7f\u00c0-\u024f\u1e00-\u1eff\u0300-\u036f ]+$/.test(ia), gu + ' / ' + ia);
+      }
       check('[webkit iPhone] Safari 26: the install invitation is on the home screen', (await page.locator('#invite').count()) === 1);
       await page.click('.tile[href="#/sections"]');
       await page.click('.list .row >> nth=0');
@@ -324,6 +451,19 @@ async function siteTests(c) {
       await page.click('.sheet [data-act="card-save"]');
       const s3 = await page.evaluate(() => ({ n: window.__shares.length, d: window.__downloads.length, last: window.__shares[window.__shares.length - 1] }));
       check('[webkit iPhone] "Save to Photos" opens the share sheet with the PNG (no download)', s3.n === 3 && s3.d === 0 && s3.last.files.length === cardsN, JSON.stringify(s3));
+      // another card style, and Share and Save tapped before the new card is drawn: never a download on an iPhone
+      // (it traps a Home Screen app), never the previous style's picture; the reader is told to wait
+      const early = await page.evaluate(() => {
+        document.querySelector('.sheet [data-act="card-style"][data-v="maroon"]').click();
+        document.querySelector('.sheet [data-act="card-share"]').click();
+        document.querySelector('.sheet [data-act="card-save"]').click();
+        const toastEl = document.querySelector('.toast');
+        return { shares: window.__shares.length, toast: toastEl ? toastEl.textContent : '', preparing: document.querySelector('.sheet .busy') ? 1 : 0 };
+      });
+      await page.waitForTimeout(1500);
+      early.downloads = await page.evaluate(() => window.__downloads.length);
+      check('[webkit iPhone] Share or Save tapped while a new card style is drawn: no download, no old picture, a "preparing" message',
+        early.shares === 3 && early.downloads === 0 && /…$/.test(early.toast), JSON.stringify(early));
       await page.evaluate(() => window.onAndroidBack());
       // theme-color follows the theme
       await page.click('.bar [data-act="settings"]');
@@ -471,7 +611,7 @@ async function siteTests(c) {
       for (const w of widths) {
         await page.setViewportSize({ width: w, height: w === 320 ? 568 : (w === 375 ? 667 : (w === 390 ? 664 : 739)) });
         for (const size of sizes) {
-          for (const sc of (size === 5 || size === 0 ? ['gu', 'hi', 'en'] : ['gu'])) {
+          for (const sc of (size === 5 || size === 0 ? ['gu', 'hi', 'en', 'ia'] : ['gu'])) {
             await page.evaluate(([s, z, u]) => { localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: s, theme: 'light', size: z })); localStorage.setItem('ym.last.v1', JSON.stringify({ uid: u, y: 0 })); localStorage.removeItem('ym.invite.v1'); }, [sc, size, D.uids[D.mid]]);
             const lab = 'iPhone ' + w + ' ' + sc + ' size ' + size + ' ';
             for (const h of ['#/', '#/pad/' + encodeURIComponent(D.uids[D.withLabel >= 0 ? D.withLabel : D.mid]), '#/sections', '#/search?q=' + encodeURIComponent('shri vallabh'), '#/about']) {
@@ -630,6 +770,9 @@ async function siteTests(c) {
 
 async function newSitePage(browser, ctxOpts, origin, opts) {
   const ctx = await browser.newContext(Object.assign({}, ctxOpts));
+  // a reader who has used the app before (saved settings, '{}' when none are saved; see RETURNING in run.js):
+  // Gujarati, and no welcome sheet of the first launch
+  if (!(opts && opts.firstRun)) await ctx.addInitScript(`(function () { try { var get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { var v = get.call(this, k); if (v === null && k === 'ym.prefs.v1' && get.call(this, 'ym.welcome.v1') === null) return '{}'; return v; }; } catch (e) { /* no storage */ } }());`);
   await ctx.addInitScript(STUBS);
   if (opts && opts.init) await ctx.addInitScript(opts.init);
   const page = await ctx.newPage();

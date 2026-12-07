@@ -5,7 +5,7 @@
  *   YMCard (js/card.js), BOOK (data/book.js). data/keys.js (BOOK_KEYS) is loaded after the first paint.
  *
  * Routes (hash, real history entries): #/ · #/sections · #/section/N · #/ragas · #/raga/NAME · #/first · #/favs ·
- * #/recent · #/search?q=… · #/pad/ID[?hl=query] · #/about · #/front/N.  A pada id that occurs twice in the data
+ * #/recent · #/search?q=… · #/pad/ID[?hl=query] · #/about · #/front/N · #/guide (how to read the English letters).  A pada id that occurs twice in the data
  * gets "~2" for its second occurrence (#/pad/229~2), so every pada has an address.
  */
 (function () {
@@ -81,6 +81,42 @@
   // with the chosen size in proportion to the default step (uiScale), never below 0.9 of its default.
   var SIZE_STEPS = [17, 19, 21, 23.5, 26, 30];
   var SIZE_DEFAULT = 2;
+  // The four renderings (DESIGN.md contract 4, "The English reader"): the print, Devanagari, plain Roman (Hinglish)
+  // and IAST ("English"). Their order is the order of the switch.
+  var SCRIPTS = [['gu', 'ગુજરાતી'], ['hi', 'हिन्दी'], ['en', 'Hinglish'], ['ia', 'English']];
+  var SCRIPT_RE = /^(gu|hi|en|ia)$/;
+
+  // First launch (DESIGN.md contract 4, "The English reader"): with no saved settings the page is rendered for the
+  // device, the first of navigator.languages that is Gujarati (gu) or Hindi (hi) deciding, otherwise English (IAST),
+  // and a welcome sheet offers the four renderings. A reader of an earlier version who never opened the settings has
+  // no saved prefs but has favourites, recents or a last pada: they keep Gujarati, the old default, and see no
+  // welcome. ym.welcome.v1 is written when the welcome is first shown ({done: false}) and when it is answered
+  // ({done: true}), so an app closed with the welcome still open shows it again, whatever else it saved meanwhile.
+  function deviceScript() {
+    var list = [];
+    try {
+      if (navigator.languages && navigator.languages.length) list = Array.prototype.slice.call(navigator.languages);
+      else if (navigator.language) list = [navigator.language];
+    } catch (e) {
+      list = [];
+    }
+    for (var i = 0; i < list.length; i++) {
+      var l = String(list[i] || '').toLowerCase();
+      if (/^gu([-_]|$)/.test(l)) return 'gu';
+      if (/^hi([-_]|$)/.test(l)) return 'hi';
+    }
+    return 'ia';
+  }
+  var DEVICE_SCRIPT = deviceScript();
+  var welcome = (function () {
+    var w = store.get('ym.welcome.v1');
+    if (w && typeof w === 'object') return w.done ? 'done' : 'pending';
+    if (store.get('ym.prefs.v1')) return 'done';
+    var used = ['ym.favs.v1', 'ym.recent.v1', 'ym.last.v1'].some(function (k) { return store.get(k) !== null; });
+    return used ? 'earlier' : 'new';
+  }());
+  // the welcome sheet is offered only where the answer can be kept (without storage it would come back every time)
+  var welcomeDue = store.ok && (welcome === 'new' || welcome === 'pending');
   var prefs = (function () {
     var p = store.get('ym.prefs.v1') || {};
     var theme = /^(light|sepia|dark)$/.test(p.theme) ? p.theme : '';
@@ -88,8 +124,9 @@
     // Prefs saved before this flag existed hold "light" by default, so only sepia or dark counts as a choice there.
     var chosen = typeof p.themeChosen === 'boolean' ? p.themeChosen && !!theme : (theme === 'sepia' || theme === 'dark');
     return {
-      script: /^(gu|hi|en)$/.test(p.script) ? p.script : 'gu',
-      second: /^(gu|hi|en)$/.test(p.second) ? p.second : '',
+      // 'en' keeps its meaning from earlier versions (Hinglish); 'ia' (English, IAST) is new
+      script: SCRIPT_RE.test(p.script) ? p.script : (welcome === 'new' || welcome === 'pending' ? DEVICE_SCRIPT : 'gu'),
+      second: SCRIPT_RE.test(p.second) ? p.second : '',
       size: typeof p.size === 'number' && p.size >= 0 && p.size < SIZE_STEPS.length ? Math.round(p.size) : SIZE_DEFAULT,
       theme: chosen ? theme : 'light',
       themeChosen: chosen,
@@ -106,6 +143,18 @@
 
   /* ---- text in the chosen script ------------------------------------------------------------------------ */
 
+  // The app's script ids and what they mean elsewhere: lib/translit.js calls IAST 'iast'; the interface language,
+  // and the wording the data carries for editorial notes and the edition (fields hi, en), are English for both
+  // Roman renderings; lang attributes name the language of the text (IAST: the printed Gujarati in Latin letters).
+  function libScript(script) { return script === 'ia' ? 'iast' : script; }
+  function ownKey(script) { return script === 'ia' ? 'en' : script; }
+  function uiLang(script) { return script === 'ia' ? 'en' : script; }
+  function textLang(script) { return script === 'ia' ? 'gu-Latn' : script; }
+  // A sort key with the marks folded away (ā → a, ś → s, ṭ → t, m̐ → m), for the alphabetical lists in IAST.
+  function foldMarks(s) {
+    return (s.normalize ? s.normalize('NFD') : s).replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
   var cvCache = {};
   function cv(gu, script, plain) {
     gu = str(gu);
@@ -114,17 +163,18 @@
     var key = script + (plain ? '0' : '1') + gu;
     var hit = cvCache[key];
     if (hit !== undefined) return hit;
-    var out = T.convert(gu, script, script === 'en' ? { capitalize: !plain } : undefined);
+    // IAST is never capitalised; Hinglish capitalises the start of a line unless the text is a fragment (plain)
+    var out = T.convert(gu, libScript(script), script === 'en' ? { capitalize: !plain } : undefined);
     if (gu.length < 400) cvCache[key] = out;
     return out;
   }
   // A line in a script: its own wording when the data gives one (editorial notes), else the script conversion.
   function lineText(ln, script, plain) {
     script = script || prefs.script;
-    if (script !== 'gu' && ln.tr && ln.tr[script]) return ln.tr[script];
+    if (script !== 'gu' && ln.tr && ln.tr[ownKey(script)]) return ln.tr[ownKey(script)];
     return cv(ln.t, script, plain);
   }
-  function lang() { return prefs.script; }
+  function lang() { return uiLang(prefs.script); }
   function t(key, values) { return I18n.t(lang(), key, values); }
   var DIGITS = { gu: '૦૧૨૩૪૫૬૭૮૯', hi: '०१२३४५६७८९' };
   function num(n, script) {
@@ -496,17 +546,22 @@
     return Math.max(0.9, SIZE_STEPS[prefs.size] / SIZE_STEPS[SIZE_DEFAULT]);
   }
   var lookTheme = '';
+  var appTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  var APP_TITLE_GU = appTitleMeta ? appTitleMeta.getAttribute('content') : '';
   function applyLook() {
     var theme = themeNow();
     var ui = uiScale();
     var root = document.documentElement;
     root.className = 't-' + theme + (ui > 1.05 ? ' ui-m' : '') + (ui >= 1.2 ? ' ui-l' : '');
-    root.lang = prefs.script;
+    root.lang = uiLang(prefs.script);
     root.style.setProperty('--rs', SIZE_STEPS[prefs.size] + 'px');
     root.style.setProperty('--ui', String(Math.round(ui * 10000) / 10000));
     document.body.className = 's-' + prefs.script;
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_BAR[theme]);
+    // the name under the Home Screen icon (Safari reads it when "Add to Home Screen" is tapped): in the letters the
+    // reader chose, so that a reader of English letters can find the icon again
+    if (appTitleMeta) appTitleMeta.setAttribute('content', cv(APP_TITLE_GU, prefs.script));
     lookTheme = theme;
     if (bridgeHas('setTheme')) {
       try { bridge.setTheme(theme); } catch (e) { /* ignore */ }
@@ -634,6 +689,7 @@
       tile('#/first', 'lines', t('firstLines'), t('firstLinesSub')) +
       tile('#/favs', 'heart', t('favs'), favs.length ? t('padas', { n: num(favs.length) }) : '—') +
       '</nav>';
+    if (lang() === 'en') h += guideLink('glink');
     if (last && byUid[last.uid] !== undefined) {
       var pi = byUid[last.uid];
       h += '<a class="cont" href="#/pad/' + enc(last.uid) + '?at=last"><div class="k">' + esc(t('cont')) + '</div>' +
@@ -649,7 +705,9 @@
     fronts.forEach(function (f, i) {
       if (f && f.title) h += '<a href="#/front/' + i + '">' + esc(cv(f.title, sc)) + '</a>';
     });
-    h += '<a href="#/about">' + esc(t('about')) + '</a></div>';
+    h += '<a href="#/about">' + esc(t('about')) + '</a>';
+    if (lang() === 'en') h += '<a href="#/guide">' + esc(guideTitle()) + '</a>';
+    h += '</div>';
     if (!store.ok) h += '<p class="lead">' + esc(t('noStorage')) + '</p>';
     h += '</footer></main>';
     return { html: h, title: bookTitle(sc) };
@@ -687,10 +745,11 @@
   }
 
   function collator() {
-    try { return new Intl.Collator(prefs.script === 'en' ? 'en' : prefs.script); } catch (e) { return null; }
+    try { return new Intl.Collator(uiLang(prefs.script)); } catch (e) { return null; }
   }
+  // the text from its first letter on (Latin letters with marks count as letters: ā, ś, ṛ …)
   function sortText(s) {
-    return s.replace(/^[^A-Za-z0-9઀-૿ऀ-ॿ]+/, '');
+    return s.replace(/^[^A-Za-z0-9\u00c0-\u024f\u1e00-\u1eff઀-૿ऀ-ॿ]+/, '');
   }
   function compareFn() {
     var col = collator();
@@ -699,10 +758,22 @@
       return a < b ? -1 : (a > b ? 1 : 0);
     };
   }
+  // Alphabetical order of two sort texts in the chosen script. Gujarati and Hindi: the collation of their language.
+  // Hinglish: English order, case ignored. IAST: the English alphabet with the marks folded (ā with a, ś and ṣ with
+  // s, ṭ with t, ṛ with r), as an English reader looks for a word; where two texts differ only in their marks, the
+  // plain letter comes first (sa, śa, ṣa), then the collation decides.
+  function sortCompare(sc) {
+    var cmp = compareFn();
+    if (sc === 'ia') {
+      return function (a, b) { return cmp(foldMarks(a), foldMarks(b)) || cmp(a, b); };
+    }
+    if (sc === 'en') return function (a, b) { return cmp(a.toLowerCase(), b.toLowerCase()); };
+    return cmp;
+  }
 
   function viewRagas() {
     var sc = prefs.script;
-    var cmp = compareFn();
+    var cmp = sortCompare(sc);
     var named = ragaGroups.filter(function (g) { return g.name; }).map(function (g) { return { g: g, label: cv(g.name, sc) }; });
     named.sort(function (a, b) { return cmp(sortText(a.label).toLowerCase(), sortText(b.label).toLowerCase()); });
     var h = bar(t('ragas'), t('ragaCount', { n: num(named.length) }), searchBtn() + settingsBtn());
@@ -731,21 +802,23 @@
     return { html: h, title: title };
   }
 
+  // The letter a first line is filed under in the index: Hinglish and IAST under the capital of the plain letter
+  // (IAST "śrī" under S, "ānanda" under A; a heading of the index, not part of the text).
   function initialOf(s) {
     var c = s.charAt(0);
+    if (prefs.script === 'ia') return foldMarks(c).toUpperCase();
     if (prefs.script === 'en') return c.toUpperCase();
     return c;
   }
   function viewFirst() {
     var sc = prefs.script;
-    var cmp = compareFn();
+    var cmp = sortCompare(sc);
     var items = pads.map(function (p, pi) {
       var text = cv(firstLineOf(pi), sc);
       return { pi: pi, text: text, key: sortText(text) };
     });
     items.sort(function (a, b) {
-      var c = cmp(sc === 'en' ? a.key.toLowerCase() : a.key, sc === 'en' ? b.key.toLowerCase() : b.key);
-      return c || a.pi - b.pi;
+      return cmp(a.key, b.key) || a.pi - b.pi;
     });
     var groups = [];
     var cur = null;
@@ -795,13 +868,13 @@
     function lineHtml(ln) {
       var main = lineText(ln, sc);
       var own = main !== cv(ln.t, sc); // written wording, not a conversion: the highlight ranges do not apply
-      var r = q && !own ? T.matchRanges(ln.t, q, sc, opts) : null;
+      var r = q && !own ? T.matchRanges(ln.t, q, libScript(sc), opts) : null;
       if (r && r.length) hitLines.push(ln.li);
       var out = marked(main, r);
       var second = '';
       if (sec2) {
         var text2 = lineText(ln, sec2, true);
-        var r2 = q && text2 === cv(ln.t, sec2, true) ? T.matchRanges(ln.t, q, sec2, opts) : null;
+        var r2 = q && text2 === cv(ln.t, sec2, true) ? T.matchRanges(ln.t, q, libScript(sec2), opts) : null;
         second = marked(text2, r2);
       }
       return { main: out, second: second, hit: !!(r && r.length) };
@@ -815,7 +888,7 @@
         var x = lineHtml(ln);
         var cls = ln.k === 'c' ? 'cl' : (ln.k === 'p' ? 'pr' : 'fn');
         h += '<p class="' + cls + (x.hit ? ' hit' : '') + '" id="L' + ln.li + '" data-li="' + ln.li + '">' + x.main +
-          (x.second ? '<span class="ln2 s-' + sec2 + '">' + x.second + '</span>' : '') + '</p>';
+          (x.second ? '<span class="ln2 s-' + sec2 + '" lang="' + textLang(sec2) + '">' + x.second + '</span>' : '') + '</p>';
         i++;
         continue;
       }
@@ -826,7 +899,7 @@
         var l2 = lines[i];
         var y = lineHtml(l2);
         h += '<p class="ln' + (l2.ind ? ' ind' : '') + (y.hit ? ' hit' : '') + '" id="L' + l2.li + '" data-li="' + l2.li + '">' + y.main + '</p>';
-        if (y.second) h += '<p class="ln2 s-' + sec2 + (l2.ind ? ' ind' : '') + '" aria-hidden="false">' + y.second + '</p>';
+        if (y.second) h += '<p class="ln2 s-' + sec2 + (l2.ind ? ' ind' : '') + '" lang="' + textLang(sec2) + '">' + y.second + '</p>';
         i++;
       }
       h += '</div>';
@@ -867,7 +940,7 @@
     if (p.page) meta.push('<span class="pg">' + esc(t('pageRef', { n: num(p.page) })) + '</span>');
     if (meta.length) h += '<p class="meta">' + meta.join(' · ') + '</p>';
     h += '</header>' + orn();
-    h += '<article class="pad-body" lang="' + sc + '">' + body + '</article>';
+    h += '<article class="pad-body" lang="' + textLang(sc) + '">' + body + '</article>';
     h += orn(true);
     h += '<div class="r-actions"><button data-act="share-text">' + icon('text') + esc(t('asText')) + '</button>' +
       '<button data-act="share-image">' + icon('image') + esc(t('asImage')) + '</button>' +
@@ -1029,6 +1102,8 @@
       out.push(first);
       out.push(T.toDevanagari(first));
       out.push(T.toRoman(first, { capitalize: false }));
+      var iast = T.toIAST(first);
+      if (out.indexOf(iast) < 0) out.push(iast);
     }
     var mid = pads[Math.floor(pads.length / 3)];
     if (mid && mid.id) out.push(str(mid.id));
@@ -1076,7 +1151,7 @@
       if (!ln) html = esc(cv(firstLineOf(row.pi), sc));
       else if (q.number !== null) html = esc(glue(cv(firstLineOf(row.pi), sc)));
       else if (lineText(ln, sc) !== cv(ln.t, sc)) html = esc(lineText(ln, sc));
-      else html = marked(cv(ln.t, sc), T.matchRanges(ln.t, q, sc, opts));
+      else html = marked(cv(ln.t, sc), T.matchRanges(ln.t, q, libScript(sc), opts));
       if (row.rank === 7 && (i === 0 || res.rows[i - 1].rank !== 7)) {
         out += '<li class="sep" role="presentation">' + esc(t('looseNote')) + '</li>';
       }
@@ -1118,16 +1193,19 @@
     if (m.editor) h += '<dt>' + esc(t('aboutEditor')) + '</dt><dd>' + esc(cv(m.editor, sc)) + '</dd>';
     if (m.publisher) h += '<dt>' + esc(t('aboutPublisher')) + '</dt><dd>' + esc(cv(m.publisher, sc)) + '</dd>';
     // the edition line and the notes on this digital text carry their own Hindi and English wording (contract 1)
-    var edition = sc !== 'gu' && typeof m['edition_' + sc] === 'string' && m['edition_' + sc] ? m['edition_' + sc] : cv(m.edition, sc);
+    var ek = 'edition_' + ownKey(sc);
+    var edition = sc !== 'gu' && typeof m[ek] === 'string' && m[ek] ? m[ek] : cv(m.edition, sc);
     if (m.edition) h += '<dt>' + esc(t('aboutEdition')) + '</dt><dd>' + esc(edition) + '</dd>';
     h += '<dt>' + esc(t('aboutPadas')) + '</dt><dd>' + esc(num(pads.length)) + ' · ' + esc(t('sectionCount', { n: num(sections.length) })) + '</dd>';
     h += '</dl>';
     [['aboutMadeTitle', 'aboutMade'], ['aboutScriptsTitle', 'aboutScripts'], ['aboutSearchTitle', 'aboutSearch'],
       ['aboutErrorsTitle', 'aboutErrors'], ['aboutPrivacyTitle', 'aboutPrivacy'], ['aboutFontsTitle', 'aboutFonts']].forEach(function (k) {
       h += '<h2>' + esc(t(k[0])) + '</h2><p>' + esc(t(k[1])) + '</p>';
+      if (k[0] === 'aboutScriptsTitle') h += guideLink('glink');
       if (k[0] === 'aboutMadeTitle' && Array.isArray(m.editionNotes)) {
         m.editionNotes.forEach(function (n) {
-          var txt = n && (typeof n[sc] === 'string' && n[sc] ? n[sc] : (n.gu ? cv(n.gu, sc) : ''));
+          var own = n ? n[ownKey(sc)] : '';
+          var txt = n && (sc !== 'gu' && typeof own === 'string' && own ? own : (n.gu ? cv(n.gu, sc) : ''));
           if (txt) h += '<p>' + esc(txt) + '</p>';
         });
       }
@@ -1157,7 +1235,73 @@
     var title = cv(f.title || t('preface'), sc);
     var h = bar(title, bookTitle(sc), settingsBtn());
     h += '<main class="reader s-' + sc + '"><header class="pad-head"><h1>' + esc(title) + '</h1></header>' + orn();
-    h += '<article class="pad-body" lang="' + sc + '">' + bodyHtml(numbered(Lines.padLines(f)), null, []) + '</article>' + orn(true) + '</main>';
+    h += '<article class="pad-body" lang="' + textLang(sc) + '">' + bodyHtml(numbered(Lines.padLines(f)), null, []) + '</article>' + orn(true) + '</main>';
+    return { html: h, title: title };
+  }
+
+  /* ---- the guide to the English letters (#/guide, lib/roman-guide.json via data/guide.js) ------------------ */
+
+  // Its title follows the interface language; its body is English in every language (DESIGN.md contract 4).
+  function guideTitle() {
+    var G = window.YM_GUIDE;
+    var titles = G && G.title ? G.title : {};
+    return str(titles[lang()] || titles.en || 'How to read the English letters');
+  }
+  function guideLink(cls) {
+    return '<a class="' + cls + '" href="#/guide"><span class="ti" aria-hidden="true"><b>ā</b></span><span class="tt"><b>' +
+      esc(guideTitle()) + '</b><small>' + esc(t('guideLink')) + '</small></span>' + icon('chevR', 'chev') + '</a>';
+  }
+  function viewGuide() {
+    var G = window.YM_GUIDE;
+    if (!G || !Array.isArray(G.groups)) return viewNotFound();
+    var E = I18n.guide;
+    var title = guideTitle();
+    // the spelling of the reader's own choice leads: Hinglish for Hinglish, English (IAST) for everyone else
+    var hiFirst = prefs.script === 'en';
+    var cols = hiFirst ? [['roman', E.hinglish, 'g-en'], ['iast', E.english, 'g-ia']] : [['iast', E.english, 'g-ia'], ['roman', E.hinglish, 'g-en']];
+    var latin = function (k, s) { return '<span class="' + (k === 'iast' ? 'g-ia' : 'g-en') + '" lang="' + (k === 'iast' ? 'gu-Latn' : 'en') + '">' + esc(s) + '</span>'; };
+    var h = bar(title, bookTitle(), settingsBtn());
+    h += '<main class="prose guide' + (hiFirst ? ' hl-first' : '') + '"><div class="cap"><h1>' + esc(title) + '</h1>' +
+      (lang() === 'en' ? '' : '<p class="g-lang">' + esc(t('guideInEnglish')) + '</p>') + '</div>';
+    h += '<div lang="en">';
+    (G.intro || []).forEach(function (p) { h += '<p>' + esc(p) + '</p>'; });
+    G.groups.forEach(function (g, gi) {
+      h += '<section class="g-grp" aria-labelledby="gg' + gi + '"><h2 id="gg' + gi + '">' + esc(g.title) + '</h2>';
+      if (g.note) h += '<p class="g-note">' + esc(g.note) + '</p>';
+      h += '<ul class="g-rows">';
+      (g.rows || []).forEach(function (r) {
+        h += '<li class="g-row"><div class="g-head">';
+        cols.forEach(function (c) {
+          h += '<span class="g-l ' + c[2] + '"><b lang="' + (c[0] === 'iast' ? 'gu-Latn' : 'en') + '">' + esc(r[c[0]]) + '</b><small>' + esc(c[1]) + '</small></span>';
+        });
+        h += '<span class="g-gu" lang="gu" aria-label="' + esc(E.gujarati) + '">' + (r.gu || []).map(esc).join(' ') + '</span></div>';
+        h += '<p class="g-sound">' + esc(r.sound) + '</p>';
+        if (r.examples && r.examples.length) {
+          h += '<table class="g-ex"><caption class="vh">' + esc(E.examples) + '</caption><thead class="vh"><tr>' +
+            cols.map(function (c) { return '<th scope="col">' + esc(c[1]) + '</th>'; }).join('') + '<th scope="col">' + esc(E.gujarati) + '</th></tr></thead><tbody>';
+          r.examples.forEach(function (x) {
+            h += '<tr>' + cols.map(function (c) { return '<td>' + latin(c[0], x[c[0]]) + '</td>'; }).join('') +
+              '<td><span class="g-gu" lang="gu">' + esc(x.gu) + '</span></td></tr>';
+          });
+          h += '</tbody></table>';
+        }
+        h += '</li>';
+      });
+      h += '</ul></section>';
+    });
+    if (G.cautions && G.cautions.length) {
+      h += '<section class="g-grp"><h2>' + esc(E.cautions) + '</h2><ul class="g-cautions">' +
+        G.cautions.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul></section>';
+    }
+    if (G.words && G.words.length) {
+      h += '<section class="g-grp"><h2>' + esc(E.words) + '</h2><dl class="g-words">';
+      G.words.forEach(function (w) {
+        h += '<dt>' + cols.map(function (c) { return latin(c[0], w[c[0]]); }).join('<span class="g-sep" aria-hidden="true"> · </span>') +
+          '<span class="g-sep" aria-hidden="true"> · </span><span class="g-gu" lang="gu">' + esc(w.gu) + '</span></dt><dd>' + esc(w.meaning) + '</dd>';
+      });
+      h += '</dl></section>';
+    }
+    h += '</div>' + orn(true) + '</main>';
     return { html: h, title: title };
   }
 
@@ -1191,6 +1335,7 @@
       case 'pad': v = viewPad(r.arg, r.query); break;
       case 'about': v = viewAbout(); break;
       case 'front': v = viewFront(r.arg); break;
+      case 'guide': v = viewGuide(); break;
       default: v = viewNotFound();
     }
     if (r.name !== 'pad') setKeepOn(false);
@@ -1298,19 +1443,20 @@
 
   function settingsSheet() {
     var sc = prefs.script;
-    var scripts = [['gu', 'ગુજરાતી'], ['hi', 'हिन्दी'], ['en', 'Hinglish']];
-    var h = '<div class="opt"><div class="lab">' + esc(t('script')) + '</div><div class="seg" role="group" aria-label="' + esc(t('script')) + '">';
-    scripts.forEach(function (s) {
-      h += '<button class="s-' + s[0] + '" data-act="set-script" data-v="' + s[0] + '" aria-pressed="' + (sc === s[0]) + '" lang="' + s[0] + '">' + s[1] + '</button>';
+    var sec2 = prefs.second && prefs.second !== sc ? prefs.second : '';
+    // four choices in each switch: in one row where they fit, else two rows of two (css/app.css .seg.s4)
+    var h = '<div class="opt"><div class="lab">' + esc(t('script')) + '</div><div class="seg s4" role="group" aria-label="' + esc(t('script')) + '">';
+    SCRIPTS.forEach(function (s) {
+      h += '<button class="s-' + s[0] + '" data-act="set-script" data-v="' + s[0] + '" aria-pressed="' + (sc === s[0]) + '" lang="' + uiLang(s[0]) + '">' + s[1] + '</button>';
     });
-    h += '</div></div>';
-    h += '<div class="opt"><div class="lab">' + esc(t('second')) + '</div><div class="seg" role="group" aria-label="' + esc(t('second')) + '">';
-    h += '<button data-act="set-second" data-v="" aria-pressed="' + (!prefs.second || prefs.second === sc) + '">' + esc(t('none')) + '</button>';
-    scripts.forEach(function (s) {
+    h += '</div>' + scriptNote(sc, 'scriptnote') + guideLink('glink in-sheet') + '</div>';
+    h += '<div class="opt"><div class="lab">' + esc(t('second')) + '</div><div class="seg s4" role="group" aria-label="' + esc(t('second')) + '">';
+    h += '<button data-act="set-second" data-v="" aria-pressed="' + !sec2 + '">' + esc(t('none')) + '</button>';
+    SCRIPTS.forEach(function (s) {
       if (s[0] === sc) return;
-      h += '<button class="s-' + s[0] + '" data-act="set-second" data-v="' + s[0] + '" aria-pressed="' + (prefs.second === s[0]) + '" lang="' + s[0] + '">' + s[1] + '</button>';
+      h += '<button class="s-' + s[0] + '" data-act="set-second" data-v="' + s[0] + '" aria-pressed="' + (sec2 === s[0]) + '" lang="' + uiLang(s[0]) + '">' + s[1] + '</button>';
     });
-    h += '</div></div>';
+    h += '</div>' + scriptNote(sec2, 'secondnote') + '</div>';
     h += '<div class="opt"><div class="lab">' + esc(t('size')) + '</div><div class="sizes">' +
       '<button class="ib" data-act="size" data-v="-1" aria-label="' + esc(t('smaller')) + '"' + (prefs.size <= 0 ? ' disabled' : '') + '>A<small>−</small></button><span class="dots" aria-hidden="true">';
     for (var i = 0; i < SIZE_STEPS.length; i++) h += '<i' + (i === prefs.size ? ' class="on"' : '') + '></i>';
@@ -1328,9 +1474,57 @@
     }
     openSheet(t('settings'), h);
   }
+  // One quiet line under a switch on which a Roman rendering is chosen: what it is, and that it is not a translation.
+  function scriptNote(script, id) {
+    var key = script === 'ia' ? 'scriptNoteIa' : (script === 'en' ? 'scriptNoteEn' : '');
+    return key ? '<p class="seg-note" id="' + id + '">' + esc(t(key)) + '</p>' : '';
+  }
   function refreshSettingsSheet() {
     if (sheet && sheet.el.querySelector('[data-act="set-script"]')) settingsSheet();
   }
+
+  // The welcome sheet of the first launch: the four renderings as large buttons, each with its name and the first
+  // line of the first pada in it (from the data, through lib/translit.js), the device's own first and marked
+  // (English first and Hinglish second on any other device). One tap chooses and closes it; closing it any other way
+  // (the close button, back, Escape, the scrim) keeps the rendering on screen. Either way it is not shown again.
+  var WELCOME_ORDER = { gu: ['gu', 'hi', 'ia', 'en'], hi: ['hi', 'gu', 'ia', 'en'], ia: ['ia', 'en', 'gu', 'hi'] };
+  var WELCOME_DESC = { gu: 'welcomeGu', hi: 'welcomeHi', ia: 'welcomeIa', en: 'welcomeEn' };
+  var afterWelcome = [];
+  function scriptLabel(sc) {
+    for (var i = 0; i < SCRIPTS.length; i++) if (SCRIPTS[i][0] === sc) return SCRIPTS[i][1];
+    return sc;
+  }
+  function welcomeSheet() {
+    var first = pads.length ? firstLineOf(0) : '';
+    var h = '<p class="lead wl-lead">' + esc(t('welcomeLead')) + '</p><div class="wl-list" role="group" aria-label="' + esc(t('welcomeTitle')) + '">';
+    (WELCOME_ORDER[DEVICE_SCRIPT] || WELCOME_ORDER.ia).forEach(function (sc) {
+      var mine = sc === DEVICE_SCRIPT;
+      h += '<button class="wl' + (mine ? ' mine' : '') + '" data-act="welcome" data-v="' + sc + '" aria-pressed="' + mine + '" aria-label="' + esc(scriptLabel(sc)) + '">' +
+        '<span class="wn s-' + sc + '" lang="' + uiLang(sc) + '">' + esc(scriptLabel(sc)) + '</span>' +
+        (mine ? '<span class="wtag">' + esc(t('welcomeDevice')) + '</span>' : '') +
+        '<span class="wd">' + esc(t(WELCOME_DESC[sc])) + '</span>' +
+        (first ? '<span class="ws s-' + sc + '" lang="' + textLang(sc) + '">' + esc(glue(cv(first, sc))) + '</span>' : '') + '</button>';
+    });
+    h += '</div><p class="wl-note">' + esc(t('welcomeNote')) + '</p>';
+    var el = openSheet(t('welcomeTitle'), h, function () { finishWelcome(); });
+    el.className += ' welcome';
+    store.set('ym.welcome.v1', { done: false });
+  }
+  function finishWelcome(choice) {
+    if (!welcomeDue) return;
+    welcomeDue = false;
+    var changed = !!choice && choice !== prefs.script;
+    if (choice && SCRIPT_RE.test(choice)) prefs.script = choice;
+    if (prefs.second === prefs.script) prefs.second = '';
+    savePrefs();
+    store.set('ym.welcome.v1', { done: true, script: prefs.script });
+    if (changed) applyLook();
+    rerenderKeepingPlace();
+    var w = afterWelcome;
+    afterWelcome = [];
+    w.forEach(function (f) { f(); });
+  }
+  window.YM_TEST_WELCOME = { device: DEVICE_SCRIPT, state: welcome };
 
   /* ---- sharing ------------------------------------------------------------------------------------------ */
 
@@ -1517,6 +1711,7 @@
     var mine = cs;
     var t0 = now();
     cs.result = null;
+    cs.urls = [];
     cs.files = [];
     YMCard.make(cardSpec(cs.pi, cs.style)).then(function (res) {
       if (cardState !== mine) return;
@@ -1579,9 +1774,17 @@
     a.click();
     document.body.removeChild(a);
   }
+  // A tap on Share or Save while the card is still being drawn (first open, or another style chosen): say so, and
+  // never act on the previous style's pictures
+  function cardReady(cs) {
+    if (!cs) return false;
+    if (cs.result && cs.urls.length) return true;
+    toast(t('preparing'));
+    return false;
+  }
   function cardShare() {
     var cs = cardState;
-    if (!cs || !cs.urls.length) return;
+    if (!cardReady(cs)) return;
     var n = cs.urls.length;
     if (cs.mode === 'bridge') {
       bridge.shareImage(cs.urls[cs.idx], cardFileName(cs.idx, n), padHeading(cs.pi) + ' — ' + bookTitle());
@@ -1606,7 +1809,7 @@
   }
   function cardSave(all) {
     var cs = cardState;
-    if (!cs || !cs.urls.length) return;
+    if (!cardReady(cs)) return;
     var n = cs.urls.length;
     if (cs.mode === 'bridge' && bridgeHas('saveImage')) {
       var which = all ? cs.urls.map(function (u, i) { return i; }) : [cs.idx];
@@ -1618,7 +1821,8 @@
       shareFiles(cs.files);
       return;
     }
-    if (cs.mode === 'hold') {
+    // never a download on an iPhone or iPad: it traps a Home Screen app (research §2)
+    if (cs.mode === 'hold' || env.ios) {
       toast(t('holdToSave'));
       return;
     }
@@ -1703,7 +1907,8 @@
   }
   function inviteHtml() {
     var m = installMode();
-    if (m === 'none' || (store.get('ym.invite.v1') || {}).dismissed) return '';
+    // the welcome sheet comes first: the invitation appears once it is answered, in the language chosen
+    if (m === 'none' || welcomeDue || (store.get('ym.invite.v1') || {}).dismissed) return '';
     var title = m === 'prompt' ? t('installApp') : (m === 'in-app' ? t('inviteInApp') : t('installTitle'));
     var sub = m === 'in-app' ? t('inviteInAppSub') : t('inviteSub');
     return '<div class="invite" id="invite"><button class="it" data-act="install"><span class="ti">' + icon('phone') + '</span>' +
@@ -1773,6 +1978,10 @@
   // switches over by itself when the reader leaves the app (the page is hidden), so an open page never mixes files
   // of two versions.
   var swState = 'none';
+  // the page is being left (closed, reloaded): it never reloads itself then, which would cancel that load
+  var leaving = false;
+  window.addEventListener('pagehide', function () { leaving = true; });
+  window.addEventListener('pageshow', function () { leaving = false; });
   var swReg = null;
   var swReloading = false;
   var noticeEl = null;
@@ -1789,15 +1998,30 @@
     noticeEl.innerHTML = '<p>' + esc(msg) + '</p><button class="btn" data-act="' + act + '">' + esc(btnLabel) + '</button>' +
       '<button class="ib" data-act="notice-close" aria-label="' + esc(t('close')) + '">' + icon('close') + '</button>';
     document.body.appendChild(noticeEl);
+    noticeRoom();
   }
+  // the notice is fixed at the bottom: the page gets as much room below it, so its last row (the next pada, the
+  // last list row) can still be scrolled into view and tapped
+  function noticeRoom() {
+    document.body.style.paddingBottom = noticeEl ? noticeEl.offsetHeight + 'px' : '';
+  }
+  window.addEventListener('resize', function () { if (noticeEl) noticeRoom(); });
   function closeNotice() {
     if (noticeEl && noticeEl.parentNode) noticeEl.parentNode.removeChild(noticeEl);
     noticeEl = null;
+    noticeRoom();
   }
   function applyUpdate() {
+    // the new version already controls the page (it took over while this page was open): load it
+    if (swReloading && (!swReg || !swReg.waiting)) { location.reload(); return; }
     if (!swReg || !swReg.waiting) return;
     swReloading = true;
-    swReg.waiting.postMessage('SKIP_WAITING');
+    // the new version does not take over this page (sw.js): load the page again once it is active
+    var w = swReg.waiting;
+    w.addEventListener('statechange', function () {
+      if (w.state === 'activated' && !leaving) location.reload();
+    });
+    w.postMessage('SKIP_WAITING');
   }
   function updateFound() {
     setSw('update');
@@ -1809,8 +2033,22 @@
     var sw = navigator.serviceWorker;
     var hadController = !!sw.controller;
     setSw('installing');
+    // A page that is being left (closed, reloaded) never reloads itself: the reload would cancel the reader's own
+    // page load. A page that was already controlled and finds a new worker in charge may hold files of two
+    // versions: it reloads when asked (Reload), or at once while it is not on screen, else offers Reload.
+    var hiddenAt = 0;
+    var wasControlled = hadController;
     sw.addEventListener('controllerchange', function () {
-      if (swReloading) location.reload();
+      var mixed = wasControlled;
+      wasControlled = true;
+      if (leaving) return;
+      if (swReloading || (mixed && document.hidden)) {
+        location.reload();
+      } else if (mixed) {
+        setSw('update');
+        swReloading = true;
+        notice(t('updateReady'), t('reload'), 'sw-reload');
+      }
     });
     sw.register(meta.getAttribute('content') || 'sw.js', { scope: './' }).then(function (reg) {
       swReg = reg;
@@ -1826,7 +2064,10 @@
     }).then(function () {
       // the worker is active, so its install (every file in the cache) has finished
       if (swState === 'installing') setSw('ready');
-      if (!hadController && !store.get('ym.offline.v1')) toast(t('offlineReady'));
+      if (!hadController && !store.get('ym.offline.v1')) {
+        if (welcomeDue) afterWelcome.push(function () { toast(t('offlineReady')); });
+        else toast(t('offlineReady'));
+      }
       store.set('ym.offline.v1', true);
       if (route.name === 'about') {
         var p = document.querySelector('.sw-state');
@@ -1841,9 +2082,26 @@
     document.addEventListener('visibilitychange', function () {
       if (!swReg) return;
       if (document.hidden) {
-        if (swReg.waiting && sw.controller) applyUpdate();
+        // Not at once: a page being closed or reloaded is hidden first, and a switch that starts then leaves the
+        // next page load with a worker that is gone (WebKit then fetches its files from the network, and offline the
+        // book does not open). A page that is only put aside is still hidden a moment later; one being left is not
+        // there any more (pagehide comes in the same task as this event).
+        hiddenAt = Date.now();
+        if (swReg.waiting && sw.controller) {
+          setTimeout(function () {
+            if (document.hidden && !leaving && swReg.waiting) applyUpdate();
+          }, 250);
+        }
       } else {
-        swReg.update().catch(function () { /* offline */ });
+        // iOS may freeze a page as soon as it is put aside, before the switch above: a reader who comes back after
+        // a long while gets the new version then (the reload keeps the screen and the place on it)
+        if (swReg.waiting && sw.controller && hiddenAt && Date.now() - hiddenAt > 30 * 60 * 1000) {
+          applyUpdate();
+          return;
+        }
+        // look for a new version, unless one already waits: in WebKit a check then stalls the registration, and
+        // after the switch the page could not register again nor see any later version
+        if (swState !== 'update' && !swReg.waiting) swReg.update().catch(function () { /* offline */ });
       }
     });
   }
@@ -1981,6 +2239,11 @@
         if (cp >= 0) stepPad(cp, a === 'next' ? 1 : -1);
         break;
       }
+      case 'welcome':
+        if (sheet) sheet.onClose = null; // the choice is made here, not by closing
+        closeSheet(true);
+        finishWelcome(v);
+        break;
       case 'set-script':
         if (prefs.script !== v) {
           prefs.script = v;
@@ -2076,6 +2339,7 @@
     applyLook();
     window.addEventListener('hashchange', onHashChange);
     onHashChange();
+    if (welcomeDue) welcomeSheet();
     if (document.readyState === 'complete') startServiceWorker();
     else window.addEventListener('load', startServiceWorker);
   }

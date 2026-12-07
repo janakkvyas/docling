@@ -4,7 +4,8 @@
 // editorial wording comes from editions.js.
 //
 // Anchors (each becomes a PDF named destination because a link points at it):
-//   part-KEY   the h1 of a part (KEY: about, front0…, contents, g1…, ix1, ix2); page numbers in the contents link here
+//   part-KEY   the h1 of a part (KEY: about, front0…, contents, guide, g1…, ix1, ix2); page numbers in the contents
+//              link here
 //   ps-KEY     the section element of a part (the titles in the contents link here)
 //   pd-IDX     the h2 heading of a pada (IDX = position in BOOK.pads); page numbers in both indexes link here
 //   pa-IDX     the article of a pada (the first lines in the indexes link here)
@@ -13,7 +14,10 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { fontFaces } = require('./editions.js');
+const { fontFaces, GUIDE_WORDING } = require('./editions.js');
+
+// The guide to the English letters (DESIGN.md contract 4), printed in the Roman editions; never typed in here.
+const GUIDE_FILE = path.join(__dirname, '..', '..', 'lib', 'roman-guide.json');
 
 const UNCERTAIN = /⟨\?⟩/g; // transcription markup; build_data.py removes it, but tolerate leftovers
 
@@ -150,7 +154,11 @@ function sortText(s) {
 function initialOf(ed, s) {
   const t = sortText(s);
   if (!t) return '–';
-  if (ed.code === 'en') return /[A-Za-z]/.test(t[0]) ? t[0].toUpperCase() : '–';
+  if (ed.roman) {
+    // the letter with its marks folded (ā → A, ś → S), as the collator sorts it
+    const base = t.normalize('NFD')[0];
+    return /[A-Za-z]/.test(base) ? base.toUpperCase() : '–';
+  }
   return t[0];
 }
 function truncate(s, n) {
@@ -160,10 +168,11 @@ function truncate(s, n) {
 }
 
 // The text a block prints in this edition. An editorial note of this edition (an "n" block that carries "hi"
-// and "en") is printed as written in the Hindi and Hinglish editions; every other text is a script conversion.
+// and "en") is printed as written in the Hindi and the two Roman editions (ed.own); every other text is a script
+// conversion.
 function blockText(ed, b) {
-  if (b && b.k === 'n' && (ed.code === 'hi' || ed.code === 'en') && typeof b[ed.code] === 'string' && squash(clean(b[ed.code]))) {
-    return squash(clean(b[ed.code]));
+  if (b && b.k === 'n' && ed.own && typeof b[ed.own] === 'string' && squash(clean(b[ed.own]))) {
+    return squash(clean(b[ed.own]));
   }
   return squash(ed.convert(clean(b ? b.t : '')));
 }
@@ -171,7 +180,7 @@ function blockText(ed, b) {
 // The edition line of the printed book in this edition's language: meta.edition_hi / meta.edition_en when the
 // data has them, otherwise the script conversion of the Gujarati line.
 function editionLine(ed, meta) {
-  const own = ed.code === 'hi' ? meta.edition_hi : ed.code === 'en' ? meta.edition_en : null;
+  const own = ed.own ? meta['edition_' + ed.own] : null;
   if (typeof own === 'string' && squash(clean(own))) return squash(clean(own));
   return squash(ed.convert(clean(meta.edition || '')));
 }
@@ -181,7 +190,7 @@ function editionNotes(ed, meta) {
   const notes = Array.isArray(meta.editionNotes) ? meta.editionNotes : [];
   return notes.map((n) => {
     if (!n || typeof n !== 'object') return '';
-    const own = typeof n[ed.code] === 'string' ? squash(clean(n[ed.code])) : '';
+    const own = ed.own && typeof n[ed.own] === 'string' ? squash(clean(n[ed.own])) : '';
     return own || squash(ed.convert(clean(n.gu || '')));
   }).filter(Boolean);
 }
@@ -297,10 +306,16 @@ function render(book, ed, opts) {
     out.push(`<div class="toc-row ${cls}"><a class="toc-t" href="#ps-${key}">${labelHTML}</a><span class="toc-lead"></span>` +
       `<a class="toc-pg" href="#part-${key}">${pageOf('part-' + key)}</a></div>`);
   };
+  const guide = ed.guideLead ? JSON.parse(fs.readFileSync(GUIDE_FILE, 'utf8')) : null;
+  const guideTitle = guide ? guide.title.en : '';
   for (const p of parts) {
     if (p.key === 'contents') continue;
     tocRow(p.key, esc(p.title), 'toc-front');
     tocRows.push({ key: p.key, title: p.title });
+  }
+  if (guide) {
+    tocRow('guide', esc(guideTitle), 'toc-front');
+    tocRows.push({ key: 'guide', title: guideTitle });
   }
   const groupTitle = (g) => {
     const t = g.title.split(/\s+·\s+/).map(conv).filter(Boolean);
@@ -322,6 +337,12 @@ function render(book, ed, opts) {
   tocRows.push({ key: 'ix2', title: S.ragas });
   out.push('</div></section>');
 
+  // ---- the guide to the English letters (Roman editions): after the contents, before the first section
+  if (guide) {
+    parts.push({ key: 'guide', title: guideTitle });
+    out.push(guideHTML(ed, guide, addLine));
+  }
+
   // ---- the padas, under their section headings
   const padInfo = [];
   for (const g of model.groups) {
@@ -332,13 +353,14 @@ function render(book, ed, opts) {
       ? meta.invocation.map((t) => conv(t)).filter(Boolean) : [];
     // lead: what the first page of the part prints before its title (the test looks for lead + title)
     parts.push({ key, title: titleParts.join(' '), group: g.n, lead: invocation.join(' ') });
-    titleParts.forEach((t, i) => addLine(`section ${g.section}: title ${i + 1}`, t));
     out.push(`<section class="group" id="ps-${key}" style="page: ${key}">`);
     out.push('<header class="sec-head">');
     if (invocation.length) {
       out.push('<div class="invocation">' + invocation.map((t) => `<div class="inv">${esc(t)}</div>`).join('') + '</div>');
       invocation.forEach((t, i) => addLine(`invocation: line ${i + 1}`, t));
     }
+    // in the order printed: the invocation above the section title
+    titleParts.forEach((t, i) => addLine(`section ${g.section}: title ${i + 1}`, t));
     out.push(ornament(46));
     out.push(`<h1 id="part-${key}">` + titleParts.map((t, i) => (i < titleParts.length - 1
       ? `<span class="pre">${esc(t)}</span> ` : `<span class="main">${esc(t)}</span>`)).join('') + '</h1>');
@@ -467,6 +489,7 @@ function render(book, ed, opts) {
   out.push('</section>');
 
   const runningHeads = { front: ed.displayTitle(bookTitle), ix1: S.firstLines, ix2: S.ragas };
+  if (guide) runningHeads.guide = guideTitle;
   for (const g of model.groups) {
     const t = groupTitle(g);
     runningHeads['g' + g.n] = t[t.length - 1];
@@ -482,6 +505,62 @@ function render(book, ed, opts) {
 function ixRow(idx, first, no, page, extra) {
   return `<div class="ix-row"><a class="ix-fl" href="#pa-${idx}">${esc(first)}${extra || ''}</a>` +
     `<span class="ix-no">${esc(no)}</span><a class="ix-pg" href="#pd-${idx}">${page}</a></div>`;
+}
+
+// The guide (lib/roman-guide.json) as pages of the book. Each row: the leading spelling large (IAST in the English
+// edition, Hinglish in the Hinglish one), the other spelling and the Gujarati letters under it; the sound and the
+// example words beside it. A Gujarati vowel sign is shown on a dotted circle, as letter tables print it.
+function guideHTML(ed, G, addLine) {
+  const lead = ed.guideLead;
+  const other = lead === 'iast' ? 'roman' : 'iast';
+  const W = GUIDE_WORDING;
+  const latin = (k, t) => `<span class="g-${k}">${esc(t)}</span>`;
+  const guLetter = (x) => (/^[\u0A81-\u0A83\u0ABC-\u0ACD\u0AE2\u0AE3]/.test(x) ? '\u25CC' + x : x);
+  const out = [];
+  const title = G.title.en;
+  out.push(`<section class="front guide" id="ps-guide" style="page: guide">`);
+  out.push(`<h1 id="part-guide">${esc(title)}</h1>`);
+  addLine('guide: title', title);
+  G.intro.forEach((p, i) => { out.push(`<p class="g-intro">${esc(p)}</p>`); addLine(`guide: intro ${i + 1}`, p); });
+  // A heading is bound to the note and the first entry under it in one unbreakable element (Chromium does not
+  // chain break-after: avoid across siblings), so it never ends a page alone.
+  const headed = (head, items) => (items.length
+    ? [`<div class="g-first">${head}${items[0]}</div>`, ...items.slice(1)] : [head]);
+  for (const g of G.groups) {
+    addLine('guide: group', g.title);
+    if (g.note) addLine(`guide: ${g.title}: note`, g.note);
+    const rows = g.rows.map((r) => {
+      const where = `guide: row ${r.iast} / ${r.roman}`;
+      const gu = r.gu.map(guLetter).join(' ');
+      const ex = r.examples.map((x) => `${x[lead]} (${x[other]})`);
+      addLine(where + ': letter', r[lead]);
+      addLine(where + ': other spelling', `${W[other]} ${r[other]}`);
+      addLine(where + ': Gujarati', gu);
+      addLine(where + ': sound', r.sound);
+      addLine(where + ': examples', ex.join(' · '));
+      return '<div class="g-row"><div class="g-k">' +
+        `<div class="g-lead">${latin(lead, r[lead])}</div>` +
+        `<div class="g-alt"><span class="g-lbl">${esc(W[other])}</span> ${latin(other, r[other])}</div>` +
+        `<div class="g-gu" lang="gu">${esc(gu)}</div></div>` +
+        `<div class="g-d"><p class="g-sound">${esc(r.sound)}</p>` +
+        `<p class="g-ex">${r.examples.map((x) => latin(lead, x[lead]) + ' <span class="g-par">(' + latin(other, x[other]) + ')</span>').join('<span class="g-sep"> · </span>')}</p>` +
+        '</div></div>';
+    });
+    const head = `<h2 class="g-h">${esc(g.title)}</h2>` + (g.note ? `<p class="g-note">${esc(g.note)}</p>` : '');
+    out.push('<div class="g-grp">', ...headed(head, rows), '</div>');
+  }
+  addLine('guide: cautions', W.cautions);
+  const cautions = G.cautions.map((c, i) => { addLine(`guide: caution ${i + 1}`, c); return `<p class="g-c">${esc(c)}</p>`; });
+  out.push('<div class="g-grp g-cautions">', ...headed(`<h2 class="g-h">${esc(W.cautions)}</h2>`, cautions), '</div>');
+  addLine('guide: words', W.words);
+  const words = G.words.map((w) => {
+    addLine(`guide: word ${w.iast}`, `${w[lead]} (${w[other]}) ${w.gu} – ${w.meaning}`);
+    return `<div class="g-w"><span class="g-wt">${latin(lead, w[lead])}</span> <span class="g-par">(${latin(other, w[other])})</span>` +
+      ` <span class="g-gu" lang="gu">${esc(w.gu)}</span> – <span class="g-m">${esc(w.meaning)}</span></div>`;
+  });
+  out.push('<div class="g-grp">', ...headed(`<h2 class="g-h">${esc(W.words)}</h2>`, words), '</div>');
+  out.push('</section>');
+  return out.join('\n');
 }
 
 function blockHasText(b) {
@@ -550,7 +629,7 @@ section.cover{page:cover;height:176mm;display:flex;flex-direction:column;align-i
 .cover-script{font-size:11pt;color:var(--maroon)}
 section.front{page:front;break-before:page}
 section.front h1,section.index h1{font-size:16pt;color:var(--maroon);text-align:center;margin:1mm 0 5mm;line-height:1.45}
-.about{font-size:${ed.code === 'en' ? '9.5pt' : '10pt'};line-height:1.55}
+.about{font-size:${ed.roman ? '9.5pt' : '10pt'};line-height:1.55}
 .about h1{margin-bottom:3mm}
 .credits-head{text-align:center;font-size:0.9em;color:var(--muted);margin-bottom:1mm}
 table.credits{border-collapse:collapse;margin:0 auto 4.5mm;font-size:1em}
@@ -599,12 +678,36 @@ svg.lotus{display:block;margin:0 auto}
 .bind{break-inside:avoid}
 .ln{padding-left:3.5em;text-indent:-3.5em;text-align:left}
 .ln.i1{padding-left:5.5em;text-indent:-3.5em}
-.ed-en .vn{letter-spacing:-0.14em}
+.ed-en .vn,.ed-ia .vn{letter-spacing:-0.14em}
 .nw{white-space:nowrap}
 .cl{text-align:center;color:var(--soft);margin:0.6mm 0 1.8mm;break-inside:avoid}
 .cl:not(:last-child){break-after:avoid}
 .pr{margin:0 0 2.2mm;text-align:justify;text-indent:1.6em;orphans:2;widows:2}
 .fn{font-size:0.86em;color:var(--soft);border-top:0.5pt solid var(--rule);margin-top:1mm;padding-top:0.8mm}
+.guide{font-size:9.2pt;line-height:1.5}
+.guide h1{margin-bottom:3.5mm}
+.g-intro{margin:0 0 1.8mm;text-align:justify}
+.g-grp{margin-top:4mm}
+h2.g-h{font-size:1.15em;color:var(--maroon);border-bottom:0.6pt solid var(--rule);padding-bottom:0.3mm;margin:0 0 1.2mm;
+  break-after:avoid;line-height:1.5}
+.g-note{color:var(--soft);font-style:italic;margin:0 0 1.5mm;break-after:avoid}
+.g-row{display:flex;gap:3mm;padding:1.1mm 0 1.2mm;border-bottom:0.4pt solid #eadfc6;break-inside:avoid}
+.g-k{flex:0 0 17mm;text-align:center;line-height:1.35}
+.g-lead{font-size:1.75em;font-weight:700;color:var(--maroon);line-height:1.45}
+.g-alt{font-size:0.95em}
+.g-lbl{font-size:0.78em;color:var(--muted)}
+.g-k .g-gu{font-size:0.95em;color:var(--soft)}
+.g-d{flex:1 1 auto}
+.g-sound{margin:0 0 0.6mm}
+.g-ex{margin:0;color:var(--ink)}
+.g-ex .g-${ed.guideLead || 'iast'},.g-wt{font-weight:700}
+.g-par{color:var(--soft)}
+.g-sep{color:var(--muted)}
+.g-first{break-inside:avoid}
+.g-c{margin:0 0 1.2mm;padding-left:2.5mm;border-left:1.2pt solid var(--rule);break-inside:avoid}
+.g-w{margin:0 0 1mm;padding-left:4mm;text-indent:-4mm;break-inside:avoid}
+.g-w .g-gu{color:var(--soft)}
+.g-m{color:var(--ink)}
 section.index{break-before:page;font-size:${z.index};line-height:1.45}
 .ix-note{text-align:center;color:var(--soft);font-size:0.88em;margin:-2mm 3mm 3mm;line-height:1.45}
 .ix-strip{text-align:center;color:var(--maroon);font-weight:700;margin:0 2mm 4mm;line-height:1.9;word-spacing:0.15em}

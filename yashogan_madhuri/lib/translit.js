@@ -1160,7 +1160,10 @@
     looseRa: true,      // loose: Roman r + a after a consonant may be ṛ (krapa = કૃપા)
     looseZ: true,       // loose: z (keyed J, ઝ) also finds j (જ: zai = જય)
     looseFinalN: true,  // loose: Roman -in / -un / -en / -on ending a longer word may lack the ં (nahin = નહી)
-    looseD: false       // loose: Roman d may be ળ (gokud = ગોકુળ): off, pad = પલ, sada = સાલ
+    looseD: false,      // loose: Roman d may be ળ (gokud = ગોકુળ): off, pad = પલ, sada = સાલ
+    // IAST typed without its marks: ṃ becomes m, ḥ becomes h
+    looseFinalM: true   // loose: IAST typed without its marks, a Roman m ending a word may be a final ં or ઁ
+                        // (paum = pāuṃ = પાઉં, nahim = nahīṃ = નહીં, jaham = jahāṃ = જહાં)
   };
 
   // The letters a query letter may match in a line key: the letter itself or a character class.
@@ -1177,6 +1180,7 @@
     }
     if (loose && RULES.looseRa && c === 'r' && i > 0 && isKeyCons(t[i - 1].c)) { set += 'R'; }
     if (loose && RULES.looseD && c === 'd' && i > 0) { set += 'l'; }
+    if (loose && RULES.looseFinalM && c === 'm' && i === n - 1 && i > 0 && !(t[i].f & F_NAS)) { set += 'n'; }
     return set.length > 1 ? '[' + set + ']' : set;
   }
 

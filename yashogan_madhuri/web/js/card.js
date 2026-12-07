@@ -2,10 +2,10 @@
  * card.js: the share-image card (research/APP_RESEARCH.md §4). Global YMCard. ES2017.
  *
  *   YMCard.make(spec) → Promise<{cards: [{canvas, width, height, size, rows}], size, split}>
- *     rows: every text drawn, {text, x, w, y (baseline), size}, body rows also k (their block kind)
+ *     rows: every text drawn, {text, x, w, y (baseline), size, weight, font}, body rows also k (their block kind)
  *
  *   spec = {
- *     script: 'gu' | 'hi' | 'en',      the script of the text (chooses the bundled font)
+ *     script: 'gu' | 'hi' | 'en' | 'ia',   the script of the text (chooses the bundled font; en Hinglish, ia IAST)
  *     style: 'pothi' | 'maroon' | 'plain',
  *     label, heading, title: strings (already in the script; '' for none)
  *     blocks: [{k: 'v'|'c'|'p'|'n', lines: [{t, ind}]}]   the pada's text in the script
@@ -14,7 +14,7 @@
  *
  * The card is 1080 px wide and 1350–1920 px tall. Text is wrapped by measurement with the reader's hanging
  * indent (a continuation row hangs deeper than an indented line starts); the daṇḍa and verse number stay with the
- * word before them. Long padas: the body size steps down from 50 px (Gujarati, Devanagari; 44 px Hinglish) to
+ * word before them. Long padas: the body size steps down from 50 px (Gujarati, Devanagari; 44 px Hinglish and IAST) to
  * 46 px (40 px) to fit one card; a pada that still does not fit is split, at stanza boundaries where possible,
  * into numbered cards of at most 1920 px drawn at 48 px (42 px), top-aligned, a centred line kept with the block
  * after it. Ornaments are paths; nothing is drawn from an
@@ -30,12 +30,16 @@
   var FAMILY = {
     gu: '"YM Gujarati", "YM Latin"',
     hi: '"YM Devanagari", "YM Latin"',
-    en: '"YM Latin", "YM Gujarati", "YM Devanagari"'
+    en: '"YM Latin", "YM Gujarati", "YM Devanagari"',
+    ia: '"YM Latin", "YM Gujarati", "YM Devanagari"'
   };
   var SIZES = {
     gu: { base: 50, min: 46, split: 48, head: 40, label: 30, foot: 28 },
     hi: { base: 50, min: 46, split: 48, head: 40, label: 30, foot: 28 },
-    en: { base: 44, min: 40, split: 42, head: 38, label: 28, foot: 27 }
+    en: { base: 44, min: 40, split: 42, head: 38, label: 28, foot: 27 },
+    // IAST: the same Latin font and, on average, the same number of letters per line as Hinglish (53 for both); its
+    // marks lie inside the font's ascender and descender, so the 1.55 em step leaves them clear of the next row
+    ia: { base: 44, min: 40, split: 42, head: 38, label: 28, foot: 27 }
   };
   var STEP = 1.55;          // baseline step in em (research §4.2)
   var STANZA_GAP = 0.6;     // extra space between stanzas, em
@@ -72,11 +76,13 @@
   // Wait for every face the card uses; canvas never redraws when a font arrives later (research §4.3).
   function loadFonts(script, sample) {
     if (!document.fonts || !document.fonts.load) return Promise.resolve();
-    var fams = { gu: ['YM Gujarati', 'YM Latin'], hi: ['YM Devanagari', 'YM Latin'], en: ['YM Latin'] }[script];
+    var fams = { gu: ['YM Gujarati', 'YM Latin'], hi: ['YM Devanagari', 'YM Latin'], en: ['YM Latin'], ia: ['YM Latin'] }[script];
+    var latin = script === 'en' || script === 'ia';
     var jobs = [];
     fams.forEach(function (f) {
       [400, 700].forEach(function (w) {
-        var s = f === 'YM Latin' ? 'Aa 1' : sample;
+        // the Latin face is asked for with the card's own letters when the card is in Roman (IAST marks among them)
+        var s = f === 'YM Latin' ? (latin && sample ? sample : 'Aa 1') : sample;
         jobs.push(document.fonts.load(w + ' 48px "' + f + '"', s).catch(function () { return null; }));
       });
     });
@@ -425,7 +431,7 @@
       ctx.fillStyle = r.role === 'head' ? st.head : (r.role === 'label' ? st.label : st.muted);
       var w = ctx.measureText(r.text).width;
       ctx.fillText(r.text, W / 2 - w / 2, hy + r.y);
-      placed.push({ text: r.text, x: W / 2 - w / 2, w: w, y: hy + r.y, size: r.size });
+      placed.push({ text: r.text, x: W / 2 - w / 2, w: w, y: hy + r.y, size: r.size, weight: r.weight, font: ctx.font });
     });
     var divY = hy + pl.head.height + AFTER_HEAD;
     drawDivider(ctx, divY, st.gold, 170);
@@ -454,11 +460,11 @@
         if (r.center) {
           x = W / 2 - ctx.measureText(r.text).width / 2;
           ctx.fillText(r.text, x, baseline);
-          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, k: u.k });
+          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, weight: 400, font: ctx.font, k: u.k });
         } else {
           x = left + r.x;
           ctx.fillText(r.text, x, baseline);
-          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, k: u.k });
+          placed.push({ text: r.text, x: x, w: r.w, y: baseline, size: r.size, weight: 400, font: ctx.font, k: u.k });
         }
       });
     });
@@ -477,7 +483,7 @@
       fw = ctx.measureText(foot).width;
     }
     ctx.fillText(foot, W / 2 - fw / 2, fy + 62);
-    placed.push({ text: foot, x: W / 2 - fw / 2, w: fw, y: fy + 62, size: s.foot });
+    placed.push({ text: foot, x: W / 2 - fw / 2, w: fw, y: fy + 62, size: s.foot, weight: 700, font: ctx.font });
     return { canvas: canvas, width: W, height: H, size: size, rows: placed };
   }
 

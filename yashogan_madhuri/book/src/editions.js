@@ -1,5 +1,5 @@
 'use strict';
-// The three editions: script conversion, digits, sorting, fonts, and the editorial wording written for each
+// The four editions: script conversion, digits, sorting, fonts, and the editorial wording written for each
 // edition in its own language. Kirtan text never appears here: it comes only from data/book.json through
 // lib/translit.js.
 
@@ -33,6 +33,9 @@ const EDITIONS = {
   gu: {
     code: 'gu',
     lang: 'gu',
+    own: null, // the language of the data's own notes and edition line printed as written (meta.edition_hi …)
+    roman: false,
+    guideLead: null, // the editions that carry the guide to the English letters, and the spelling that leads in it
     fileName: 'Vallabh-Yashogan-Madhuri-Gujarati',
     convert: (gu) => gu,
     num: digitsIn(0x0ae6),
@@ -72,9 +75,9 @@ const EDITIONS = {
           'વાચકોએ પાનાંની છબીઓ સાથે મેળવીને તપાસ્યું છે, અને છાપેલા પુસ્તકની પ્રથમ પંક્તિની અનુક્રમણિકાનો ' +
           'ઉપયોગ વધારાની ચકાસણી માટે કર્યો છે.' + (v ? ' ' + v : '')],
         ['જોડણી', 'જોડણી છાપેલા પુસ્તક પ્રમાણે છે, તેની અસંગતિઓ સહિત; કશું સુધાર્યું કે એકસરખું કર્યું નથી.'],
-        ['ત્રણ આવૃત્તિઓ', 'આ પુસ્તક ત્રણ લિપિમાં તૈયાર થયું છે: ગુજરાતી (છાપેલો પાઠ), હિન્દી (દેવનાગરી) અને ' +
-          'હિંગ્લિશ (રોમન). હિન્દી અને હિંગ્લિશ આવૃત્તિઓ છાપેલા ગુજરાતી પાઠનું નિયમ આધારિત લિપ્યંતર છે, ' +
-          'અનુવાદ નથી. હિંગ્લિશ જોડણી ફક્ત વાંચવામાં સહાય માટે છે.'],
+        ['ચાર આવૃત્તિઓ', 'આ પુસ્તક ચાર રૂપમાં તૈયાર થયું છે: ગુજરાતી (છાપેલો પાઠ), હિન્દી (દેવનાગરી), ' +
+          'હિંગ્લિશ (સાદી રોમન જોડણી) અને English (IAST, ચિહ્નો સાથેની વિદ્વાનોની રોમન જોડણી). બાકીની ત્રણ ' +
+          'આવૃત્તિઓ છાપેલા ગુજરાતી પાઠનું નિયમ આધારિત લિપ્યંતર છે, અનુવાદ નથી.'],
         ['મૂળ પાનું', 'દરેક પદના શીર્ષકની જમણી બાજુએ ઝીણા અક્ષરે આપેલો આંક (મૂળ પૃ.) છાપેલા પુસ્તકનું એ પાનું છે ' +
           'જ્યાંથી પદ શરૂ થાય છે.'],
         ['અક્ષર', 'Noto Serif Gujarati અને Noto Serif (SIL Open Font License).'],
@@ -92,6 +95,9 @@ const EDITIONS = {
   hi: {
     code: 'hi',
     lang: 'hi',
+    own: 'hi',
+    roman: false,
+    guideLead: null,
     fileName: 'Vallabh-Yashogan-Madhuri-Hindi',
     convert: (gu) => T.toDevanagari(gu),
     num: digitsIn(0x0966),
@@ -130,10 +136,10 @@ const EDITIONS = {
           'का उपयोग अतिरिक्त जाँच के लिए किया गया है।' + (v ? ' ' + v : '')],
         ['वर्तनी', 'वर्तनी मुद्रित पुस्तक के अनुसार है, उसकी असंगतियों सहित; कुछ भी सुधारा या एकरूप नहीं किया ' +
           'गया है।'],
-        ['तीन संस्करण', 'यह पुस्तक तीन लिपियों में तैयार की गई है: गुजराती (मुद्रित पाठ), हिन्दी (देवनागरी) और ' +
-          'हिंग्लिश (रोमन)। हिन्दी और हिंग्लिश संस्करण मुद्रित गुजराती पाठ का नियम-आधारित लिप्यंतरण हैं, ' +
-          'अनुवाद नहीं। हिंग्लिश वर्तनी केवल पढ़ने में सहायता के लिए है। प्राक्कथन और गद्य गुजराती भाषा में ' +
-          'हैं; उनकी भी केवल लिपि बदली गई है।'],
+        ['चार संस्करण', 'यह पुस्तक चार रूपों में तैयार की गई है: गुजराती (मुद्रित पाठ), हिन्दी (देवनागरी), ' +
+          'हिंग्लिश (सादी रोमन वर्तनी) और English (IAST, चिह्नों सहित विद्वानों की रोमन वर्तनी)। बाकी तीनों ' +
+          'संस्करण मुद्रित गुजराती पाठ का नियम-आधारित लिप्यंतरण हैं, अनुवाद नहीं। प्राक्कथन और गद्य गुजराती ' +
+          'भाषा में हैं; उनकी भी केवल लिपि बदली गई है।'],
         ['मूल पृष्ठ', 'हर पद के शीर्षक की दाईं ओर छोटे अक्षरों में दी गई संख्या (मूल पृ.) मुद्रित पुस्तक का वह ' +
           'पृष्ठ है जहाँ से पद आरंभ होता है।'],
         ['टाइप', 'Noto Serif Devanagari और Noto Serif (SIL Open Font License)।'],
@@ -150,6 +156,9 @@ const EDITIONS = {
   en: {
     code: 'en',
     lang: 'en',
+    own: 'en',
+    roman: true,
+    guideLead: 'roman',
     fileName: 'Vallabh-Yashogan-Madhuri-Hinglish',
     convert: (gu) => T.toRoman(gu),
     num: (v) => String(v),
@@ -188,14 +197,14 @@ const EDITIONS = {
           'used as a cross-check.' + (v ? ' ' + v : '')],
         ['Spelling', 'The spelling follows the printed book, including its inconsistencies; nothing has been ' +
           'corrected or made uniform.'],
-        ['Three editions', 'This book is made in three scripts: Gujarati (the text as printed), Hindi (Devanagari) ' +
-          'and Hinglish (Roman). The Hindi and Hinglish editions are rule-based script conversions of the printed ' +
-          'Gujarati text, not translations. The Hinglish spelling is a reading aid, not a scholarly ' +
-          'transliteration. The preface and the prose pieces are in the Gujarati language; they too are only ' +
-          'converted to Roman script.'],
+        ['Four editions', 'This book is made in four forms: Gujarati (the text as printed), Hindi (Devanagari), ' +
+          'Hinglish (plain Roman) and English (IAST, the exact scholarly spelling). The other three are rule-based ' +
+          'script conversions of the printed Gujarati text, not translations. The preface and the prose pieces ' +
+          'are in the Gujarati language, only converted to Roman script. The pages after the contents explain how ' +
+          'to say the letters.'],
         ['Original page', 'The small number at the right of each pada heading (orig. p.) is the page of the ' +
           'printed book on which the pada begins.'],
-        ['Type', 'Noto Serif (SIL Open Font License).'],
+        ['Type', 'Noto Serif and Noto Serif Gujarati (SIL Open Font License).'],
       ],
       verification: ({ all, pages, ofPages, words, uncertain, uncertainN }) =>
         (all
@@ -207,6 +216,75 @@ const EDITIONS = {
           : `${uncertain} ${uncertainN === 1 ? 'reading is' : 'readings are'} still marked uncertain in that report.`),
     },
   },
+  ia: {
+    code: 'ia',
+    lang: 'en',
+    own: 'en',
+    roman: true,
+    guideLead: 'iast',
+    fileName: 'Vallabh-Yashogan-Madhuri-English-IAST',
+    convert: (gu) => T.toIAST(gu),
+    num: (v) => String(v),
+    group: GROUPED('en-IN'),
+    counterStyle: 'decimal',
+    // English alphabetical order with the marks folded: ā sorts with a, ś and ṣ with s, ṭ with t, ṃ and m̐ with m;
+    // lines that differ only by a mark keep the plain letter first (ICU secondary strength); ch is c + h.
+    collator: new Intl.Collator('en', { sensitivity: 'accent', numeric: true }),
+    fonts: [FONTS.la, FONTS.gu],
+    latinSizeAdjust: null,
+    fontStack: '"YM Latin", "YM Gujarati", serif',
+    sizes: { body: '11pt', small: '8pt', index: '9.6pt', lineHeight: 1.6 },
+    charsPerLine: 57, // as en: the same font and size
+    charsPerEm: 1.9,
+    displayTitle: (t) => t, // IAST is never capitalised
+    displayName: (t) => t,
+    s: {
+      editionName: 'English',
+      scriptLine: 'English letters (IAST)',
+      editedBy: 'Edited by',
+      about: 'About this edition',
+      contents: 'Contents',
+      firstLines: 'Index of first lines',
+      ragas: 'Index of rāgas',
+      prefaceFallback: 'Preface',
+      orig: (n) => `orig. p. ${n}`,
+      padaRange: (a, b) => (a === b ? `pada ${a}` : `padas ${a}–${b}`),
+      firstLinesNote: 'In English alphabetical order, with a letter that has a mark sorted as the plain letter ' +
+        '(ā with a, ś and ṣ with s, ṭ with t). Each first line is followed by the number of the pada and the page ' +
+        'of this book.',
+      ragasNote: 'Padas by rāga, in the order of the book. Padas whose heading names no rāga are not listed. ' +
+        'A name in brackets is the rāga as printed in the heading.',
+      creditsHead: 'The printed book',
+      notesHead: 'Notes',
+      creditLabels: { title: 'Title', editor: 'Editor', publisher: 'Publisher', edition: 'Edition' },
+      month: 'December 2026',
+      aboutParas: (v) => [
+        ['The text', 'The text of this book was transcribed from a scan of the edition named above. Every page ' +
+          'was checked against the page images by independent readers, and the printed index of first lines was ' +
+          'used as a cross-check.' + (v ? ' ' + v : '')],
+        ['Spelling', 'The spelling follows the printed book, including its inconsistencies; nothing has been ' +
+          'corrected or made uniform.'],
+        ['English letters', 'This edition is in IAST, the international scholarly spelling of Indian languages, ' +
+          'with its marks (ā, ṭ, ś, ṃ …): a script conversion of the printed Gujarati made by rule, not a ' +
+          'translation. Every letter of the print is written, also the final a that speech drops; nothing is ' +
+          'capitalised. The preface and the prose are in Gujarati, only converted. The pages after the contents ' +
+          'explain how to say the letters.'],
+        ['Original page', 'The small number at the right of each pada heading (orig. p.) is the page of the ' +
+          'printed book on which the pada begins.'],
+        ['Type', 'Noto Serif and Noto Serif Gujarati (SIL Open Font License).'],
+      ],
+      verification: (x) => EDITIONS.en.s.verification(x),
+    },
+  },
+};
+
+// Wording of the guide pages (the guide itself is lib/roman-guide.json): as the app's (web/js/i18n.js).
+const GUIDE_WORDING = {
+  cautions: 'Easy to get wrong',
+  words: 'Words you will meet',
+  iast: 'English',
+  roman: 'Hinglish',
+  examples: 'Words from the book',
 };
 
 function fontFaces(edition) {
@@ -222,4 +300,4 @@ function fontFaces(edition) {
   return faces;
 }
 
-module.exports = { EDITIONS, FONTS, FONT_DIR, fontFaces, titleCase };
+module.exports = { EDITIONS, FONTS, FONT_DIR, GUIDE_WORDING, fontFaces, titleCase };
