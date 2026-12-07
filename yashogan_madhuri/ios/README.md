@@ -10,7 +10,7 @@ and a status bar that suits the page. The app uses no network at all.
 | Name under the icon | **Yashogan** (યશોગાન on a phone set to Gujarati, यशोगान on one set to Hindi) |
 | Bundle id | `in.pushti.yashoganmadhuri` |
 | Version | 1.0.0 (build 1) |
-| Runs on | iPhone and iPad, iOS 15.0 or newer. iPhones turn sideways but not upside down; iPads turn every way |
+| Runs on | iPhone and iPad, iOS 15.0 or newer. iPhones do not turn upside down; iPads turn every way |
 | Made with | Swift and UIKit, one `WKWebView`; no third-party code |
 | Permissions | only "add to Photos", asked the first time a picture is saved |
 
@@ -62,8 +62,10 @@ Xcode writes your team into the project file. Do not commit that change.
   Apple Developer app. As an individual, your legal name is shown as the seller.
 - **A Mac with Xcode 26 or later.** Since 28 April 2026 Apple accepts only apps built with Xcode 26 and the iOS 26
   SDK.
-- **A privacy policy page** on the web (one page that says the app collects nothing), and a link to it inside the
-  app (rule 5.1.1). The reader does not have that link yet: it must be added to the About page in `web/` first.
+- **A privacy policy page** on the web, and the same statement inside the app (rule 5.1.1). The site builds one,
+  `privacy.html` (English, Gujarati and Hindi), served at https://yashogan-madhuri.pages.dev/privacy once the site
+  has been published with it; give that address in App Store Connect. Inside the app the About page has its own
+  *Privacy* section (the app collects nothing); it does not link to the web page.
 - **Screenshots**: iPhone 6.9″ (1320 × 2868 pixels) and, because the app runs on iPad, iPad 13″ (2064 × 2752).
   1 to 10 of each, PNG or JPEG.
 - A short description, a support web page or e-mail, an age rating, and the countries. Selling in the EU needs a
@@ -116,7 +118,9 @@ type is added to `SiteFiles.mimeTypes`. **Rebuild the app after every change to 
 
 There is no Mac here: the app is built and tested on GitHub's Macs by `.github/workflows/yashogan-ios.yml` (at the
 top of the repository). It runs when `ios/`, `web/` (the app bundles it) or the workflow changes, or by hand from
-*Actions* › *yashogan-ios* › *Run workflow*. One run takes 10 to 20 minutes, plus any wait for a free Mac:
+*Actions* › *yashogan-ios* › *Run workflow*. One run takes 10 to 20 minutes, plus any wait for a free Mac. When
+GitHub has no Mac free for 15 minutes it cancels the run ("The job was not acquired by Runner of type hosted"); start
+it again by hand, where another runner label (such as `macos-15-intel`, not tried yet) and simulator runtime can also be chosen. A run:
 
 1. builds the app and the tests for the simulator, without signing, and lists what went into the app;
 2. runs the unit tests and the UI tests on an iPhone 17 simulator with iOS 26.5;
@@ -174,12 +178,31 @@ and notes), **safari-test-results**.
 
 ## What was verified, and what was not
 
-CI run 47769817281 (2026-12-07, Xcode 26.6, iOS 26.5 simulators, with the web app as it is now, welcome sheet
-included) passed: on the iPhone 17, 30 unit tests and 10 UI tests, then the Photos-refused test on its own; on
-the iPad (A16) the iPad test; the unsigned device archive (arm64, iOS 15.0 and later) built. Its screenshots show
-the welcome sheet, Gujarati text in the bundled font, the top bar under the Dynamic Island with a readable clock,
-no white strips in dark or light, the share sheet with the card and `yashogan-pada-1.png`, the Photos alert, the
-"saved" and "no permission" messages, and on the iPad the popover by the Share button, before and after turning.
+**The app** (yashogan-ios): run 47790977529 (2026-12-07, commit 1b7e4df, Xcode 26.6, iOS 26.5 simulators) passed:
+35 unit tests; on the iPhone 17, 13 UI tests (the iPad test skips itself there), then the Photos-refused test on its
+own; on the iPad (A16), the popover test and the walk-through in landscape; the unsigned device archive built. Its
+screenshots show the welcome sheet and its one tap; English (IAST) chosen in it, pada 1 and the guide in IAST, and
+Hinglish giving *Shri Vallabh Yashogaan Maadhuri*; the walk-through's screens, sepia and night; the page's
+Gujarati sentence for refused Photos access above the card's buttons; on the iPad the text popover hanging from
+the top bar's Share button with the reader's icon in its header, and the picture popover still by the card's Share
+button after the iPad turned.
+
+**The web site in Safari** (yashogan-safari): run 47804325553 (commit ef3716d, iPhone 17, iOS 26.5, the site as
+published at 10:55 UTC) passed all nine steps. What Safari 26 really shows, from its screenshots and element trees:
+the toolbar at the bottom has Back, the page menu, the address, Reload and **More** (•••); there is no Share
+button in the bar. More opens a menu with **Share**, Add to Bookmarks, Add Bookmark to…, New Tab and New Private
+Tab. The share sheet shows apps, then Copy, Add to Bookmarks, Add to Reading List and *View More*; swiping up
+lists Add Bookmark to…, Add to Favorites, Find on Page, **Add to Home Screen**, Markup and Print. The dialog has
+Cancel (×), *Add*, the name Safari offers, **યશોગાન માધુરી** (the site's own short name), the address, and *Open as
+Web App*, switched on. The page's own three install steps say exactly this. The icon appears on the first Home
+Screen page; opened, it runs as a web app (host `com.apple.webapp`) with no address bar, shows the welcome sheet
+again (its own storage), and About says "The book is saved on this device and works without the internet." In
+Safari itself About says the same; *As text* opens the iOS share sheet; the picture card offers *Save Image* and
+the file "yashogan-pada-1, PNG Image · 1.8 MB"; dark appearance gives the night colours.
+
+Two things Safari's element tree does not show, so the tests rely on screenshots there: the page's tables (the
+guide) and the texts of the page's install sheet. The first tap after Safari is brought forward is often lost
+(on its first launch it closes Safari's tip about bookmarks and tabs), so each step first taps a title.
 
 Everything was checked only in simulators on GitHub's Macs. **Nothing has run on a real iPhone or iPad.** Not
 seen on a device: the real Photos flow, sharing into WhatsApp (not in the simulator) and whether WhatsApp keeps the
