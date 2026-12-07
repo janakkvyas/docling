@@ -153,6 +153,37 @@ class PageTestCase: XCTestCase {
             .filter { $0.exists }.max { $0.frame.midY < $1.frame.midY }
     }
 
+    /// The bottom bar itself (the nav element named after its four tabs). Its tabs fill it, icon and word, but the
+    /// accessibility tree gives each tab only the frame of its word (23 points high on an iPhone), so the bar is
+    /// what tells where a tap lands on a tab.
+    var bottomBar: XCUIElement? {
+        let names = zip(L.tabHome, L.tabSearch).map { NSPredicate(format: "label BEGINSWITH %@", "\($0), \($1)") }
+        return app.webViews.firstMatch.otherElements.matching(NSCompoundPredicate(orPredicateWithSubpredicates: names))
+            .allElementsBoundByIndex.filter { $0.exists }.max { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// Scrolls the page until `element` lies above the bottom bar, so that a tap on it reaches it and not a tab
+    /// (run 47902836841: "Poets" low on the English Home screen took the iPhone's tap to the Search tab, "First
+    /// lines" the iPad's to Favourites). A slow drag, which does not fling the page past the element.
+    func bringAboveBottomBar(_ element: XCUIElement) {
+        let window = app.windows.firstMatch
+        for _ in 0..<4 {
+            guard let bar = bottomBar, element.frame.maxY > bar.frame.minY - 8 else { return }
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)),
+                       withVelocity: .slow, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+        if let bar = bottomBar {
+            XCTAssertLessThanOrEqual(element.frame.maxY, bar.frame.minY - 8, "\(element.label) above the bottom bar")
+        }
+    }
+
+    /// A tap at a point of the screen, in points from the window's top left corner.
+    func tapScreen(x: CGFloat, y: CGFloat) {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)).tap()
+    }
+
     /// Taps a tab of the bottom bar.
     func openTab(_ labels: [String]) {
         var found: XCUIElement?
@@ -276,10 +307,8 @@ class PageTestCase: XCTestCase {
                 .allElementsBoundByIndex.filter { $0.exists }.min { $0.frame.minY < $1.frame.minY }
             return choice != nil
         }
-        // a button behind the bottom bar would take the tap: bring it above the bar first
-        if let button = choice, let bar = tab(L.tabSettings) {
-            for _ in 0..<3 where button.frame.maxY > bar.frame.minY - 8 { app.webViews.firstMatch.swipeUp(); sleep(1) }
-        }
+        // a button behind the bottom bar would give the tap to a tab: bring it above the bar first
+        if let button = choice { bringAboveBottomBar(button) }
         choice?.tap()
         sleep(1)
         screenshot("settings, \(name) chosen")

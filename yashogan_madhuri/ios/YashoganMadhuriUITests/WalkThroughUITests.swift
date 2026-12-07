@@ -144,6 +144,7 @@ final class WalkThroughUITests: PageTestCase {
     private func openFromHome(link: String, exactly: Bool = false) {
         let target = app.webViews.firstMatch.links.matching(predicate([link], exactly: exactly)).firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 10), "the link '\(link)' on the home screen")
+        bringAboveBottomBar(target)
         target.tap()
     }
 

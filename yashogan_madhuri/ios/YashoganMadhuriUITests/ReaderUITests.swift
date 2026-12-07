@@ -277,24 +277,39 @@ final class ReaderUITests: PageTestCase {
 
     /// The bottom bar: its four tabs, each with its word, at the foot of the screen; each opens its screen, and the
     /// Search tab brings up the keyboard with the first tap.
-    func test12BottomBar() {
+    ///
+    /// Each tab is a large target: the accessibility tree gives a tab only the frame of its word (23 points high),
+    /// so the size is shown by taps away from the word: Favourites opened by a tap on its icon, above the word, and
+    /// Settings by a tap just under the bar's top edge. Together they show a tab answering over at least 48 points
+    /// from the bar's top to the foot of its word.
+    func test12BottomBar() throws {
         launch()
         let window = app.windows.firstMatch.frame
+        let bar = bottomBar
+        XCTAssertNotNil(bar, "the bottom bar")
+        guard let barFrame = bar?.frame else { return }
+        XCTAssertGreaterThan(barFrame.minY, window.height * 0.8, "the bottom bar lies at the foot of the screen")
+        XCTAssertGreaterThanOrEqual(window.maxY - barFrame.minY, 48, "the bottom bar is at least 48 points tall")
         for labels in [L.tabHome, L.tabSearch, L.tabFavs, L.tabSettings] {
             let found = tab(labels)
             XCTAssertNotNil(found, "the tab \(labels[0]) in the bottom bar")
             XCTAssertTrue(found?.isHittable == true, "the tab \(labels[0]) can be tapped")
             if let frame = found?.frame {
-                XCTAssertGreaterThan(frame.minY, window.height * 0.8, "the tab \(labels[0]) lies at the foot of the screen")
-                XCTAssertGreaterThanOrEqual(frame.height, 48, "the tab \(labels[0]) is a large target")
+                XCTAssertTrue(barFrame.contains(frame), "the tab \(labels[0]) lies in the bottom bar")
+                XCTAssertGreaterThanOrEqual(frame.maxY - barFrame.minY, 48,
+                                            "the tab \(labels[0]) reaches 48 points from the bar's top to the foot of its word")
             }
         }
         screenshot("home with the bottom bar")
-        openTab(L.tabFavs)
-        XCTAssertTrue(text(L.favEmpty).waitForExistence(timeout: 10), "the Favourites screen, empty")
+        // Favourites: a tap on its icon, 14 points above the word (outside the word's frame)
+        let favs = try XCTUnwrap(tab(L.tabFavs), "the Favourites tab")
+        tapScreen(x: favs.frame.midX, y: favs.frame.minY - 14)
+        XCTAssertTrue(text(L.favEmpty).waitForExistence(timeout: 10), "the Favourites screen, empty, from a tap on the tab's icon")
         screenshot("favourites tab")
-        openTab(L.tabSettings)
-        XCTAssertTrue(settingsPage.waitForExistence(timeout: 10), "the Settings page")
+        // Settings: a tap 6 points under the bar's top edge
+        let settings = try XCTUnwrap(tab(L.tabSettings), "the Settings tab")
+        tapScreen(x: settings.frame.midX, y: barFrame.minY + 6)
+        XCTAssertTrue(settingsPage.waitForExistence(timeout: 10), "the Settings page, from a tap at the top of its tab")
         screenshot("settings tab")
         openTab(L.tabSearch)
         XCTAssertTrue(searchField.waitForExistence(timeout: 10), "the Search screen's field")
