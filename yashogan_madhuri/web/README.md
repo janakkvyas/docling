@@ -582,7 +582,15 @@ published worker, see "How the site is served"), and checks:
 
 `--quick` checks the iPhone layout at 320 and 390 px and three text sizes only.
 
-Last full run, with the same-version worker, the Home Screen names and `/privacy` (2026-12-07, this machine): 459
+Last full run, after the redesign and the poets (2026-12-07, this machine): 566 checks passed, 0 failed, 11 min 50 s
+(the 459 of the run below, adapted to the new screens, and the redesign's: 107 lines `[… redesign]` in Chromium from
+the server and from a file and in WebKit iPhone 15); `node --test lib/` 51 passed. Published as a separate preview,
+version 66a0787c4045, at https://yashogan-madhuri-preview.pages.dev (Pages project `yashogan-madhuri-preview`,
+deployment 12fae61c; noindex headers as on the live site), checked in WebKit (iPhone 15) and Chromium through the
+proxy: welcome sheet, the bottom bar, pada 123 from the number box, a poet found by "surdas", the worker in charge.
+The live site (https://yashogan-madhuri.pages.dev, 08099aadc94e) was not changed.
+
+Before that, with the same-version worker, the Home Screen names and `/privacy` (2026-12-07, this machine): 459
 checks passed, 0 failed, 13 min 26 s (`--site-only`: 72 checks, about 3 min 7 s); published as version
 08099aadc94e (deployment b77a8f8d) and checked live in WebKit (iPhone 15) through the proxy: welcome sheet on a first
 visit, no update notice, worker in charge with one cache, the English names at first paint and the Gujarati and
