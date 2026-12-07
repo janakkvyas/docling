@@ -7,7 +7,8 @@ Double-keying only exposes an error when the two readers differ. Two kinds of wo
 1. Words beginning with ઇ or ઈ (or holding ઇ inside): readers of this typeface take the short ઇ for the long ઈ.
 2. Rare words that differ from a much commoner word of this book by one look-alike letter (ક/ફ, મ/ભ, ન/ત, સ/મ,
    વ/ય, બ/વ, ર/સ …): either a misreading both readers share, or a real rarer word or a misprint.
-3. Words built on કુલ / ફુલ / ફૂલ, which adjudicators found mistaken for each other more than once.
+3. Words built on કુલ / ફુલ / ફૂલ, and words written with સ્ર where the print may have the સ્ત્ર ligature:
+   both were found mistaken by adjudicators more than once.
 
 A word is skipped when a `%% sic` remark under its line already names it, or when the page's adjudication log
 already settled it. One file per page is written to OUT_DIR (default corpus/hints_sweep) and batches of pages of
@@ -76,6 +77,8 @@ def main(argv: list[str]) -> None:
                                + " is common: which letter is printed here?")
         if any(stem in word for stem in ("ફુલ", "ફૂલ", "કુલ", "કૂલ", "ફુલ્", "કુલ્")):
             reasons.append("ક or ફ? (કુલ and ફુલ/ફૂલ have been taken for each other in this type)")
+        if "સ્ર" in word:
+            reasons.append("સ્ર or સ્ત્ર? (the સ્ત્ર ligature has two diagonal strokes, as in શાસ્ત્ર; a plain ્ર has one)")
         if not reasons:
             continue
         for page, number in places:

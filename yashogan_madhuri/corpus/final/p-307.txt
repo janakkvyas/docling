@@ -1,7 +1,7 @@
 @page 307 printed=280
 કહા કરૈં કછુ બનિ નહીં આવત, નિસિદિન જીય પછિતાત ॥
-જેસે છોટે પિંજરામેં કોઉ, પંછી પરિ પછિતાત⟨?⟩ ।
-%% a small detached black stroke is printed below the stem of પ in this પછિતાત (not attached to the letter; possibly a broken ૃ or ુ, possibly a blemish); read as plain પ
+જેસે છોટે પિંજરામેં કોઉ, પંછી પરિ પૂછિતાત ।
+%% sic: પૂછિતાત — the ૂ under પ is broken: a short leftward foot on the stem and a detached tick below it, the two ends of the ૂ of છૂટન (L4); L2 has પછિતાત
 ત્યોંહી પ્રાન પરે યહ મેરે, છૂટનકોં અકુલાત ॥
 કછુ ન ઉપાય ચલત અતિ વ્યાકુલ મુરિ–મુરિ પછરા ખાત ।
 હરિચંદ ખીંચો અબ કોઉ વિધિ છાંડિ પાંચ ઔ સાત ॥
