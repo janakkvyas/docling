@@ -372,6 +372,7 @@ async function siteTests(c) {
         if (!(await page.locator('.bar [data-act="back"]').count())) noBack.push(h);
       }
       // opened straight on a pada (no history): back goes up to its section, then to the sections, then home
+      await page.goto('about:blank');
       await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[3]));
       await page.waitForSelector('#reader');
       const ups = [];
@@ -554,9 +555,14 @@ async function siteTests(c) {
       await page.waitForSelector('.sheet .install');
       await shotPage(page, SCREENS, 'ios-install-' + theme);
       await page.evaluate(() => window.onAndroidBack());
+      // the English reader: interface in English, the kirtans in Roman letters
       await page.evaluate(() => localStorage.setItem('ym.prefs.v1', JSON.stringify({ script: 'en', size: 2 })));
+      await page.goto('about:blank');
+      await open(page, base);
+      await shotPage(page, SCREENS, 'ios-home-en-' + theme);
       await page.goto(base + '#/pad/' + encodeURIComponent(D.uids[D.mid]));
       await page.waitForSelector('#reader');
+      await shotPage(page, SCREENS, 'ios-pad-en-' + theme);
       await page.click('.r-actions [data-act="share-image"]');
       await page.waitForSelector('#cardimg', { timeout: 30000 });
       await shotPage(page, SCREENS, 'ios-image-sheet-en-' + theme);
@@ -628,7 +634,13 @@ async function newSitePage(browser, ctxOpts, origin, opts) {
   if (opts && opts.init) await ctx.addInitScript(opts.init);
   const page = await ctx.newPage();
   const log = { errors: [], offsite: [] };
-  page.on('console', (m) => { if (m.type() === 'error') log.errors.push('console: ' + m.text()); });
+  // a Playwright screenshot in WebKit injects an inline style sheet, which the page's CSP refuses: those
+  // refusals, while a screenshot is taken, are the test tool's, not the page's
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    if (log.shooting && /^Refused to apply a stylesheet/.test(m.text())) return;
+    log.errors.push('console: ' + m.text());
+  });
   page.on('pageerror', (e) => log.errors.push('pageerror: ' + e.message));
   ctx.on('request', (r) => {
     const u = r.url();
@@ -644,6 +656,8 @@ async function newSitePage(browser, ctxOpts, origin, opts) {
     (await csp()).forEach((v) => log.errors.push('CSP: ' + v));
     return origGoto(u, o);
   };
+  page.__log = log;
+  page.__csp = csp;
   return { ctx, page, log };
 }
 
@@ -654,7 +668,13 @@ async function open(page, url) {
 
 async function shotPage(page, dir, name) {
   await page.waitForTimeout((await page.locator('.sheet').count()) ? 400 : 120);
-  await page.screenshot({ path: path.join(dir, name + '.png'), caret: 'initial', animations: 'disabled' });
+  const log = page.__log;
+  (await page.__csp()).forEach((v) => log.errors.push('CSP: ' + v));
+  log.shooting = true;
+  await page.screenshot({ path: path.join(dir, name + '.png'), caret: 'initial' });
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { window.__csp = []; });
+  log.shooting = false;
 }
 
 module.exports = { serveSite, fetchRaw, parseHeaders, envUnit, siteTests, UA, MIME };
