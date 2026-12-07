@@ -191,7 +191,9 @@ Safari installs a byte-identical `sw.js` as a new worker when it came over a con
 chain). The name Safari offers for the Home Screen icon follows the reading language in force, on the site and in
 a browser on iOS only: યશોગાન માધુરી (Gujarati), यशोगान माधुरी (Hindi), Yashogan (Hinglish and English), through
 `apple-mobile-web-app-title`, `application-name` and the manifest link (`manifest.webmanifest`, and the site-only
-`manifest-hi.webmanifest` and `manifest-en.webmanifest` written by `build.js`: the same app, other names). Chrome and
+`manifest-hi.webmanifest` and `manifest-en.webmanifest` written by `build.js`: the same app, other names). WebKit
+reads the manifest once per load, from the first manifest link, so `js/boot.js` puts the language's link in front
+of index.html's own and a choice of a language of another name reloads the page. Chrome and
 Android keep the Gujarati manifest. The published site answers `/privacy` and `/privacy.html` with the privacy page.
 
 After one complete load the site must work with the network off, in Chromium and in WebKit: every screen, search,

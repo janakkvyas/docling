@@ -170,12 +170,17 @@ notice is right. (Seen with curl right after the deployment of 08099aadc94e: for
 came from the new deployment while `sw.js` still came from the old one, so two versions can meet briefly.) A race in the page's own logic was looked for: the first worker's takeover does not announce an
 update, and one that waits behind it is now checked when that takeover happens.
 
-**The name under the Home Screen icon.** Safari's Add to Home Screen offers the name from
-`apple-mobile-web-app-title` (and may read `application-name` and the web app manifest). On the site, in Safari or
-another browser on an iPhone or iPad and not from the Home Screen, `js/boot.js` sets all three for the reading
-language in force before the page is drawn (the saved choice; on a first visit the device's language, as the
-welcome sheet decides it), and `app.js` sets them again at once when the reader chooses another language in the
-welcome sheet or in the settings:
+**The name under the Home Screen icon.** Safari's Add to Home Screen offers the name from the page's web app
+manifest, which WebKit fetches once per page load, from the first manifest link of the head, as soon as that link
+is in the document (WebCore `DocumentLoader::loadApplicationManifest`); a later change of the link's `href`, or a
+new link element, is not read in that load (Safari 26 offered the Gujarati name after the page had pointed the
+link at the English manifest, Safari run 47939024495). On the site, in Safari or another browser on an iPhone or
+iPad and not from the Home Screen, `js/boot.js` therefore runs before index.html's own manifest link and puts a link
+to the manifest of the reading language in force in front of it (the saved choice; on a first visit the device's
+language, as the welcome sheet decides it), and sets `apple-mobile-web-app-title` and `application-name` to the
+same name. When the reader chooses a language of another name in the welcome sheet or in the settings, the tags
+follow at once and `app.js` loads the page again (`reloadForSiteName`; the choice is saved and the address keeps
+the screen; not while offline with no worker in control), so that Safari reads the new manifest:
 
 | reading language | name offered (`apple-mobile-web-app-title`, `application-name`) | manifest: `short_name` / `name` |
 |---|---|---|
@@ -187,8 +192,9 @@ The native apps name themselves by the device language the same way (Android: Va
 યશોગાન માધુરી / श्री वल्लभ यशोगान माधुरी; iOS: Yashogan / યશોગાન / यशोगान). Everywhere else nothing changes: Chrome
 and Android browsers keep the Gujarati `manifest.webmanifest` and names (Chrome re-reads the manifest of an installed
 web app and could offer a change of name), and the Android app, the iOS app, a file and `web/` served for
-development carry the static Gujarati tags (the site's extra manifests exist only on the site). Whether real Safari
-takes a name changed after the page has loaded is checked by the iOS agent in the simulator, not here.
+development carry the static Gujarati tags and index.html's one manifest link (the site's extra manifests exist
+only on the site). The name real Safari offers is checked by the yashogan-safari workflow (SafariUITests test07 and
+test08), not here.
 
 **Installing.** Safari offers no install prompt, so the page explains it (DESIGN.md contract 4, research §1):
 
@@ -538,8 +544,10 @@ published worker, see "How the site is served"), and checks:
   `/privacy/`, `/sw` and `/js` 404;
 - the three manifests (served as manifests, valid JSON, the same id, start_url, scope, icons and colours, saved by
   the worker, none of them in `web/`); in WebKit with an iPhone: the Home Screen name and manifest link in the head
-  before the body is read, for an English, Gujarati, Hindi and French device on a first visit, while the welcome
-  sheet is open, after Hinglish is chosen in it, after Gujarati, Hindi and English in the settings, after a reload;
+  before the body is read (the language's link the first manifest link to come into the document, in front of
+  index.html's own), for an English, Gujarati, Hindi and French device on a first visit, while the welcome sheet is
+  open, after Hinglish is chosen in it (no reload), after Gujarati, Hindi and English in the settings (each reloads
+  the page) and Hinglish after English (no reload), after a reload;
   for a returning reader (an earlier version's reader Gujarati, saved Hindi, saved Hinglish); the three manifests
   read without network; Chrome on Android and the Home Screen app keep the Gujarati names and manifest;
 - `js/env.js` on 21 fixed user agents of real browsers (Safari 17/26/27 on iPhone, iPad in both modes, a Mac,
