@@ -666,6 +666,17 @@ final class SafariUITests: XCTestCase {
         XCTAssertTrue(field.exists, "the search field")
         field.tap()
         if let tip = outsidePage(["Continue"], type: .button).first(where: { $0.isHittable }) { tip.tap() }
+        // after the redesign the Search screen keeps the last query (run 47947800180 typed "bhor bhayo" after the
+        // one test03 left, and found nothing): clear it first
+        let left = (field.value as? String) ?? ""
+        if !left.isEmpty && left != field.placeholderValue {
+            note("search field", "held '\(left)' before typing: cleared")
+            // the caret to the end of the text (a tap near the field's right edge), then one delete per character
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: left.count + 2))
+            let now = (field.value as? String) ?? ""
+            XCTAssertTrue(now.isEmpty || now == field.placeholderValue, "the search field cleared: '\(now)'")
+        }
         field.typeText(query)
         let result = web.links.matching(NSPredicate(format: "label CONTAINS %@", opening)).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 15), "a result with '\(opening)'")
