@@ -1,0 +1,12 @@
+# The book itself (text, page scans, fonts) is staged here at build time and is not kept in the repository.
+app/src/main/assets/
+# Build output, machine settings, and the signing key with its passwords.
+.gradle/
+build/
+app/build/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab

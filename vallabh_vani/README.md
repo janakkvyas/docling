@@ -35,7 +35,7 @@ vallabh_vani/
   PROJECT_INSTRUCTIONS.md       instructions for a Claude Project covering all the work
   booklets/                     the owner's published booklets: briefs, idiom, templates, build (booklets on request only)
   tools/                         the pipeline (see below)
-  sankshipt_shastrarth_app/     reading app of the printed book संक्षिप्तशास्त्रार्थप्रकरण: tooling and app shell (its README; the text is not committed)
+  sankshipt_shastrarth_app/     reading app of the printed book संक्षिप्तशास्त्रार्थप्रकरण: tooling, app shell and Android project (its README; the text, the APK and its signing key are not committed)
   shastrarth_prakaran/
     SPEC.md                      the translation brief the agents worked to, with the settled conventions
     APPLY_CONCORDANCE.md         how the verified kārikā text was applied to the finished lectures
@@ -125,6 +125,6 @@ lecture files are named by their output basenames; to rebuild, copy them to `bui
 
 ## Status
 
-A reading app of the printed book संक्षिप्तशास्त्रार्थप्रकरण was made on the owner's request (2026-12-14): `sankshipt_shastrarth_app/README.md` has the artifact link, the pipeline and the checks made on the text.
+A reading app of the printed book संक्षिप्तशास्त्रार्थप्रकरण was made on the owner's request (2026-12-14): `sankshipt_shastrarth_app/README.md` has the artifact link, the pipeline and the checks made on the text. The same day the owner asked for it as an Android `.apk` with the features a book app should have; the Android project and its build steps are described there, and the owner holds the APK and its signing key.
 
 Both series are complete. Śāstrārtha Prakaraṇa: 13 sessions, 15 documents, 570 pages, 219 sections, 104 figures; every one of the 22 kārikās and 93 Prakāśa sentences the speaker quotes was read in the 1943 page images. Kapila Gītā (Dr. Dharmendra Jhala, transcribed by mistake): 15 sessions, 15 verbatim editions, 230 sections; Bhāgavata, Gītā and Upaniṣad verses were restored from e-texts, while the Subodhinī passages the speaker reads aloud remain ‹श्रवणाधारित› because no reliable e-text exists. The two closing-reports files say, lecture by lecture, what was restored and what remains flagged for checking against print or the audio.

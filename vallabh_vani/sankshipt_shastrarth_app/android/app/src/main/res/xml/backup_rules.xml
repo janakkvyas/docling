@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup keeps the reader's marks, highlights and notes; caches are left out. -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/Default/GPUCache" />
+    <exclude domain="root" path="app_webview/Default/Code Cache" />
+</full-backup-content>

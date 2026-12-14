@@ -6,13 +6,18 @@ Trust, Kolhapur; printed for free distribution). The owner asked for "an app of 
 shared the scan (Google Drive file `1auzxe_CsF7LPeuMGCC9CSIjhe6Dy6-Ub`, 163 PDF pages, each a spread of two
 printed pages).
 
-The app is published as a private claude.ai artifact of the owner:
-<https://claude.ai/artifact/9D2kR7MwWB68h1YPZREP1v> (slug `42771cb2-9340-43fb-9ca1-11cecd3645d5`).
+It exists in two forms built from the same files:
 
-**This folder holds the tooling and the app shell only.** The text of the book, the page scans and the charts
-are not committed (this repository is a public fork); they live in the artifact: `book.json`, `pages/`,
-`charts/`, and the page-by-page working transcription as `source/transcription.txt` (one `@@@ sNNNx` section
-per printed page).
+- a private claude.ai artifact of the owner: <https://claude.ai/artifact/9D2kR7MwWB68h1YPZREP1v>
+  (slug `42771cb2-9340-43fb-9ca1-11cecd3645d5`);
+- an **Android app (`.apk`)**, which the owner asked for the same day ("Yes i meant .apk, please ensure such
+  features that a book app should have. Research and build"). The APK holds the whole book and works with no
+  network; it was sent to the owner as a file and is not kept here.
+
+**This folder holds the tooling, the app shell and the Android project only.** The text of the book, the page
+scans, the charts, the APK and its signing key are not committed (this repository is a public fork). The book's
+files live in the artifact: `book.json`, `pages/`, `charts/`, and the page-by-page working transcription as
+`source/transcription.txt` (one `@@@ sNNNx` section per printed page).
 
 ## What the book contains
 
@@ -31,11 +36,25 @@ under an underlined topic heading.
 
 ## What the app does
 
-Reflowable Unicode text in one reading column; contents by part and by kārikā; go to a printed page; full-text
-search (anusvāra and class nasal are treated alike); bookmarks and "continue reading"; text size; switches to
-hide अवतरणिका, भावानुवाद, the commentary or the अनुवाद; light and dark. **Every page number opens the scan of
-that printed page**, and the seven charts are shown as images of the print. The print is the authority: the
-text was read from the scans by machine and can contain slips.
+Chosen from what readers expect of a book app (contents, search, bookmarks, highlights and notes, themes,
+read-aloud, progress, working offline), plus what this book needs (the print beside the text):
+
+- **Reading**: reflowable Unicode text in one column; text size, line spacing, a book-like or a plain typeface;
+  four colour settings (as the phone, light, sepia, night); switches to hide अवतरणिका, भावानुवाद, the commentary
+  or the अनुवाद; the top bar hides while reading and returns on a tap or on scrolling back.
+- **Finding**: contents by part and by kārikā; go to a printed page; full-text search (anusvāra and class nasal
+  are treated alike); bookmarks; "continue reading" with the share of the book passed; after any jump a
+  "return to page n" button, and the phone's back key steps back the same way.
+- **Marking**: select text to highlight it in four colours, write a note on it, copy it, or share it with the
+  book, part and page; one list of all highlights and notes, which can be shared as text or, in the Android
+  app, saved to a file and restored from it (for a new phone).
+- **Listening**: reads the text aloud from the place on screen with the phone's Hindi voice, marks the passage
+  being read, moves on through the parts, with pause, stop and speed.
+- **The print**: every page number opens the scan of that printed page (pinch or double-tap to enlarge,
+  light-on-dark option); the seven charts are shown as images of the print. The print is the authority: the
+  text was read from the scans by machine and can contain slips.
+- **On the phone**: no network use and no permission; fonts are packed in (Tiro Devanagari Sanskrit and Mukta,
+  SIL OFL 1.1); options to keep the screen awake and to turn pages with the volume keys.
 
 ## Pipeline
 
@@ -49,7 +68,7 @@ python3 tools/prepare_pages.py BOOK.pdf WORK          # WORK/half, WORK/crop, WO
 #   (workers in batches of 15 pages; copy tools/zoom.py into WORK to enlarge a doubtful strip)
 python3 tools/export_images.py BOOK.pdf SITE          # SITE/pages/*.png (1-bit), SITE/charts/*.png
 python3 tools/build_book.py WORK/tx WORK/ocr SITE/book.json
-cp app/index.html SITE/                               # then publish SITE as the artifact's files
+cp app/index.html SITE/                               # then publish SITE as the artifact's files (fonts in SITE/fonts)
 ```
 
 Run the scripts with `python3 -I` when the PDF or the transcriptions are downloaded files. Requirements:
@@ -63,7 +82,37 @@ Run the scripts with `python3 -I` when the PDF or the transcriptions are downloa
   justified right edge), keeps verse lines, recognises the labelled sections and the kārikā units, records
   every page turn, and writes `book.json`. The table of parts (`PARTS`), the blank pages and the chart pages of
   this book are constants at its top.
-- `app/index.html` — the whole app (no build step); it loads `book.json`, `pages/sNNNx.png`, `charts/cNNN.png`.
+- `app/index.html` — the whole reader (no build step); it loads `book.json`, `pages/sNNNx.png`,
+  `charts/cNNN.png` and `fonts/*.woff2`. The same file runs in the artifact and inside the Android app.
+
+The fonts are subsets of the OFL fonts from `google/fonts` (`ofl/tirodevanagarisanskrit`, `ofl/mukta`), made
+with `pyftsubset --flavor=woff2 --layout-features='*'` over Latin, Devanagari, Vedic extensions and general
+punctuation, and kept in `SITE/fonts/` with their licence texts.
+
+## Android app
+
+`android/` is a small Gradle project in Java with no library dependencies: one activity holding a WebView that
+serves the staged files from the package under `https://appassets.androidplatform.net/` (the WebView's file
+access is off and the app requests no permission, so nothing can be fetched from the network).
+
+```bash
+python3 tools/stage_android_assets.py SITE              # copies index.html, book.json, charts, pages, fonts into android/app/src/main/assets/www
+cd android
+echo "sdk.dir=/path/to/android-sdk" > local.properties  # SDK platform 35, build-tools 35.0.0; JDK 17+; Gradle 8.13+
+SSP_KEYSTORE_PROPERTIES=/path/to/keystore.properties gradle assembleRelease lintRelease
+# -> app/build/outputs/apk/release/app-release.apk
+```
+
+`keystore.properties` names the release key (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). **The key
+is the owner's and is never committed**: an update installs over the app on a reader's phone only if it is
+signed with the same key, so the owner keeps the key file and its password that were sent with the first APK.
+Raise `versionCode` in `android/app/build.gradle` for every release.
+
+What the page asks of the phone goes through `window.Android` (`MainActivity.Bridge`): `copy`, `share`,
+`setChrome` (bar colours), `keepAwake`, `volumeKeys`, `ttsSpeak` / `ttsStop`, `systemDark`, `version`,
+`saveFile` / `openFile` (the backup of marks and notes, through the system file picker). The phone calls back
+into the page through `__back`, `__page`, `__sys`, `__tts`, `__hush`, `__restore`, `__saved`. In a browser
+`window.Android` is absent and the page falls back to the web clipboard, share sheet and speech synthesis.
 
 ## Checks made on the text (2026-12-14)
 

@@ -1,0 +1,59 @@
+plugins {
+    id "com.android.application"
+}
+
+// The release key and its passwords live outside the repository: keystore.properties next to this
+// project, or the file named by SSP_KEYSTORE_PROPERTIES. Without it the release build is left unsigned.
+def keyFile = System.getenv("SSP_KEYSTORE_PROPERTIES") ? file(System.getenv("SSP_KEYSTORE_PROPERTIES")) : rootProject.file("keystore.properties")
+def keyProps = new Properties()
+if (keyFile.exists()) {
+    keyFile.withInputStream { keyProps.load(it) }
+}
+
+android {
+    namespace "org.vallabhvani.sankshiptshastrarth"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "org.vallabhvani.sankshiptshastrarth"
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile file(keyProps["storeFile"])
+                storePassword keyProps["storePassword"]
+                keyAlias keyProps["keyAlias"]
+                keyPassword keyProps["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // already compressed: storing them as they are lets the app read them straight from the package
+        noCompress += ["woff2", "png"]
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
