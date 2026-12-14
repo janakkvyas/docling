@@ -10,6 +10,7 @@ apply the line-count limit to it.
 | `shastrarth_prakaran/` — the Śāstrārtha Prakaraṇa of Vallabhācārya's Tattvārthadīpanibandha | 14 weekly sessions, 2026-07-11 → 2026-10-24 | Hindi (with Gujarati, Sanskrit, English) | Hindi ASR transcripts; 16 English translation documents (Lectures 3 and 5 in two parts; 626 pages), 112 figures; every quoted kārikā and Prakāśa sentence verified against the Bombay 1943 edition |
 | `kapil_gita/` — the Kapila Gītā (Śrīmad Bhāgavata 3.25–33) by **Dr. Dharmendra Jhala**, transcribed by mistake: not part of the corpus | 15 sessions, 2022-10-30 → 2023-03-05 (revision) | English (with Sanskrit, Hindi, Gujarati) | English ASR transcripts; 15 verbatim reading editions |
 | `kapil_gita_gsm/` — the Kapila Gītā (Śrīmad Bhāgavata 3.24–26) by **Gosvāmī Śrī Śyām Manoharjī** | 14 sessions, 2022-01-30 → 2022-03-03 | English (with Sanskrit, Hindi, Gujarati) | English ASR transcripts; 14 verbatim reading editions |
+| `siddhant_muktavali/` — Vallabhācārya's Siddhāntamuktāvalī, with Gosāīṁjī's Vivṛti | 8 weekly sessions, 2026-10-01 → 2026-12-03 | Hindi (with Gujarati, Sanskrit, English) | Hindi ASR transcripts; 9 English translation documents (Lecture 2 in two parts; 375 pages), 64 figures; the Siddhāntamuktāvalī verses and Vivṛti sentences given as printed in the Vivṛti edition (V.S. 1979) |
 
 The owner's requirements for the translation project (2026-10-24): translations and editions are **verbatim**,
 in the format of the earlier deliveries (the series briefs and `tools/build_final.py`), and the owner receives
@@ -57,6 +58,13 @@ vallabh_vani/
     sources/KNN_<date>.txt, .srt, _turns.txt; RECORDINGS.md
     lectures/*.md
     Kapil_Gita_GSM_Closing_Reports.md
+  siddhant_muktavali/
+    SPEC.md, series.cfg, lint_md.py   the brief (follows shastrarth_prakaran/SPEC.md) and the series lint
+    sources/LNN_<date>.srt, LNN_<date>_turns.txt
+    sources/charts/              the charts the speaker shared in six sessions, and Pushti_Asmita_Shlok.jpg
+    lectures/*.md, figsNN/       the finished translations and their figures
+    figure_scripts/
+    Siddhant_Muktavali_Closing_Reports.md
 ```
 
 ## Pipeline
