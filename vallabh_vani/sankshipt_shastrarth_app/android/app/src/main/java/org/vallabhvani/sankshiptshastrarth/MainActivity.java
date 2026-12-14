@@ -17,6 +17,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.view.KeyEvent;
@@ -27,6 +28,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -70,6 +72,8 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private WebView web;
     private boolean pageReady;
+    private long lastReopen;
+    private int reopenCount;
     private volatile boolean volumeKeys;
 
     private TextToSpeech tts;
@@ -86,7 +90,6 @@ public class MainActivity extends Activity {
         }
     };
 
-    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -94,16 +97,28 @@ public class MainActivity extends Activity {
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
 
         root = new FrameLayout(this);
-        web = new WebView(this);
-        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         int paper = getColor(R.color.paper);
         root.setBackgroundColor(paper);
-        web.setBackgroundColor(paper);
-        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web = newPageView(paper);
         fitSystemBars();
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        applyChrome(paper, night);   // until the page says which colours it is using
+        registerBack();
 
-        WebSettings s = web.getSettings();
+        if (state == null || web.restoreState(state) == null) {
+            web.loadUrl(START);
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView newPageView(int paper) {
+        WebView v = new WebView(this);
+        root.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        v.setBackgroundColor(paper);
+        v.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        WebSettings s = v.getSettings();
         s.setJavaScriptEnabled(true);          // the reader is a script; it only ever loads the packed pages
         s.setDomStorageEnabled(true);          // marks, highlights and notes are kept in the page's storage
         s.setAllowFileAccess(false);
@@ -113,13 +128,33 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-        web.addJavascriptInterface(new Bridge(), "Android");
-        web.setWebViewClient(new Pages());
-        registerBack();
+        v.addJavascriptInterface(new Bridge(), "Android");
+        v.setWebViewClient(new Pages());
+        return v;
+    }
 
-        if (state == null || web.restoreState(state) == null) {
-            web.loadUrl(START);
+    /**
+     * Android can take away the process that draws the page (low memory), and it can crash. The page
+     * is then opened again where it was; marks and notes are in storage and are not affected.
+     */
+    private void reopenPage(String url) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastReopen < 20_000 && ++reopenCount > 3) {
+            finish();   // it keeps failing: closing is better than looping
+            return;
         }
+        if (now - lastReopen >= 20_000) {
+            reopenCount = 1;
+        }
+        lastReopen = now;
+        silence();
+        pageReady = false;
+        if (web != null) {
+            root.removeView(web);
+            web.destroy();
+        }
+        web = newPageView(getColor(R.color.paper));
+        web.loadUrl(url != null && url.startsWith("https://" + HOST + "/") ? url : START);
     }
 
     // ---------------------------------------------------------------- pages from the package
@@ -157,6 +192,15 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             pageReady = true;
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            if (view == web) {
+                final String url = view.getUrl();
+                root.post(() -> reopenPage(url));
+            }
+            return true;   // handled: the app itself keeps running
         }
     }
 
@@ -197,9 +241,7 @@ public class MainActivity extends Activity {
                 w.setStatusBarColor(Color.TRANSPARENT);
                 w.setNavigationBarColor(Color.TRANSPARENT);
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                w.setNavigationBarContrastEnforced(false);
-            }
+            w.setNavigationBarContrastEnforced(false);
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 Insets ime = insets.getInsets(WindowInsets.Type.ime());
@@ -253,11 +295,19 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
+        final boolean[] answered = {false};
         web.evaluateJavascript("(function(){try{return !!(window.__back&&window.__back())}catch(e){return false}})()", r -> {
+            answered[0] = true;
             if (!"true".equals(r)) {
                 finish();
             }
         });
+        // If the page does not answer (it hung, or its process is gone), back still leaves the app.
+        root.postDelayed(() -> {
+            if (!answered[0] && !isFinishing()) {
+                finish();
+            }
+        }, 2000);
     }
 
     @SuppressWarnings("deprecation")
@@ -284,7 +334,9 @@ public class MainActivity extends Activity {
     private void speak(final String id, final String text, final float rate) {
         if (tts == null) {
             ttsWaiting = new String[] {id, text, String.valueOf(rate)};
-            tts = new TextToSpeech(getApplicationContext(), status -> runOnUiThread(() -> {
+            // The answer can come while the engine is still being made (when the phone has none), so it is
+            // always handled a moment later, once the field below is set.
+            tts = new TextToSpeech(getApplicationContext(), status -> root.post(() -> {
                 if (tts == null) {
                     return;
                 }

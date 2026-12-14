@@ -134,7 +134,7 @@ table.tb .src { display: block; color: var(--muted); font-size: 0.86em; }
 [data-hide~="prakash"] [data-k="prakash"], [data-hide~="anuvad"] [data-k="anuvad"] { display: none; }
 
 /* panels */
-.veil { position: fixed; inset: 0; background: var(--veil); opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 20; }
+.veil { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: var(--veil); opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 20; }
 .veil.open { opacity: 1; pointer-events: auto; }
 .panel { position: fixed; z-index: 30; background: var(--surface); display: flex; flex-direction: column; visibility: hidden; }
 .panel.open { visibility: visible; }

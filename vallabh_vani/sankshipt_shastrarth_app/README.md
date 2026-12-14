@@ -114,6 +114,26 @@ What the page asks of the phone goes through `window.Android` (`MainActivity.Bri
 into the page through `__back`, `__page`, `__sys`, `__tts`, `__hush`, `__restore`, `__saved`. In a browser
 `window.Android` is absent and the page falls back to the web clipboard, share sheet and speech synthesis.
 
+## Checks made on the app (2026-12-14)
+
+- the reader was driven in a phone-size Chromium with a stand-in for `window.Android`: highlight, note, the
+  list of notes, backup, themes, typeface and spacing, read-aloud through several passages with pause and
+  speed, search, the return trail and the back key, the printed page with zoom, the "about" page; no console
+  errors, and the screens were looked at;
+- the release APK (version 1.0, code 1): `apksigner verify` passes (v2 signature), `aapt` shows package
+  `org.vallabhvani.sankshiptshastrarth`, Android 7.0 (API 24) and later, target API 35, **no permissions**;
+  `index.html` and `book.json` inside it are byte-identical to the tested ones; lint reports four notes, none
+  an error (target API 35 where 36 exists; the back-key method kept for Android 12 and older);
+- it was installed and started on Android 14 and Android 15 emulators: it installs, the screen comes up with
+  no error in the app, the page is requested from the package, and the back key closes it.
+
+**Not seen: the reader actually drawn inside the Android app.** This machine has no hardware virtualisation,
+and under software CPU emulation the emulator's WebView engine crashes on any page, including a one-line page
+in Android's own HTML viewer (WebView 113 and 124, the same crash each time). So the reading screens, the
+read-aloud voice, the file backup and the bar colours are untested on a device; the first run on a real phone
+is the real test. One good came of it: the app now reopens the page by itself if Android takes the page's
+process away, where before it would have closed.
+
 ## Checks made on the text (2026-12-14)
 
 - every transcribed line was matched against Tesseract's reading of the same line: none without a
