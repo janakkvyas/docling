@@ -400,7 +400,7 @@ body.playing .ret { bottom: 70px; }
 
   function bookPercent(scan) { var i = SCANIX[scan]; return i == null || SCANS.length < 2 ? 0 : Math.round(100 * i / (SCANS.length - 1)); }
   function coverHTML() {
-    var m = BOOK.meta, last = store.get("last", null), h = [];
+    var m = BOOK.meta, last = lastPlace(), h = [];
     h.push('<div class="cover"><div class="inv">॥ ' + esc(m.over) + " ॥</div><h1><i>॥</i> " + esc(m.title) + " <i>॥</i></h1>");
     h.push('<div class="by">' + esc(m.by) + '</div><div class="imp">' + esc(m.imprint) + "</div>");
     if (last && PARTS[last.part]) {
@@ -442,6 +442,7 @@ body.playing .ret { bottom: 70px; }
     }
     var el = null;
     if (target && target.top != null) { sc.scrollTop = target.top; }
+    else if (target && target.place) { applyPlace(target.place); }
     else {
       if (target && target.scan) el = $("view").querySelector('.pg[data-s="' + target.scan + '"]');
       else if (target && target.id) el = document.getElementById(target.id);
@@ -472,14 +473,74 @@ body.playing .ret { bottom: 70px; }
   }
   var hashLock = false;
   function setHash(h) { if ((location.hash || "").slice(1) === h) return; hashLock = true; try { location.hash = h; } catch (e) { /* ignored */ } setTimeout(function () { hashLock = false; }, 60); }
-  function fromHash() {
-    var h = decodeURIComponent((location.hash || "").slice(1));
-    if (!h) return show(null);
-    if (PARTS[h]) return show(h);
+  /* what an address (#part, #unit, #pg-scan) points at: {part, target}, or null */
+  function hashPlace() {
+    var h = "";
+    try { h = decodeURIComponent((location.hash || "").slice(1)); } catch (e) { h = ""; }
+    if (!h) return null;
+    if (PARTS[h]) return { part: h, target: null };
     var m = /^pg-(.+)$/.exec(h);
-    if (m && SCANIX[m[1]] != null) return show(SCANS[SCANIX[m[1]]].part, { scan: m[1] });
-    for (var i = 0; i < ORDER.length; i++) { var u = PARTS[ORDER[i]].units || []; for (var j = 0; j < u.length; j++) if (u[j].id === h) return show(ORDER[i], { id: h }); }
-    show(null);
+    if (m && SCANIX[m[1]] != null) return { part: SCANS[SCANIX[m[1]]].part, target: { scan: m[1] } };
+    for (var i = 0; i < ORDER.length; i++) { var u = PARTS[ORDER[i]].units || []; for (var j = 0; j < u.length; j++) if (u[j].id === h) return { part: ORDER[i], target: { id: h } }; }
+    return null;
+  }
+  function fromHash() { var p = hashPlace(); if (p) show(p.part, p.target); else show(null); }
+
+  /* ---------- the place being read ----------
+     Kept as the passage at the top of the screen and how far into it the screen begins, so that it is
+     found again at any text size. The Android app keeps a second copy outside the page's own storage. */
+  function lastPlace() {
+    var a = store.get("last", null), b = null;
+    try { if (NATIVE && NATIVE.loadPlace) b = JSON.parse(NATIVE.loadPlace() || "null"); } catch (e) { b = null; }
+    if (!a || !PARTS[a.part]) a = null;
+    if (!b || !PARTS[b.part]) b = null;
+    return a && b ? ((b.t || 0) > (a.t || 0) ? b : a) : (a || b);
+  }
+  function placeNow() {
+    if (!cur) return null;
+    var sc = $("scroll"), top = sc.getBoundingClientRect().top, m = currentMark();
+    var p = { part: cur, scan: m ? m.s : null, n: m ? m.n : "", t: Date.now() };
+    if (sc.scrollTop < 8) { p.top = 1; return p; }
+    var els = $("view").querySelectorAll("[id]"), i, r;
+    for (i = 0; i < els.length; i++) {
+      if (!/^b\d+$/.test(els[i].id) || els[i].offsetParent === null) continue;
+      r = els[i].getBoundingClientRect();
+      if (r.bottom > top + 1) { p.b = +els[i].id.slice(1); p.f = r.height > 0 ? Math.max(0, Math.min(1, (top - r.top) / r.height)) : 0; break; }
+    }
+    return p;
+  }
+  function keepPlaceNow() {
+    clearTimeout(placeTimer);
+    if (settling) return;
+    var p = placeNow(); if (!p) return;
+    store.set("last", p);
+    try { if (NATIVE && NATIVE.savePlace) NATIVE.savePlace(JSON.stringify(p)); } catch (e) { /* an older shell */ }
+  }
+  var placeTimer = 0, settling = false;
+  function queuePlace() { clearTimeout(placeTimer); placeTimer = setTimeout(keepPlaceNow, 300); }
+  window.__keep = keepPlaceNow;   /* the Android app asks for this as it leaves the screen */
+  function applyPlace(p) {
+    var sc = $("scroll"), box = sc.getBoundingClientRect().top, el = p.top || p.b == null ? null : $("b" + p.b);
+    if (p.top) { sc.scrollTop = 0; return; }
+    if (el && el.offsetParent !== null) { var r = el.getBoundingClientRect(); sc.scrollTop += r.top - box + (p.f || 0) * r.height; return; }
+    el = p.scan ? $("view").querySelector('.pg[data-s="' + p.scan + '"]') : null;   /* that passage is hidden now: its page */
+    if (el) sc.scrollTop += el.getBoundingClientRect().top - box - 14; else sc.scrollTop = 0;
+  }
+  /* opening the app: straight back to where the reader was */
+  function openAtStart() {
+    var l = lastPlace(), h = hashPlace();
+    if (!l || (h && h.part !== l.part)) return fromHash();
+    var sc = $("scroll"), moved = false;
+    function touched() { moved = true; }
+    ["touchstart", "wheel", "keydown", "mousedown"].forEach(function (ev) { sc.addEventListener(ev, touched, { passive: true, once: true }); });
+    settling = true;
+    show(l.part, { place: l });
+    /* the letters and pictures arrive a moment later and move the lines: find the place again once they have */
+    function again() { if (!moved && cur === l.part && !openPanel) { applyPlace(l); lastTop = sc.scrollTop; onScroll(); } }
+    try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(again); } catch (e) { /* older engines */ }
+    setTimeout(again, 500);
+    setTimeout(function () { again(); settling = false; }, 1100);
+    if (!l.top) toast("जहां छोड़ा था वहींसे" + (l.n ? " · पृ. " + l.n : ""));
   }
   function currentMark() {
     if (!marks.length) return null;
@@ -506,7 +567,7 @@ body.playing .ret { bottom: 70px; }
       var m = currentMark(), pc = m ? bookPercent(m.s) : 0;
       $("wPage").textContent = (m && m.n ? "पृष्ठ " + m.n + " · " : "") + dev(pc) + "%";
       $("prog").style.width = pc + "%";
-      store.set("last", { part: cur, scan: m ? m.s : null, n: m ? m.n : "" });
+      queuePlace();
       markButton();
     });
   }
@@ -668,13 +729,13 @@ body.playing .ret { bottom: 70px; }
     $("noteActs").innerHTML = a.join(""); $("nl").innerHTML = notesHTML(); open("notes");
   }
   /* what the reader has made: kept as one file by the Android app, and read back from it */
-  function backupJSON() { return JSON.stringify({ app: "ssp", v: 1, at: new Date().toISOString(), bookmarks: bookmarks, marks: hls, settings: settings, last: store.get("last", null) }); }
+  function backupJSON() { return JSON.stringify({ app: "ssp", v: 1, at: new Date().toISOString(), bookmarks: bookmarks, marks: hls, settings: settings, last: lastPlace() }); }
   window.__restore = function (json) {
     try {
       var d = JSON.parse(json); if (!d || d.app !== "ssp") throw new Error("not ours");
       if (Array.isArray(d.bookmarks)) { bookmarks = d.bookmarks.filter(function (s) { return SCANIX[s] != null; }); store.set("bookmarks", bookmarks); }
       if (Array.isArray(d.marks)) { hls = d.marks.filter(function (h) { return h && h.g && Array.isArray(h.segs) && h.segs.length && PARTS[h.part]; }); store.set("marks", hls); }
-      if (d.last && PARTS[d.last.part]) store.set("last", d.last);
+      if (d.last && PARTS[d.last.part]) { d.last.t = Date.now(); store.set("last", d.last); try { if (NATIVE && NATIVE.savePlace) NATIVE.savePlace(JSON.stringify(d.last)); } catch (e2) { /* an older shell */ } }
       if (cur) paintAll();
       drawList(); markButton(); if (openPanel === $("notes")) openNotes();
       toast("सुरक्षित प्रति लौटा दी गयी");
@@ -707,7 +768,7 @@ body.playing .ret { bottom: 70px; }
   }
   function sayStart() {
     if (!sayEngine()) { toast("इस उपकरणमें पाठ सुनानेकी सुविधा नहीं है"); return; }
-    if (!cur) { var l = store.get("last", null); show(l && PARTS[l.part] ? l.part : ORDER[1] || ORDER[0], l && l.scan && PARTS[l.part] ? { scan: l.scan } : null); }
+    if (!cur) { var l = lastPlace(); show(l ? l.part : ORDER[1] || ORDER[0], l ? { place: l } : null); }
     var all = sayList(), top = $("scroll").getBoundingClientRect().top + 6, i = 0;
     while (i < all.length - 1 && all[i].getBoundingClientRect().bottom < top) i++;
     say.els = all; say.i = i; say.on = true; say.paused = false;
@@ -750,7 +811,7 @@ body.playing .ret { bottom: 70px; }
   function saySilence() { say.id++; try { if (NATIVE) NATIVE.ttsStop(); else if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* ignored */ } }
   function sayStop() { if (!say.on) return; say.on = false; say.paused = false; saySilence(); var old = $("view").querySelector(".say"); if (old) old.classList.remove("say"); sayUI(); }
   /* the app went to the background, or another sound took over */
-  window.__hush = function () { if (say.on && !say.paused) sayToggle(); };
+  window.__hush = function () { if (say.on && !say.paused) sayToggle(); keepPlaceNow(); };
   function sayToggle() { if (!say.on) return; say.paused = !say.paused; if (say.paused) saySilence(); else sayChunk(); sayUI(); }
 
   /* ---------- printed page ---------- */
@@ -855,7 +916,7 @@ body.playing .ret { bottom: 70px; }
       awake();
     }
   }
-  function keepPlace(fn) { var m = cur && currentMark(); fn(); if (m) { var sc = $("scroll"); sc.scrollTop += m.el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 60; lastTop = sc.scrollTop; } }
+  function keepPlace(fn) { var p = placeNow(); fn(); if (p) { applyPlace(p); lastTop = $("scroll").scrollTop; } }
   function change(fn) { keepPlace(function () { fn(); applySettings(); }); store.set("settings", settings); }
   window.__sys = function () { applySettings(); };
   window.__page = function (dir) { if (openPanel || !cur) return false; var sc = $("scroll"); sc.scrollBy({ top: dir * (sc.clientHeight - 70), behavior: "smooth" }); return true; };
@@ -884,6 +945,8 @@ body.playing .ret { bottom: 70px; }
     $("scroll").addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("hashchange", function () { if (!hashLock) fromHash(); });
     document.addEventListener("selectionchange", onSelection);
+    document.addEventListener("visibilitychange", function () { if (document.hidden) keepPlaceNow(); });
+    window.addEventListener("pagehide", keepPlaceNow);
     $("bMenu").onclick = function () { drawList(); open("drawer"); };
     $("bFind").onclick = function () { open("find"); setTimeout(function () { $("q").focus(); }, 60); };
     $("bType").onclick = function () { open("type"); };
@@ -927,7 +990,7 @@ body.playing .ret { bottom: 70px; }
       var t = e.target.closest("button, img[data-chart]");
       /* a tap on the text itself shows or hides the top bar */
       if (!t) { if (cur && !openPanel && !say.on && e.target.closest("#view") && window.getSelection().isCollapsed) $("app").classList.toggle("hidebar"); return; }
-      if (t.id === "resume") { var l = store.get("last", null); if (l && PARTS[l.part]) show(l.part, l.scan ? { scan: l.scan } : null); else show(ORDER[1] || ORDER[0]); return; }
+      if (t.id === "resume") { var l = lastPlace(); if (l) show(l.part, { place: l }); else show(ORDER[1] || ORDER[0]); return; }
       if (t.dataset.chart) { openChart(t.dataset.chart, t.alt); return; }
       if (t.classList.contains("pg")) { openScan(t.dataset.s); return; }
       if (t.dataset.open === "notes") { openNotes(); return; }
@@ -999,7 +1062,7 @@ body.playing .ret { bottom: 70px; }
     SCANS = book.scans; SCANS.forEach(function (s, i) { SCANIX[s.s] = i; });
     bookmarks = bookmarks.filter(function (s) { return SCANIX[s] != null; });
     hls = hls.filter(function (h) { return h && h.g && Array.isArray(h.segs) && h.segs.length && PARTS[h.part]; });
-    wire(); applySettings(); fromHash();
+    wire(); applySettings(); openAtStart();
   }
   applySettings();
   fetch("book.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start).catch(function () {

@@ -43,8 +43,13 @@ read-aloud, progress, working offline), plus what this book needs (the print bes
   four colour settings (as the phone, light, sepia, night); switches to hide अवतरणिका, भावानुवाद, the commentary
   or the अनुवाद; the top bar hides while reading and returns on a tap or on scrolling back.
 - **Finding**: contents by part and by kārikā; go to a printed page; full-text search (anusvāra and class nasal
-  are treated alike); bookmarks; "continue reading" with the share of the book passed; after any jump a
-  "return to page n" button, and the phone's back key steps back the same way.
+  are treated alike); bookmarks; after any jump a "return to page n" button, and the phone's back key steps
+  back the same way.
+- **Coming back**: the app opens at the very line that was at the top of the screen when it was left, whether
+  it was minimised, closed or swiped away, and at any text size (asked for by the owner after using 1.0; the
+  place is kept as passage plus how far into it, with a second copy in the Android app's own preferences
+  because the page's storage is written to disk a few seconds late). The cover, one back-press away, still
+  offers "continue reading" with the share of the book passed.
 - **Marking**: select text to highlight it in four colours, write a note on it, copy it, or share it with the
   book, part and page; one list of all highlights and notes, which can be shared as text or, in the Android
   app, saved to a file and restored from it (for a new phone).
@@ -110,8 +115,9 @@ Raise `versionCode` in `android/app/build.gradle` for every release.
 
 What the page asks of the phone goes through `window.Android` (`MainActivity.Bridge`): `copy`, `share`,
 `setChrome` (bar colours), `keepAwake`, `volumeKeys`, `ttsSpeak` / `ttsStop`, `systemDark`, `version`,
+`savePlace` / `loadPlace` (the line being read),
 `saveFile` / `openFile` (the backup of marks and notes, through the system file picker). The phone calls back
-into the page through `__back`, `__page`, `__sys`, `__tts`, `__hush`, `__restore`, `__saved`. In a browser
+into the page through `__back`, `__page`, `__sys`, `__tts`, `__hush`, `__keep`, `__restore`, `__saved`. In a browser
 `window.Android` is absent and the page falls back to the web clipboard, share sheet and speech synthesis.
 
 ## Checks made on the app (2026-12-14)
@@ -127,7 +133,12 @@ into the page through `__back`, `__page`, `__sys`, `__tts`, `__hush`, `__restore
 - it was installed and started on Android 14 and Android 15 emulators: it installs, the screen comes up with
   no error in the app, the page is requested from the package, and the back key closes it.
 
-**Not seen: the reader actually drawn inside the Android app.** This machine has no hardware virtualisation,
+Version 1.1 (code 2, the same day): the owner reported 1.0 working well on the phone and asked that the app
+reopen at the line being read. Checked in the phone-size browser: closed and reopened at the same passage and
+the same pixel offset, also after enlarging the text, with the stand-in bridge's copy winning when it is the
+newer one; the APK carries the same signing certificate as 1.0, so it installs over it.
+
+**Not seen by me: the reader actually drawn inside the Android app** (the owner has since used it on a phone). This machine has no hardware virtualisation,
 and under software CPU emulation the emulator's WebView engine crashes on any page, including a one-line page
 in Android's own HTML viewer (WebView 113 and 124, the same crash each time). So the reading screens, the
 read-aloud voice, the file backup and the bar colours are untested on a device; the first run on a real phone

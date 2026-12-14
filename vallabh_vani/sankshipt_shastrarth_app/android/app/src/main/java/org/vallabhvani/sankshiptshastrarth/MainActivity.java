@@ -68,6 +68,8 @@ public class MainActivity extends Activity {
     private static final int REQ_OPEN = 42;
     private static final int MAX_RESTORE_BYTES = 8 * 1024 * 1024;
     private static final String PENDING_FILE = "pending-backup.json";
+    private static final String PREFS = "reader";
+    private static final String PREF_PLACE = "place";
 
     private FrameLayout root;
     private WebView web;
@@ -623,6 +625,22 @@ public class MainActivity extends Activity {
             }
         }
 
+        /**
+         * The place being read, kept outside the page's own storage: that storage reaches the disk a few
+         * seconds late, and would lose the last lines read if the app is swiped away at once.
+         */
+        @JavascriptInterface
+        public void savePlace(String json) {
+            if (json != null && json.length() < 2000) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_PLACE, json).apply();
+            }
+        }
+
+        @JavascriptInterface
+        public String loadPlace() {
+            return getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_PLACE, "");
+        }
+
         @JavascriptInterface
         public void saveFile(final String name, final String json) {
             runOnUiThread(() -> askWhereToSave(name, json));
@@ -642,6 +660,13 @@ public class MainActivity extends Activity {
         if (web != null) {
             web.saveState(out);
         }
+    }
+
+    @Override
+    protected void onPause() {
+        // Leaving the screen, for a moment or for good: have the page note the line being read.
+        js("window.__keep && window.__keep()");
+        super.onPause();
     }
 
     @Override
