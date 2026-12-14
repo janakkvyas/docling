@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>संक्षिप्तशास्त्रार्थप्रकरण</title>
+<meta name="claude:search" content="A reading app for the Hindi and Sanskrit book संक्षिप्तशास्त्रार्थप्रकरण, the abridged Śāstrārtha Prakaraṇa of the Tattvārthadīpanibandha with its Prakāśa and Hindi rendering. Readers browse the contents, read each kārikā with its भावानुवाद, प्रकाश and अनुवाद, search the full text, open the scan of any printed page, change the text size and keep bookmarks. It looks like a manuscript leaf: indigo ink on paper with red rubric labels. Also an e-book reader, Sanskrit text viewer, Tattvarthadip Nibandh, Shastrarth Prakaran.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column set like a pothi leaf: indigo ink, red rubric labels and lemmata,
+   folio numbers that open the printed page, each kārikā centred between rules. */
+:root {
+  --paper: #f1efe7;
+  --surface: #faf9f4;
+  --ink: #1b2240;
+  --muted: #666b84;
+  --rubric: #ab2a1e;
+  --gold: #856a1f;
+  --rule: #d6d2c3;
+  --veil: rgba(20, 24, 44, 0.42);
+  --f-sa: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Nirmala UI", serif;
+  /* one face for both languages: the Hindi cut draws १ ५ ८ ९ in the northern forms, unlike the print */
+  --f-hi: "Tiro Devanagari Sanskrit", "Noto Serif Devanagari", "Nirmala UI", serif;
+  --f-ui: "Mukta", "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif;
+  --fs: 19px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #131829; --surface: #1a2036; --ink: #e8e3d3; --muted: #9a9fb6;
+    --rubric: #ee8b77; --gold: #d2b25e; --rule: #2c3350; --veil: rgba(4, 6, 14, 0.62);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #131829; --surface: #1a2036; --ink: #e8e3d3; --muted: #9a9fb6;
+  --rubric: #ee8b77; --gold: #d2b25e; --rule: #2c3350; --veil: rgba(4, 6, 14, 0.62);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font-family: var(--f-ui); font-size: 16px; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--rubric); outline-offset: 2px; }
+.app { height: 100%; display: flex; flex-direction: column; }
+
+/* top bar */
+.bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--rule); background: var(--paper); }
+.bar .where { flex: 1; min-width: 0; padding: 0 6px; line-height: 1.25; }
+.bar .where b { display: block; font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar .where span { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib { width: 42px; height: 42px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+.ib:hover { background: var(--surface); }
+.ib svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ib.on svg { fill: var(--rubric); stroke: var(--rubric); }
+.ib .aa { font-family: var(--f-sa); font-size: 21px; line-height: 1; }
+
+/* scroll area and reading column */
+#scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; scroll-behavior: auto; }
+.col { max-width: 34em; margin: 0 auto; padding: 18px 20px 40px; font-size: var(--fs); }
+.col p, .col .q, .col .verse, .col .bh { margin: 0; }
+
+/* cover */
+.cover { text-align: center; padding-top: 34px; }
+.cover .inv { font-family: var(--f-sa); color: var(--rubric); font-size: 0.95em; letter-spacing: 0.02em; }
+.cover h1 { font-family: var(--f-sa); font-weight: 400; font-size: clamp(30px, 8.2vw, 46px); line-height: 1.35; margin: 10px 0 6px; text-wrap: balance; }
+.cover h1 i { font-style: normal; color: var(--rubric); }
+.cover .by { font-family: var(--f-hi); font-size: 1.05em; margin-top: 14px; }
+.cover .imp { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.cover .go { display: inline-block; margin: 22px 0 6px; padding: 10px 22px; border: 1px solid var(--rubric); border-radius: 999px; color: var(--rubric); font-weight: 600; }
+.cover .go:hover { background: var(--rubric); color: var(--paper); }
+.toc { text-align: left; margin-top: 26px; border-top: 1px solid var(--rule); }
+.toc button { display: flex; width: 100%; align-items: baseline; gap: 12px; padding: 13px 2px; border-bottom: 1px solid var(--rule); text-align: left; }
+.toc button:hover { color: var(--rubric); }
+.toc .t { flex: 1; font-family: var(--f-hi); font-size: 1.06em; }
+.toc .n { color: var(--muted); font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { color: var(--muted); font-size: 13.5px; line-height: 1.55; margin-top: 22px; text-align: left; }
+
+/* text blocks */
+.pt { font-family: var(--f-sa); font-weight: 400; text-align: center; font-size: 1.42em; line-height: 1.45; margin: 26px 0 4px; text-wrap: balance; }
+.pt + .pt { margin-top: 0; font-size: 1.22em; }
+.pt.sub { font-size: 1em; font-family: var(--f-hi); color: var(--muted); margin-top: 6px; }
+.unit { padding-top: 6px; }
+.unit + .unit { border-top: 1px solid var(--rule); margin-top: 30px; padding-top: 22px; }
+.topic { font-family: var(--f-hi); font-weight: 400; font-size: 1.02em; color: var(--rubric); margin: 22px 0 6px; line-height: 1.5; text-wrap: balance; }
+.lab { font-family: var(--f-ui); font-size: 0.72em; font-weight: 600; letter-spacing: 0.04em; color: var(--rubric); margin: 22px 0 4px; }
+.lab::after { content: ""; display: inline-block; width: 1.6em; height: 1px; background: var(--rubric); opacity: 0.5; vertical-align: middle; margin-left: 0.6em; }
+.col p { font-family: var(--f-hi); line-height: 1.82; text-align: left; margin-top: 0.55em; hyphens: none; overflow-wrap: break-word; }
+.col p[data-k="prakash"], .col p[data-k="avat"], .col p.sa { font-family: var(--f-sa); }
+.verse { font-family: var(--f-sa); font-size: 1.16em; line-height: 1.75; text-align: center; padding: 12px 0; margin: 8px 0 4px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.verse .vl { text-wrap: balance; }
+.bh { font-family: var(--f-hi); font-size: 1.04em; line-height: 1.8; padding-left: 1.1em; border-left: 2px solid var(--gold); margin-top: 0.5em; }
+.q { font-family: var(--f-sa); line-height: 1.75; padding: 0 0 0 1.4em; margin-top: 0.6em; }
+.q.c { text-align: center; padding: 0; }
+.q[data-k="anuvad"], .q[data-k="bhav"] { font-family: var(--f-hi); }
+.col b { font-weight: 400; color: var(--rubric); }
+.dn { color: var(--rubric); white-space: nowrap; }
+sup.hc { font-family: var(--f-ui); font-size: 0.5em; color: var(--gold); margin-right: 0.25em; vertical-align: 0.9em; line-height: 0; }
+.pg { font-family: var(--f-ui); font-size: 0.62em; font-variant-numeric: tabular-nums; color: var(--gold); border: 1px solid var(--rule); border-radius: 4px; padding: 0 0.45em; margin: 0 0.3em; vertical-align: 0.18em; line-height: 1.5; white-space: nowrap; }
+.pg:hover { border-color: var(--gold); }
+.pgrow { text-align: right; margin: 14px 0 0; }
+.flag { color: var(--muted); font-family: var(--f-ui); font-size: 0.7em; }
+.hit { background: color-mix(in srgb, var(--gold) 26%, transparent); border-radius: 3px; transition: background 1.2s; }
+table.tb { width: 100%; border-collapse: collapse; font-family: var(--f-hi); font-size: 0.92em; line-height: 1.55; margin-top: 8px; }
+table.tb td { padding: 5px 6px 5px 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+table.tb td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: 0; }
+table.tb td.r button { color: var(--gold); padding: 0 2px; }
+table.tb td.k { white-space: nowrap; color: var(--muted); width: 2.6em; }
+table.tb tr.th td { color: var(--rubric); border-bottom: 0; padding-top: 16px; }
+table.tb tr.th + tr.th td { padding-top: 0; }
+.fig { margin: 22px 0; }
+.fig img { display: block; height: auto; width: 100%; background: #fff; border: 1px solid var(--rule); border-radius: 4px; cursor: zoom-in; }
+.fig figcaption { padding: 6px 0 0; font-size: 13px; color: var(--muted); }
+.sep { text-align: center; color: var(--muted); letter-spacing: 0.5em; margin: 10px 0 0; }
+.col p.in { padding-left: 1.4em; }
+.dots { color: var(--muted); letter-spacing: 0.12em; }
+table.tb .src { display: block; color: var(--muted); font-size: 0.86em; }
+.pn { max-width: 34em; margin: 0 auto; padding: 0 20px 60px; display: flex; gap: 12px; }
+.pn button { flex: 1; min-width: 0; border: 1px solid var(--rule); border-radius: 10px; padding: 11px 14px; text-align: left; background: var(--surface); }
+.pn button span { display: block; font-size: 12px; color: var(--muted); }
+.pn button b { display: block; color: var(--ink); font-family: var(--f-hi); font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pn button.nx { text-align: right; }
+
+/* layer switches */
+[data-hide~="avat"] [data-k="avat"], [data-hide~="bhav"] [data-k="bhav"],
+[data-hide~="prakash"] [data-k="prakash"], [data-hide~="anuvad"] [data-k="anuvad"] { display: none; }
+
+/* panels */
+.veil { position: fixed; inset: 0; background: var(--veil); opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 20; }
+.veil.open { opacity: 1; pointer-events: auto; }
+.panel { position: fixed; z-index: 30; background: var(--surface); display: flex; flex-direction: column; visibility: hidden; }
+.panel.open { visibility: visible; }
+.drawer { top: 0; bottom: 0; left: 0; width: min(88vw, 380px); transform: translateX(-102%); transition: transform 0.2s, visibility 0.2s; border-right: 1px solid var(--rule); }
+.drawer.open { transform: none; }
+.sheet { left: 0; right: 0; bottom: 0; max-width: 520px; margin: 0 auto; border-radius: 14px 14px 0 0; border: 1px solid var(--rule); border-bottom: 0; transform: translateY(104%); transition: transform 0.2s, visibility 0.2s; padding: 6px 18px 22px; }
+.sheet.open { transform: none; }
+.full { inset: 0; background: var(--paper); }
+.ph { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--rule); flex: none; }
+.ph h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.dl { padding: 4px 0 30px; }
+.dl h3 { margin: 16px 16px 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; color: var(--rubric); }
+.dl button { display: flex; width: 100%; gap: 10px; align-items: baseline; text-align: left; padding: 9px 16px; line-height: 1.4; }
+.dl button:hover { background: var(--paper); }
+.dl button.cur { color: var(--rubric); }
+.dl .t { flex: 1; min-width: 0; font-family: var(--f-hi); font-size: 16px; }
+.dl .n { color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl .u { padding-left: 30px; }
+.dl .u .t { font-size: 14.5px; }
+.dl .u .kn { color: var(--gold); font-family: var(--f-ui); font-size: 13px; min-width: 2.6em; }
+.goto { display: flex; gap: 8px; padding: 10px 16px 4px; }
+.goto input, .sr input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 9px 12px; }
+.goto button, .seg button { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 14px; background: var(--paper); }
+.sr { display: flex; gap: 6px; align-items: center; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--rule); flex: none; }
+.sr input { font-family: var(--f-hi); font-size: 17px; }
+.rs { padding: 0 0 40px; }
+.rs .cnt { padding: 10px 16px 4px; color: var(--muted); font-size: 13px; }
+.rs button { display: block; width: 100%; text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+.rs button:hover { background: var(--surface); }
+.rs .w { font-size: 12.5px; color: var(--muted); }
+.rs .s { font-family: var(--f-hi); font-size: 16px; line-height: 1.6; margin-top: 2px; }
+.rs mark { background: none; color: var(--rubric); }
+.sheet h3 { font-size: 12px; font-weight: 600; letter-spacing: 0.05em; color: var(--rubric); margin: 16px 0 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg button[aria-pressed="true"] { border-color: var(--rubric); color: var(--rubric); }
+.seg .sz { font-family: var(--f-sa); min-width: 52px; }
+.seg output { min-width: 3em; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scanbody { flex: 1; overflow: auto; background: #8d8f99; -webkit-overflow-scrolling: touch; }
+.scanbody img { display: block; margin: 0 auto; width: 100%; max-width: 760px; height: auto; background: #fff; }
+.scanbody.z img { width: 190%; max-width: none; }
+.scanbody.wide img { width: 100%; max-width: 1400px; min-width: 900px; }
+.scanbody .miss { color: #fff; padding: 40px 20px; text-align: center; }
+.empty { padding: 60px 24px; text-align: center; color: var(--muted); }
+@media (min-width: 760px) { .col { padding-top: 30px; } }
+@media (prefers-reduced-motion: reduce) { .veil, .drawer, .sheet, .hit { transition: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <button class="ib" id="bMenu" aria-label="अनुक्रम खोलें" title="अनुक्रम"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+    <div class="where"><b id="wPart">संक्षिप्तशास्त्रार्थप्रकरण</b><span id="wPage"></span></div>
+    <button class="ib" id="bMark" aria-label="इस पृष्ठ पर चिह्न लगाएं" title="चिह्न"><svg viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></svg></button>
+    <button class="ib" id="bFind" aria-label="खोज" title="खोज"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
+    <button class="ib" id="bType" aria-label="अक्षर और पाठ के विकल्प" title="अक्षर"><span class="aa">अ</span></button>
+  </header>
+  <main id="scroll" tabindex="-1"><div id="view" class="col"><p class="empty">ग्रन्थ खुल रहा है…</p></div><nav class="pn" id="pn"></nav></main>
+</div>
+
+<div class="veil" id="veil"></div>
+
+<aside class="panel drawer" id="drawer" aria-label="अनुक्रम">
+  <div class="ph"><h2>अनुक्रम</h2><button class="ib" data-close aria-label="बन्द करें"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb">
+    <form class="goto" id="goto"><input id="gotoN" inputmode="numeric" autocomplete="off" placeholder="पृष्ठ संख्या, जैसे ४५" aria-label="पृष्ठ संख्या"><button type="submit">जाएं</button></form>
+    <div class="dl" id="dl"></div>
+  </div>
+</aside>
+
+<section class="panel full" id="find" aria-label="खोज">
+  <form class="sr" id="findForm"><input id="q" type="search" autocomplete="off" placeholder="ग्रन्थमें खोजें : शब्द या वचन" aria-label="खोज शब्द"><button type="button" class="ib" data-close aria-label="बन्द करें"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <div class="pb"><div class="rs" id="rs"><p class="empty">देवनागरीमें शब्द लिखें. अनुस्वार और पंचम वर्ण (अंतर्गत / अन्तर्गत) एक माने जाते हैं.</p></div></div>
+</section>
+
+<section class="panel sheet" id="type" aria-label="अक्षर और पाठ के विकल्प">
+  <div class="ph" style="border:0;padding:6px 0 0"><h2>पाठ</h2><button class="ib" data-close aria-label="बन्द करें"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <h3>अक्षरका आकार</h3>
+  <div class="seg"><button class="sz" id="fsDn" aria-label="अक्षर छोटे करें" style="font-size:14px">अ</button><output id="fsOut">19</output><button class="sz" id="fsUp" aria-label="अक्षर बड़े करें" style="font-size:21px">अ</button></div>
+  <h3>क्या दिखाना है</h3>
+  <div class="seg" id="layers">
+    <button data-l="avat" aria-pressed="true">अवतरणिका</button>
+    <button data-l="bhav" aria-pressed="true">भावानुवाद</button>
+    <button data-l="prakash" aria-pressed="true">प्रकाश · टीका</button>
+    <button data-l="anuvad" aria-pressed="true">अनुवाद</button>
+  </div>
+  <p class="note" style="margin-top:14px">कारिका सदा दिखती है. पृष्ठ संख्या दबानेपर मुद्रित पृष्ठ खुलता है.</p>
+</section>
+
+<section class="panel full" id="scan" aria-label="मुद्रित पृष्ठ">
+  <div class="ph"><h2 id="scanT">मुद्रित पृष्ठ</h2>
+    <button class="ib" id="scPrev" aria-label="पिछला पृष्ठ"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="ib" id="scNext" aria-label="अगला पृष्ठ"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="ib" id="scZoom" aria-label="बड़ा या छोटा करें"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/></svg></button>
+    <button class="ib" data-close aria-label="बन्द करें"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="scanbody" id="scanBody"></div>
+</section>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var BOOK = null, PARTS = {}, ORDER = [], SCANS = [], SCANIX = {}, INDEX = null;
+  var cur = null;            // current part id, or null on the cover
+  var marks = [];            // page markers of the rendered part: {el, s, n}
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem("ssp." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem("ssp." + k, JSON.stringify(v)); } catch (e) { /* private mode: nothing kept */ } }
+  };
+  var settings = store.get("settings", { fs: 19, hide: [] });
+  var bookmarks = store.get("bookmarks", []);
+  var DEV = "०१२३४५६७८९";
+  function dev(n) { return String(n).replace(/\d/g, function (d) { return DEV[+d]; }); }
+  function lat(s) { return String(s).replace(/[०-९]/g, function (d) { return DEV.indexOf(d); }); }
+  function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+  /* inline marks of the data: **lemma**, ^(n) half-verse counter, ⟦scan|n⟧ page turn, ‹?› flag */
+  function inline(s, verse) {
+    var h = esc(s);
+    h = h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    h = h.replace(/\^\(([^)]*)\)/g, '<sup class="hc">$1</sup>');
+    h = h.replace(/⟦([^|⟧]*)\|([^⟧]*)⟧/g, function (_, s2, n) { return '<button class="pg" data-s="' + s2 + '" data-n="' + n + '" aria-label="मुद्रित पृष्ठ ' + n + '">' + (n || "·") + "</button>"; });
+    h = h.replace(/‹[^›]*›/g, '<span class="flag">$&</span>');
+    h = h.replace(/\.{6,}/g, '<span class="dots">……</span> ');
+    if (verse) h = h.replace(/॥[०-९\-–, ]*॥|॥|।/g, '<span class="dn">$&</span>');
+    return h;
+  }
+  function plain(s) { return s.replace(/\*\*/g, "").replace(/\^\([^)]*\)/g, "").replace(/⟦[^⟧]*⟧/g, "").replace(/‹[^›]*›/g, ""); }
+  function blockText(b) { return b.l ? b.l.join(" ") : b.c ? b.c.join(" ") + (b.src ? " " + b.src : "") : (b.x || ""); }
+
+  function partHTML(p) {
+    var out = [], open = false, tb = false;
+    function endTable() { if (tb) { out.push("</table>"); tb = false; } }
+    p.blocks.forEach(function (b, i) {
+      var k = b.k ? ' data-k="' + b.k + '"' : "", id = ' id="b' + i + '"';
+      if (b.t !== "row") endTable();
+      if (b.t === "unit") { if (open) out.push("</section>"); out.push('<section class="unit" id="' + b.id + '">'); open = true; }
+      else if (b.t === "h1") out.push('<h2 class="pt' + (b.sub ? " sub" : "") + '"' + id + ">" + inline(b.x) + "</h2>");
+      else if (b.t === "h") out.push('<h3 class="topic"' + id + k + ">" + inline(b.x) + "</h3>");
+      else if (b.t === "lab") out.push('<div class="lab"' + id + k + ">" + inline(b.x) + "</div>");
+      else if (b.t === "v") out.push('<div class="verse"' + id + k + ">" + b.l.map(function (l) { return '<div class="vl">' + inline(l, true) + "</div>"; }).join("") + "</div>");
+      else if (b.t === "bh") out.push('<p class="bh"' + id + k + ">" + inline(b.x, true) + "</p>");
+      else if (b.t === "q") out.push('<div class="q' + (b.c ? " c" : "") + '"' + id + k + ">" + b.l.map(function (l) { return "<div>" + inline(l, true) + "</div>"; }).join("") + "</div>");
+      else if (b.t === "pg") out.push('<div class="pgrow"' + id + ">" + inline("⟦" + b.s + "|" + b.n + "⟧") + "</div>");
+      else if (b.t === "fig") out.push('<figure class="fig"' + id + '><img loading="lazy" src="charts/' + b.s + '.png" alt="' + esc(b.x || "तालिका") + '" data-chart="' + b.s + '"><figcaption>' + esc(b.x || "") + " · बड़ा देखनेके लिये चित्र दबाएं</figcaption></figure>");
+      else if (b.t === "sep") out.push('<div class="sep"' + id + k + ' aria-hidden="true">· · · · ·</div>');
+      else if (b.t === "row") {
+        if (!tb) { out.push('<table class="tb">'); tb = true; }
+        var c = b.c, last = c.length - 1;
+        out.push("<tr" + id + (b.th ? ' class="th"' : "") + ">" + c.map(function (x, j) {
+          if (j === last && c.length > 1 && x === "पृष्ठ") return '<td class="r">' + x + "</td>";
+          if (j === last && c.length > 1 && /^(ग्र\.परि\.\s*)?[०-९\-–, ]+$/.test(x)) {
+            var ns = /ग्र/.test(x) ? "front" : "body";
+            return '<td class="r">' + x.replace(/[०-९]+/g, function (n) { return '<button data-page="' + n + '" data-ns="' + ns + '">' + n + "</button>"; }) + "</td>";
+          }
+          return "<td" + (j === 0 && c.length > 2 ? ' class="k"' : "") + (c.length === 1 ? ' colspan="3"' : "") + ">" + inline(x) + (j === 0 && b.src ? '<span class="src">' + inline(b.src) + "</span>" : "") + "</td>";
+        }).join("") + "</tr>");
+      }
+      else out.push("<p" + id + k + (b["in"] ? ' class="in"' : "") + ">" + inline(b.x) + "</p>");
+    });
+    endTable();
+    if (open) out.push("</section>");
+    return out.join("");
+  }
+
+  function coverHTML() {
+    var m = BOOK.meta, last = store.get("last", null), h = [];
+    h.push('<div class="cover"><div class="inv">॥ ' + esc(m.over) + " ॥</div><h1><i>॥</i> " + esc(m.title) + " <i>॥</i></h1>");
+    h.push('<div class="by">' + esc(m.by) + '</div><div class="imp">' + esc(m.imprint) + "</div>");
+    if (last && PARTS[last.part]) h.push('<button class="go" id="resume">पढ़ना जारी रखें · ' + esc(PARTS[last.part].title) + (last.n ? " · पृ. " + last.n : "") + "</button>");
+    else h.push('<button class="go" id="resume">पढ़ना आरम्भ करें</button>');
+    h.push('<div class="toc">');
+    ORDER.forEach(function (id) { var p = PARTS[id]; h.push('<button data-part="' + id + '"><span class="t">' + esc(p.title) + '</span><span class="n">' + esc(p.pages || "") + "</span></button>"); });
+    h.push("</div>");
+    h.push('<p class="note">' + esc(m.note) + "</p></div>");
+    return h.join("");
+  }
+
+  /* ---------- navigation ---------- */
+  function show(partId, target, opts) {
+    opts = opts || {};
+    var sc = $("scroll");
+    if (!partId || !PARTS[partId]) {
+      cur = null; marks = [];
+      $("view").removeAttribute("data-hide");
+      $("view").innerHTML = coverHTML(); $("pn").innerHTML = "";
+      $("wPart").textContent = BOOK.meta.title; $("wPage").textContent = BOOK.meta.by;
+      sc.scrollTop = 0; setHash(""); drawList(); markButton(); return;
+    }
+    if (cur !== partId) {
+      cur = partId;
+      $("view").innerHTML = partHTML(PARTS[partId]);
+      applySettings();
+      marks = [].map.call($("view").querySelectorAll(".pg"), function (el) { return { el: el, s: el.dataset.s, n: el.dataset.n }; });
+      var i = ORDER.indexOf(partId), pv = ORDER[i - 1], nx = ORDER[i + 1], h = "";
+      h += pv ? '<button data-part="' + pv + '"><span>पिछला</span><b>' + esc(PARTS[pv].title) + "</b></button>" : '<button data-part=""><span>आरम्भ</span><b>मुखपृष्ठ</b></button>';
+      if (nx) h += '<button class="nx" data-part="' + nx + '"><span>अगला</span><b>' + esc(PARTS[nx].title) + "</b></button>";
+      $("pn").innerHTML = h;
+      $("wPart").textContent = PARTS[partId].title;
+      drawList();
+    }
+    var el = null;
+    if (target && target.scan) el = $("view").querySelector('.pg[data-s="' + target.scan + '"]');
+    else if (target && target.id) el = document.getElementById(target.id);
+    else if (target && target.block != null) el = $("b" + target.block);
+    if (el) {
+      sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 14;
+      if (opts.flash) { var blk = el.closest("p,div.verse,div.q,h3,tr") || el; blk.classList.add("hit"); setTimeout(function () { blk.classList.remove("hit"); }, 2600); }
+    } else sc.scrollTop = 0;
+    setHash(target && target.id ? target.id : partId);
+    onScroll();
+  }
+  var hashLock = false;
+  function setHash(h) { if ((location.hash || "").slice(1) === h) return; hashLock = true; try { location.hash = h; } catch (e) { /* ignored */ } setTimeout(function () { hashLock = false; }, 60); }
+  function fromHash() {
+    var h = decodeURIComponent((location.hash || "").slice(1));
+    if (!h) return show(null);
+    if (PARTS[h]) return show(h);
+    var m = /^pg-(.+)$/.exec(h);
+    if (m && SCANIX[m[1]] != null) return show(SCANS[SCANIX[m[1]]].part, { scan: m[1] });
+    for (var i = 0; i < ORDER.length; i++) { var u = PARTS[ORDER[i]].units || []; for (var j = 0; j < u.length; j++) if (u[j].id === h) return show(ORDER[i], { id: h }); }
+    show(null);
+  }
+  function currentMark() {
+    if (!marks.length) return null;
+    var top = $("scroll").getBoundingClientRect().top + 90, lo = 0, hi = marks.length - 1, a = -1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (marks[mid].el.getBoundingClientRect().top <= top) { a = mid; lo = mid + 1; } else hi = mid - 1; }
+    /* a page marker sits where its page begins */
+    return a < 0 ? marks[0] : marks[a];
+  }
+  var tick = 0;
+  function onScroll() {
+    if (tick) return;
+    tick = requestAnimationFrame(function () {
+      tick = 0; if (!cur) return;
+      var m = currentMark();
+      $("wPage").textContent = m && m.n ? "पृष्ठ " + m.n : "";
+      store.set("last", { part: cur, scan: m ? m.s : null, n: m ? m.n : "" });
+      markButton();
+    });
+  }
+  function markButton() { var m = cur && currentMark(); $("bMark").classList.toggle("on", !!(m && bookmarks.indexOf(m.s) >= 0)); }
+
+  /* ---------- drawer ---------- */
+  function drawList() {
+    var h = [];
+    if (bookmarks.length) {
+      h.push("<h3>चिह्नित पृष्ठ</h3>");
+      bookmarks.forEach(function (s) { var sc = SCANS[SCANIX[s]]; if (!sc) return; h.push('<button data-scan="' + s + '"><span class="t">' + esc(PARTS[sc.part].title) + '</span><span class="n">पृ. ' + (sc.n || "·") + "</span></button>"); });
+    }
+    h.push("<h3>ग्रन्थ</h3>");
+    h.push('<button data-part=""' + (cur ? "" : ' class="cur"') + '><span class="t">मुखपृष्ठ</span></button>');
+    ORDER.forEach(function (id) {
+      var p = PARTS[id];
+      h.push('<button data-part="' + id + '"' + (cur === id ? ' class="cur"' : "") + '><span class="t">' + esc(p.title) + '</span><span class="n">' + esc(p.pages || "") + "</span></button>");
+      if (cur === id && p.units) p.units.forEach(function (u) { h.push('<button class="u" data-unit="' + u.id + '"><span class="kn">' + esc(u.n || "") + '</span><span class="t">' + esc(u.title || "") + '</span><span class="n">' + esc(u.p || "") + "</span></button>"); });
+    });
+    $("dl").innerHTML = h.join("");
+  }
+
+  /* ---------- panels ---------- */
+  var openPanel = null;
+  function open(id) { close(); openPanel = $(id); openPanel.classList.add("open"); if (id !== "find" && id !== "scan") $("veil").classList.add("open"); }
+  function close() { if (!openPanel) return; openPanel.classList.remove("open"); $("veil").classList.remove("open"); openPanel = null; }
+
+  /* ---------- printed page ---------- */
+  var scanAt = -1;
+  function openScan(s) {
+    if (SCANIX[s] == null) return;
+    scanAt = SCANIX[s]; var sc = SCANS[scanAt], body = $("scanBody");
+    $("scanT").textContent = "मुद्रित पृष्ठ" + (sc.n ? " " + sc.n : "") + " · " + PARTS[sc.part].title;
+    body.className = "scanbody"; body.innerHTML = "";
+    var img = new Image(); img.alt = "मुद्रित पृष्ठ " + (sc.n || "");
+    img.onerror = function () { body.innerHTML = '<p class="miss">इस पृष्ठका चित्र नहीं खुल पाया.</p>'; };
+    img.src = "pages/" + s + ".png"; body.appendChild(img); body.scrollTop = 0;
+    if (openPanel !== $("scan")) open("scan");
+  }
+  function openChart(s, title) {
+    scanAt = -1; var body = $("scanBody");
+    $("scanT").textContent = title || "तालिका"; body.className = "scanbody wide";
+    body.innerHTML = '<img alt="' + esc(title || "तालिका") + '" src="charts/' + s + '.png">'; open("scan");
+  }
+
+  /* ---------- search ---------- */
+  var NASAL = "ङञणनम";
+  function fold(s) {
+    /* returns folded text and, for each folded character, its offset in s */
+    var o = [], m = [], i, ch, nx, n2;
+    for (i = 0; i < s.length; i++) {
+      ch = s[i];
+      if (ch === "‌" || ch === "‍" || ch === "़") continue;
+      if (ch === "ँ") ch = "ं";
+      if (ch === "ॠ") ch = "ऋ";
+      if (ch === "ॄ") ch = "ृ";
+      nx = s[i + 1]; n2 = s[i + 2];
+      if (NASAL.indexOf(ch) >= 0 && nx === "्" && n2 && n2 >= "क" && n2 <= "ह") { o.push("ं"); m.push(i); i++; continue; }
+      if (/\s/.test(ch)) { if (o.length && o[o.length - 1] !== " ") { o.push(" "); m.push(i); } continue; }
+      o.push(ch); m.push(i);
+    }
+    return { t: o.join(""), m: m };
+  }
+  function buildIndex() {
+    INDEX = [];
+    ORDER.forEach(function (pid) {
+      var page = "";
+      PARTS[pid].blocks.forEach(function (b, i) {
+        var raw = blockText(b);
+        if (b.t === "pg") { page = b.n; return; }
+        if (b.t === "unit" || b.t === "fig" || !raw) return;
+        var txt = plain(raw);
+        INDEX.push({ part: pid, block: i, txt: txt, f: fold(txt), n: page });
+        var all = raw.match(/⟦[^|⟧]*\|[^⟧]*⟧/g);
+        if (all) page = all[all.length - 1].replace(/^.*\|/, "").replace("⟧", "");
+      });
+    });
+  }
+  function search(q) {
+    var box = $("rs"), fq = fold(q.trim()).t;
+    if (fq.length < 2) { box.innerHTML = '<p class="empty">कमसे कम दो अक्षर लिखें.</p>'; return; }
+    if (!INDEX) buildIndex();
+    var hits = [], total = 0;
+    for (var i = 0; i < INDEX.length; i++) {
+      var e = INDEX[i], at = e.f.t.indexOf(fq);
+      if (at < 0) continue;
+      total++;
+      if (hits.length < 150) {
+        var a = e.f.m[at], z = e.f.m[at + fq.length - 1] + 1;
+        while (z < e.txt.length && /[़-्ऀ-ः‌‍]/.test(e.txt[z])) z++;
+        var s0 = Math.max(0, a - 42), s1 = Math.min(e.txt.length, z + 70);
+        while (s0 > 0 && !/\s/.test(e.txt[s0 - 1]) && a - s0 < 60) s0--;
+        hits.push('<button data-part="' + e.part + '" data-block="' + e.block + '"><div class="w">' + esc(PARTS[e.part].title) + (e.n ? " · पृ. " + e.n : "") + '</div><div class="s">' + (s0 > 0 ? "… " : "") + esc(e.txt.slice(s0, a)) + "<mark>" + esc(e.txt.slice(a, z)) + "</mark>" + esc(e.txt.slice(z, s1)) + (s1 < e.txt.length ? " …" : "") + "</div></button>");
+      }
+    }
+    box.innerHTML = total ? '<div class="cnt">' + dev(total) + " स्थानोंपर मिला" + (total > 150 ? " · पहले १५० दिखाये गये" : "") + "</div>" + hits.join("") : '<p class="empty">“' + esc(q) + "” नहीं मिला.</p>";
+  }
+
+  /* ---------- settings ---------- */
+  function applySettings() {
+    document.documentElement.style.setProperty("--fs", settings.fs + "px");
+    $("fsOut").textContent = dev(settings.fs);
+    if (settings.hide.length) $("view").setAttribute("data-hide", settings.hide.join(" ")); else $("view").removeAttribute("data-hide");
+    [].forEach.call($("layers").children, function (b) { b.setAttribute("aria-pressed", settings.hide.indexOf(b.dataset.l) < 0 ? "true" : "false"); });
+  }
+  function keepPlace(fn) { var m = cur && currentMark(); fn(); if (m) { var sc = $("scroll"); sc.scrollTop += m.el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 60; } }
+
+  /* ---------- events ---------- */
+  function wire() {
+    $("scroll").addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("hashchange", function () { if (!hashLock) fromHash(); });
+    $("bMenu").onclick = function () { drawList(); open("drawer"); };
+    $("bFind").onclick = function () { open("find"); setTimeout(function () { $("q").focus(); }, 60); };
+    $("bType").onclick = function () { open("type"); };
+    $("veil").onclick = close;
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+    [].forEach.call(document.querySelectorAll("[data-close]"), function (b) { b.onclick = close; });
+    $("bMark").onclick = function () {
+      var m = cur && currentMark(); if (!m) return;
+      var i = bookmarks.indexOf(m.s); if (i >= 0) bookmarks.splice(i, 1); else bookmarks.push(m.s);
+      bookmarks.sort(function (a, b) { return SCANIX[a] - SCANIX[b]; });
+      store.set("bookmarks", bookmarks); markButton();
+    };
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("button, img[data-chart]"); if (!t) return;
+      if (t.id === "resume") { var l = store.get("last", null); if (l && PARTS[l.part]) show(l.part, l.scan ? { scan: l.scan } : null); else show(ORDER[0]); return; }
+      if (t.dataset.chart) { openChart(t.dataset.chart, t.alt); return; }
+      if (t.classList.contains("pg")) { openScan(t.dataset.s); return; }
+      if (t.dataset.page) {
+        var ns = t.dataset.ns, n = t.dataset.page, hit = null; close();
+        for (var i = 0; i < SCANS.length; i++) if (SCANS[i].n === n && (!ns || SCANS[i].ns === ns)) { hit = SCANS[i]; break; }
+        if (hit) show(hit.part, { scan: hit.s }, { flash: true }); return;
+      }
+      if (t.dataset.block != null && t.dataset.part) { close(); show(t.dataset.part, { block: +t.dataset.block }, { flash: true }); return; }
+      if (t.dataset.unit) { close(); show(cur, { id: t.dataset.unit }); return; }
+      if (t.dataset.scan) { close(); show(SCANS[SCANIX[t.dataset.scan]].part, { scan: t.dataset.scan }); return; }
+      if (t.dataset.part != null && !t.dataset.block) { close(); show(t.dataset.part || null); return; }
+    });
+    $("goto").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var n = dev(lat($("gotoN").value.trim())), hit = null, i;
+      for (i = 0; i < SCANS.length; i++) if (SCANS[i].n === n && SCANS[i].ns === "body") { hit = SCANS[i]; break; }
+      if (!hit) for (i = 0; i < SCANS.length; i++) if (SCANS[i].n === n) { hit = SCANS[i]; break; }
+      if (hit) { close(); show(hit.part, { scan: hit.s }, { flash: true }); } else { $("gotoN").value = ""; $("gotoN").placeholder = "यह पृष्ठ नहीं मिला"; }
+    });
+    var deb = 0;
+    $("q").addEventListener("input", function () { clearTimeout(deb); deb = setTimeout(function () { search($("q").value); }, 220); });
+    $("findForm").addEventListener("submit", function (e) { e.preventDefault(); search($("q").value); $("q").blur(); });
+    $("fsDn").onclick = function () { keepPlace(function () { settings.fs = Math.max(15, settings.fs - 1); applySettings(); }); store.set("settings", settings); };
+    $("fsUp").onclick = function () { keepPlace(function () { settings.fs = Math.min(30, settings.fs + 1); applySettings(); }); store.set("settings", settings); };
+    $("layers").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      var i = settings.hide.indexOf(b.dataset.l);
+      keepPlace(function () { if (i >= 0) settings.hide.splice(i, 1); else settings.hide.push(b.dataset.l); applySettings(); });
+      store.set("settings", settings);
+    });
+    $("scPrev").onclick = function () { if (scanAt > 0) openScan(SCANS[scanAt - 1].s); };
+    $("scNext").onclick = function () { if (scanAt >= 0 && scanAt < SCANS.length - 1) openScan(SCANS[scanAt + 1].s); };
+    $("scZoom").onclick = function () { $("scanBody").classList.toggle("z"); };
+  }
+
+  function start(book) {
+    BOOK = book; ORDER = []; PARTS = {};
+    book.parts.forEach(function (p) { PARTS[p.id] = p; ORDER.push(p.id); });
+    SCANS = book.scans; SCANS.forEach(function (s, i) { SCANIX[s.s] = i; });
+    bookmarks = bookmarks.filter(function (s) { return SCANIX[s] != null; });
+    wire(); applySettings(); fromHash();
+  }
+  fetch("book.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(start).catch(function () {
+    $("view").innerHTML = '<p class="empty">ग्रन्थका पाठ नहीं खुल पाया. पृष्ठ दुबारा खोलकर देखें.</p>';
+  });
+})();
+</script>
+</body>
+</html>
